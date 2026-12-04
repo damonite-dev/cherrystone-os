@@ -1049,7 +1049,7 @@ def about():
 # ----------------------------------------------------------------- shortcuts
 
 SHORTCUTS = [
-    ("Windows key", "Apps and search"),
+    ("Super key", "Apps and search"),
     ("Ctrl+T", "New tab (the home page)"),
     ("Ctrl+W", "Close tab"),
     ("Ctrl+Tab", "Next tab (Ctrl+Shift+Tab: previous)"),
@@ -1071,7 +1071,7 @@ SHORTCUTS = [
 
 
 CHROMEBOOK_SHORTCUTS = [
-    ("Search", "Apps and search (like the Windows key)"),
+    ("Search", "Apps and search (like the Super key)"),
     ("Search+Up", "Page Up (Search+Down: Page Down)"),
     ("Search+Left", "Home (Search+Right: End)"),
     ("Search+Backspace", "Delete"),

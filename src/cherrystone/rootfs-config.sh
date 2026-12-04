@@ -155,6 +155,12 @@ permit nopass guest as root cmd /sbin/poweroff
 permit nopass guest as root cmd /sbin/reboot
 permit nopass guest as root cmd /usr/bin/brightnessctl
 EOF
+# sudo (doas-sudo-shim) for the desktop user, like other Linux: no password
+# until you set one, then your password (cherrystone-setpass rewrites this).
+# Guest doesn't get it.
+makefile root:root 0600 "$tmp"/etc/doas.d/sudo.conf <<'EOF'
+permit nopass cherrystone as root
+EOF
 
 # Right-click desktop menu (replaces Openbox's default, which lists apps
 # that are not installed)
@@ -164,6 +170,8 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/openbox/menu.xml <<'EOF'
 <menu id="root-menu" label="Cherrystone">
   <item label="Personalize"><action name="Execute"><command>cherrystone-wallpaper</command></action></item>
   <item label="Display settings"><action name="Execute"><command>cherrystone-display</command></action></item>
+  <item label="Widgets on/off"><action name="Execute"><command>cherrystone-widgets toggle</command></action></item>
+  <item label="Add a widget"><action name="Execute"><command>cherrystone-widgets add</command></action></item>
   <separator />
   <item label="Take a screenshot"><action name="Execute"><command>cherrystone-screenshot</command></action></item>
   <separator />
@@ -280,7 +288,7 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/gtk-3.0/settings.ini <<'EOF'
 gtk-theme-name=Adwaita
 gtk-application-prefer-dark-theme=0
 gtk-icon-theme-name=Papirus
-gtk-cursor-theme-name=Adwaita
+gtk-cursor-theme-name=Cherrystone
 gtk-font-name=Cantarell 10
 EOF
 makefile root:root 0644 "$tmp"/etc/skel/.config/gtk-3.0/gtk.css <<'EOF'
@@ -389,7 +397,7 @@ EOF
 
 makefile root:root 0644 "$tmp"/etc/skel/.icons/default/index.theme <<'EOF'
 [Icon Theme]
-Inherits=Adwaita
+Inherits=Cherrystone
 EOF
 
 # Openbox settings: start from the stock rc.xml, then use the theme above,
@@ -581,12 +589,11 @@ for app in firefox badwolf netsurf tint2 tint2conf openbox feh rofi rofi-theme-s
 done
 
 makefile root:root 0644 "$tmp"/etc/skel/.xinitrc <<'EOF'
-export XCURSOR_THEME=Adwaita
-xsetroot -cursor_name left_ptr
+export XCURSOR_THEME=Cherrystone
 # 600-pixel-tall netbook screens (like the Aspire One's 1024x600): a bit
-# smaller text and controls so more of the page fits
-# smaller text and controls so more of the page fits; Settings > Display >
-# Text size makes everything bigger on top of that
+# smaller text and controls so more of the page fits. Big screens (1080p and
+# up): bigger, so things aren't tiny. Settings > Display > Text size changes
+# it on top of that.
 # Settings > Display > Resolution: "OUTPUT WIDTHxHEIGHT", put back at sign-in
 res="$(cat ~/.config/cherrystone/resolution 2>/dev/null)"
 [ -n "$res" ] && xrandr --output "${res%% *}" --mode "${res#* }" 2>/dev/null
@@ -602,12 +609,22 @@ kb="$(cat ~/.config/cherrystone/keyboard 2>/dev/null)"
 h="$(xrandr --current 2>/dev/null | awk '/\*/ { split($1, a, "x"); print a[2]; exit }')"
 scale=100
 [ "${h:-768}" -le 640 ] && scale=90
+[ "${h:-768}" -ge 1000 ] && scale=125
+[ "${h:-768}" -ge 1400 ] && scale=150
+[ "${h:-768}" -ge 2000 ] && scale=200
 size="$(cat ~/.config/cherrystone/textsize 2>/dev/null)"
 case "$size" in [5-9][0-9]|1[0-9][0-9]|200) scale=$(( scale * size / 100 )) ;; esac
 if [ "$scale" != 100 ]; then
 	CHERRYSTONE_SCALE="$(awk -v s="$scale" 'BEGIN { printf "%.2f", s / 100 }')"
 	export CHERRYSTONE_SCALE GDK_DPI_SCALE="$CHERRYSTONE_SCALE"
 fi
+# The cursor grows with everything else (it comes in 24, 32, 48 and 64)
+XCURSOR_SIZE=24
+[ "$scale" -ge 150 ] && XCURSOR_SIZE=32
+[ "$scale" -ge 200 ] && XCURSOR_SIZE=48
+[ "$scale" -ge 300 ] && XCURSOR_SIZE=64
+export XCURSOR_SIZE
+xsetroot -cursor_name left_ptr
 # Old computers (2 GB or less, or no 3D graphics driver, like the Aspire
 # One's GMA 950): the browser draws pages itself instead of through OpenGL,
 # which there means slow software 3D. Games and scrolling go from ~7 to 30
@@ -675,6 +692,11 @@ if [ -x ~/.fehbg ]; then ~/.fehbg; else feh --bg-fill /usr/share/backgrounds/che
 cherrystone-shelf &
 dunst &
 cherrystone-home
+# Desktop widgets (right-click the desktop > Widgets on/off). Until you
+# choose, on, except on old computers.
+wg="$(cat ~/.config/cherrystone/widgets 2>/dev/null)"
+[ -n "$wg" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && wg=off || wg=on; }
+[ "$wg" = on ] && cherrystone-widgets &
 # Nothing opens by itself after signing in: the browser is on the shelf
 # and in the launcher. The welcome screen only shows until it has been
 # answered once (which is every boot unless your stuff is being saved).
@@ -792,7 +814,7 @@ tooltip_padding = 10 6
 tooltip_show_timeout = 0.4
 tooltip_hide_timeout = 0.1
 
-panel_items = PLTSEEEECP
+panel_items = PLTSEEEEECP
 panel_size = 100% 40
 panel_position = bottom center horizontal
 panel_background_id = 1
@@ -801,7 +823,7 @@ panel_layer = top
 mouse_effects = 1
 mouse_hover_icon_asb = 100 0 15
 
-# Launcher button: apps and search (or the Windows key)
+# Launcher button: apps and search (or the Super key)
 button = new
 button_icon = /usr/share/icons/hicolor/48x48/apps/cherrystone.png
 button_lclick_command = cherrystone-launcher
@@ -835,6 +857,17 @@ task_iconified_background_id = 3
 
 # Status icons: network (click for Wi-Fi), volume (scroll to change,
 # click to mute), battery (nothing on machines without one)
+# On-screen keyboard (only on touchscreens): click to show or hide it
+execp = new
+execp_command = cherrystone-status kbd
+execp_interval = 30
+execp_has_icon = 1
+execp_icon_w = 18
+execp_icon_h = 18
+execp_padding = 5 0
+execp_tooltip = On-screen keyboard
+execp_lclick_command = cherrystone-keyboard
+
 # Bluetooth (nothing on computers without it): click for Bluetooth settings
 execp = new
 execp_command = cherrystone-status bt
@@ -1271,6 +1304,8 @@ install -m 0644 "$BRAND"/../accent.py "$tmp"/usr/lib/cherrystone/accent.py
 install -m 0755 "$BRAND"/../pick.py "$tmp"/usr/local/bin/cherrystone-photos
 install -m 0755 "$BRAND"/../pick.py "$tmp"/usr/local/bin/cherrystone-media
 install -m 0755 "$BRAND"/../paint.py "$tmp"/usr/local/bin/cherrystone-paint
+# Desktop widgets: clock, weather, sticky note
+install -m 0755 "$BRAND"/../widgets.py "$tmp"/usr/local/bin/cherrystone-widgets
 # In the media player, O opens another file
 mkdir -p "$tmp"/etc/mpv
 cat >> "$tmp"/etc/mpv/input.conf <<'EOF'
@@ -1425,10 +1460,31 @@ vm.swappiness = 100
 vm.page-cluster = 0
 EOF
 
-# Show a cursor again on the rescue console (the splash hides it)
+# The rescue console (Ctrl+Alt+F2): the biggest Terminus font that fits,
+# normal colours, a cursor (the splash hides it) and a clean screen, before
+# its login prompt starts. Same font sizes as the "couldn't start" screen.
 makefile root:root 0755 "$tmp"/etc/local.d/cursor.start <<'EOF'
 #!/bin/sh
-printf '\033[?25h' > /dev/tty2
+sz="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)"
+fbw="${sz%,*}"; fbh="${sz#*,}"
+if [ -n "$sz" ] && [ "$fbw" -gt 0 ] 2>/dev/null; then
+	for f in 132:16:32 124:12:24 116:8:16; do
+		n="${f%%:*}"; cw="${f#*:}"; cw="${cw%:*}"; ch="${f##*:}"
+		if [ $((fbw / cw)) -ge 70 ] && [ $((fbh / ch)) -ge 28 ]; then
+			setfont -C /dev/tty2 "/usr/share/cherrystone/fonts/ter-${n}b.psf" 2>/dev/null
+			break
+		fi
+	done
+fi
+printf '\033]R\033[0m\033[?25h\033[2J\033[H' > /dev/tty2
+EOF
+makefile root:root 0644 "$tmp"/etc/issue <<'EOF'
+
+  Cherrystone rescue console
+
+  Type  root  and press Enter (then your password, if you set one).
+  Ctrl+Alt+F1 goes back to the desktop.
+
 EOF
 
 # ------------------------------------------------------------- boot splash
@@ -1543,14 +1599,18 @@ for n in bluetooth-active bluetooth-disabled network-wireless-signal-excellent n
 	[ -f "$f" ] && sed 's/#444444/#ffffff/g' "$f" > "$tmp"/usr/share/cherrystone/shelf/$n.svg
 done
 sed 's/#444444/#ffffff/g' "$I"/Papirus/symbolic/apps/system-software-install-symbolic.svg 	> "$tmp"/usr/share/cherrystone/shelf/install.svg
+sed 's/#444444/#ffffff/g' "$I"/Papirus/symbolic/devices/input-keyboard-symbolic.svg 	> "$tmp"/usr/share/cherrystone/shelf/keyboard.svg 2>/dev/null
 [ -f "$tmp"/usr/share/cherrystone/shelf/battery-level-100.svg ] &&
 	cp "$tmp"/usr/share/cherrystone/shelf/battery-level-100.svg "$tmp"/usr/share/cherrystone/shelf/battery-level-100-charging.svg
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-status <<'EOF'
 #!/bin/sh
-# cherrystone-status bt|net|vol|bat: the icon for the shelf
+# cherrystone-status kbd|bt|net|vol|bat: the icon for the shelf
 d=/usr/share/cherrystone/shelf
 case "$1" in
+kbd)
+	# the on-screen keyboard button, only on computers with a touchscreen
+	grep -qs 'ID_INPUT_TOUCHSCREEN=1' /run/udev/data/c13:* && echo "$d/keyboard.svg" ;;
 net)
 	sig="$(nmcli -t -f active,signal dev wifi 2>/dev/null | awk -F: '$1 == "yes" { print $2; exit }')"
 	if [ -n "$sig" ]; then
@@ -1587,6 +1647,25 @@ bat)
 		exit 0
 	done ;;
 esac
+EOF
+
+# The on-screen keyboard (shelf button on touchscreens): show or hide it.
+# Docked along the bottom, full width, flat dark theme.
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-keyboard <<'EOF'
+#!/bin/sh
+if pgrep -u "$(id -u)" -x onboard >/dev/null; then
+	pkill -u "$(id -u)" -x onboard
+	exit 0
+fi
+if [ ! -f ~/.config/cherrystone/onboard-set ]; then
+	gsettings set org.onboard.window docking-enabled true 2>/dev/null
+	gsettings set org.onboard.window.landscape dock-expand true 2>/dev/null
+	gsettings set org.onboard.window force-to-top true 2>/dev/null
+	gsettings set org.onboard show-status-icon false 2>/dev/null
+	gsettings set org.onboard start-minimized false 2>/dev/null
+	mkdir -p ~/.config/cherrystone && : > ~/.config/cherrystone/onboard-set
+fi
+exec onboard --theme=Blackboard --layout=Compact
 EOF
 
 # Quick settings, Wi-Fi picker, notification history, lock screen, web apps,

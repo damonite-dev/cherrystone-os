@@ -157,9 +157,14 @@ IFS= read -r pw || pw=""
 if [ -z "$pw" ]; then
 	passwd -d cherrystone >/dev/null
 	passwd -d root >/dev/null
+	rule="permit nopass cherrystone as root"
 else
 	printf 'cherrystone:%s\nroot:%s\n' "$pw" "$pw" | chpasswd
+	rule="permit persist cherrystone as root"
 fi
+# sudo asks for the password only when there is one
+echo "$rule" > /etc/doas.d/sudo.conf.new && chmod 0600 /etc/doas.d/sudo.conf.new &&
+	mv /etc/doas.d/sudo.conf.new /etc/doas.d/sudo.conf
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-lockpass <<'EOF'

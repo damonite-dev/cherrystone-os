@@ -385,7 +385,7 @@ if not SETTINGS:
 
     # Done
     c = page("done", "", "you're all set.",
-             "Press the cherry (or the Windows key) to see your apps. The tour shows the rest."
+             "Press the cherry (or the Super key) to see your apps. The tour shows the rest."
              + ("\n\nRunning from the USB stick: your name and a password come when you install "
                 "Cherrystone. These settings are kept on the stick, so next time you start "
                 "straight away." if LIVE else ""))
