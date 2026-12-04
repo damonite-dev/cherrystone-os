@@ -49,7 +49,7 @@ if [ "$mode" = lite ]; then
 	hint="Lite mode: simple websites work best. For YouTube, Gmail and other big sites, restart and pick Normal."
 else
 	search="https://www.google.com/search"
-	hint="Windows key or the cherry: all apps &middot; Click the clock: Wi-Fi, volume and more &middot; Ctrl+Alt+/ : shortcuts"
+	hint="The cherry or the Super key: all apps &middot; Click the clock: Wi-Fi, volume and more &middot; Ctrl+Alt+/ : shortcuts"
 fi
 name="$(cat ~/.config/cherrystone/name 2>/dev/null)"
 [ "$USER" = guest ] && name=""
@@ -126,6 +126,13 @@ a.stony span { position: absolute; left: 50%; bottom: 48px; transform: translate
              background: #202124; color: #ffffff; font-size: 12px; padding: 5px 10px; border-radius: 0;
              opacity: 0; transition: opacity 150ms ease-out; pointer-events: none; }
 a.stony:hover span, a.stony:focus span { opacity: 1; }
+/* Status strip: Wi-Fi, volume and battery at the top right; click one to change it */
+.status { position: absolute; top: 0; right: 0; padding: 10px 14px; font-size: 13px; text-align: right; }
+.status a { color: #ffffff; text-decoration: none; margin-left: 18px; font-weight: 300; }
+.status a small { opacity: 0.75; margin-right: 6px; font-size: 11px; letter-spacing: 0.5px; }
+.status a:hover, .status a:focus { text-decoration: underline; }
+.status a.warn { font-weight: bold; }
+.top { position: relative; }
 HTML
 [ "$(cat ~/.config/cherrystone/theme 2>/dev/null)" = dark ] && cat <<HTML
 body { background-color: #18181a; color: #ececef; }
@@ -138,6 +145,31 @@ cat <<HTML
 </style></head><body${bg:+ class="wall"}><div class="wrap"><div class="top">
 HTML
 [ -n "$offline" ] && echo '<div class="off"><img src="file:///usr/share/cherrystone/stony/stony-sad-small.png" alt="" style="height:20px;vertical-align:-5px;margin-right:6px;image-rendering:pixelated">You&#39;re offline.<a href="cherrystone:wifi">Connect to Wi-Fi</a><a href="file:///usr/share/cherrystone/cherry-run.html">Play Cherry Run</a></div>'
+[ "$mode" = lite ] || cat <<'HTML'
+<div class="status" id="status"></div>
+<script>
+// filled in from status.js (written every 15 seconds by cherrystone-homestatus)
+function cherrystoneStatus(s) {
+  var html = "";
+  function item(href, label, text, warn) {
+    html += '<a href="' + href + '"' + (warn ? ' class="warn"' : '') + '><small>' + label + '</small>' + text + '</a>';
+  }
+  item("cherrystone:wifi", "WI-FI", s.net ? s.net.replace(/[<>&"]/g, "") : "Not connected", !s.net);
+  if (s.vol !== null) item("cherrystone:quick", "VOLUME", s.mute ? "Muted" : s.vol + "%", false);
+  if (s.bat !== null) item("cherrystone:quick", "BATTERY", s.bat + "%" + (s.charging ? " charging" : ""), !s.charging && s.bat <= 15);
+  document.getElementById("status").innerHTML = html;
+}
+(function () {
+  function load() {
+    var sc = document.createElement("script");
+    sc.src = "status.js?" + Date.now();
+    sc.onload = sc.onerror = function () { sc.parentNode.removeChild(sc); };
+    document.head.appendChild(sc);
+  }
+  load(); setInterval(load, 15000);
+})();
+</script>
+HTML
 cat <<HTML
 <img class="logo" src="file:///usr/share/icons/hicolor/128x128/apps/cherrystone.png" alt="">
 <h1 id="hi">$title</h1>
@@ -229,6 +261,10 @@ echo "</div>"
 echo "<p class=\"hint\">$hint</p>"
 [ "$mode" = lite ] || echo '<p class="edit"><a href="cherrystone:gallery">Add apps</a> &middot; <a href="cherrystone:tiles">Edit tiles</a> &middot; <a href="file:///usr/share/cherrystone/tour.html">New here? Take the tour</a></p>'
 echo '<a class="stony" href="file:///usr/share/cherrystone/cherry-run.html"><span>Play Cherry Run?</span><img src="file:///usr/share/cherrystone/stony/stony-happy-small.png" alt="Stony"></a>'
+# grow the whole page on big windows, so it fills the screen instead of
+# sitting small in the middle (never smaller than normal)
+echo '<script>(function () { function z() { var s = Math.min(innerWidth / 1150, innerHeight / 760);'
+echo '  document.body.style.zoom = Math.max(1, Math.min(2, s)); } z(); addEventListener("resize", z); })();</script>'
 echo "</div></body></html>"
 } > "$out.new" && {
 	# the accent colour (Personalize); the tiles keep their own colours
@@ -243,6 +279,41 @@ mkdir -p "${ns%/*}"
 touch "$ns"
 sed -i '/^homepage_url:/d' "$ns"
 echo "homepage_url:file://$out" >> "$ns"
+cherrystone-homestatus 2>/dev/null
+EOF
+
+# The home page's status strip (Wi-Fi, volume, battery): writes
+# ~/.local/share/cherrystone/status.js, which the page loads every 15 seconds.
+# Run by cherrystone-home and the session watcher.
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-homestatus <<'EOF'
+#!/bin/sh
+out=~/.local/share/cherrystone/status.js
+mkdir -p "${out%/*}"
+clean() { printf '%s' "$1" | tr -d '"\\<>&\r\n' | cut -c1-32; }
+# network: the Wi-Fi name, "Wired", or nothing (offline)
+net=""
+nmcli -t -f NAME,TYPE con show --active 2>/dev/null > /tmp/cherrystone-net.$$
+w="$(grep ':802-11-wireless$' /tmp/cherrystone-net.$$ | head -n1 | sed 's/:802-11-wireless$//; s/\\:/:/g')"
+if [ -n "$w" ]; then net="$(clean "$w")"
+elif grep -q ':802-3-ethernet$' /tmp/cherrystone-net.$$; then net="Wired"; fi
+rm -f /tmp/cherrystone-net.$$
+# volume
+ctl=Master
+amixer sget "$ctl" >/dev/null 2>&1 || ctl=PCM
+info="$(amixer sget "$ctl" 2>/dev/null)"
+vol="$(printf '%s' "$info" | grep -o '[0-9]*%' | head -n1 | tr -d %)"
+mute=false
+printf '%s' "$info" | grep -q '\[off\]' && mute=true
+# battery (the first one)
+bat=""; chg=false
+for b in /sys/class/power_supply/BAT*; do
+	[ -r "$b/capacity" ] || continue
+	bat="$(tr -dc 0-9 < "$b/capacity")"
+	case "$(cat "$b/status" 2>/dev/null)" in Charging|Full|"Not charging") chg=true ;; esac
+	break
+done
+printf 'cherrystoneStatus({ net: "%s", vol: %s, mute: %s, bat: %s, charging: %s });\n' \
+	"$net" "${vol:-null}" "$mute" "${bat:-null}" "$chg" > "$out.new" && mv "$out.new" "$out"
 EOF
 
 # Settings > Home page tiles: add, remove, or go back to the defaults
@@ -354,6 +425,13 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 GLib.set_prgname("CherrySignin")   # window class Cherry*: the window manager focuses it
 HOME = os.path.expanduser("~")
 CHECK = ["doas", "/usr/local/sbin/cherrystone-checkpass"]
+try:                                       # 12-hour clock in US time zones
+    _tz = open("/etc/timezone").read().strip()
+except OSError:
+    _tz = ""
+US = _tz.startswith(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+                     "America/Phoenix", "America/Anchorage", "America/Detroit", "America/Boise",
+                     "America/Indiana", "America/Kentucky", "America/North_Dakota", "Pacific/Honolulu"))
 
 
 def read(path):
@@ -452,6 +530,61 @@ class SignIn(Gtk.Window):
             bg.set_size_request(w, h)
         overlay.add(bg)
 
+        # Lock screen first, like Windows Phone: the wallpaper with a huge thin
+        # clock and the date in the bottom-left corner. Click, swipe up or just
+        # start typing: it slides up and away, and the password box shows.
+        big = max(64, h // 7)
+        self.lock_css = Gtk.CssProvider()
+        self.lock_css.load_from_data((
+            ".lockclock { color: #ffffff; font-size: %dpx; font-weight: 200; }"
+            ".lockdate { color: #ffffff; font-size: %dpx; font-weight: 300; }"
+            ".lockhint { color: rgba(255,255,255,0.75); font-size: %dpx; }"
+            ".shade { background-image: linear-gradient(to top, rgba(0,0,0,0.5), rgba(0,0,0,0)); }"
+            ".dim { background-color: rgba(0,0,0,0.4); }"
+            % (big, max(18, big // 4), max(12, big // 7))).encode())
+        Gtk.StyleContext.add_provider_for_screen(screen, self.lock_css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
+        self.shade = Gtk.Box()                 # keeps white text readable on light wallpapers
+        self.shade.get_style_context().add_class("shade")
+        self.shade.set_valign(Gtk.Align.END)
+        self.shade.set_size_request(w, h // 2)
+        overlay.add_overlay(self.shade)
+        self.dim = Gtk.Box()                   # behind the password box
+        self.dim.get_style_context().add_class("dim")
+        overlay.add_overlay(self.dim)
+
+        self.curtain = Gtk.EventBox()
+        self.curtain.set_visible_window(False)
+        self.curtain.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+        self.curtain.connect("button-release-event", lambda *a: self.unlock())
+        lock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        lock.set_halign(Gtk.Align.START)
+        lock.set_valign(Gtk.Align.END)
+        lock.set_margin_start(max(32, w // 24))
+        self.lock_bottom = max(40, h // 12)
+        lock.set_margin_bottom(self.lock_bottom)
+        self.clock = Gtk.Label(xalign=0)
+        self.clock.get_style_context().add_class("lockclock")
+        self.date = Gtk.Label(xalign=0)
+        self.date.get_style_context().add_class("lockdate")
+        lock.pack_start(self.clock, False, False, 0)
+        lock.pack_start(self.date, False, False, 0)
+        self.lock_box = lock
+        hint = Gtk.Label(label="Click, swipe up or start typing to sign in")
+        hint.get_style_context().add_class("lockhint")
+        hint.set_halign(Gtk.Align.CENTER)
+        hint.set_valign(Gtk.Align.END)
+        hint.set_margin_bottom(18)
+        inner = Gtk.Overlay()
+        filler = Gtk.Box()
+        filler.set_size_request(w, h)
+        inner.add(filler)
+        inner.add_overlay(lock)
+        inner.add_overlay(hint)
+        self.curtain.add(inner)
+        overlay.add_overlay(self.curtain)
+        self.locked = True
+        self.connect("key-press-event", self.key)
+
         # The pod: picture, name, password
         pod = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         pod.get_style_context().add_class("pod")
@@ -505,6 +638,7 @@ class SignIn(Gtk.Window):
             km.connect("state-changed", lambda k: self.caps.set_visible(k.get_caps_lock_state()))
             GLib.idle_add(lambda: self.caps.set_visible(km.get_caps_lock_state()) and False)
         overlay.add_overlay(pod)
+        self.pod = pod
         self.focus_me = self.entry or go
 
         # Bottom bar: Browse as Guest, Shut down
@@ -519,6 +653,7 @@ class SignIn(Gtk.Window):
         off.connect("clicked", lambda *a: subprocess.run(["cherrystone-power", "off"]))
         bar.pack_end(off, False, False, 0)
         overlay.add_overlay(bar)
+        self.bar = bar
 
         # Top-right corner: battery and the time
         self.status = Gtk.Label()
@@ -531,7 +666,58 @@ class SignIn(Gtk.Window):
 
     def tick(self):
         bat = battery()
-        self.status.set_text((bat + "    " if bat else "") + time.strftime("%H:%M"))
+        now = time.localtime()
+        if US:                                 # 3:07 in the US (no am/pm, like a phone), 15:07 elsewhere
+            hm = "%d:%02d" % (now.tm_hour % 12 or 12, now.tm_min)
+        else:
+            hm = "%d:%02d" % (now.tm_hour, now.tm_min)
+        self.clock.set_text(hm)
+        self.date.set_text(time.strftime("%A, %B ", now) + str(now.tm_mday))
+        # the corner shows the time too once the big clock has slid away
+        self.status.set_text((bat + "    " if bat else "") + ("" if self.locked else hm))
+        self.status.set_visible(bool(self.status.get_text()))
+        return True
+
+    def after_show(self):
+        # the password box waits behind the lock screen
+        for wdg in (self.pod, self.bar, self.dim):
+            wdg.hide()
+        self.tick()
+
+    def unlock(self, first_key=None):
+        if not self.locked:
+            return
+        self.locked = False
+        steps = {"n": 0}
+        lift = self.get_allocated_height() // 3
+
+        def step():
+            steps["n"] += 1
+            t = steps["n"] / 10.0
+            ease = 1 - (1 - t) ** 3            # quick, then settles
+            self.lock_box.set_margin_bottom(self.lock_bottom + int(lift * ease))
+            self.curtain.set_opacity(max(0.0, 1 - t))
+            if steps["n"] < 10:
+                return True
+            self.curtain.hide()
+            self.shade.hide()
+            for wdg in (self.dim, self.pod, self.bar):
+                wdg.show()
+            self.tick()
+            self.focus_me.grab_focus()
+            if first_key and self.entry is not None:
+                self.entry.set_text(first_key)
+                self.entry.set_position(-1)
+            return False
+        GLib.timeout_add(18, step)
+
+    def key(self, _w, event):
+        if not self.locked:
+            return False
+        ch = chr(Gdk.keyval_to_unicode(event.keyval) or 0)
+        typed = ch if ch.isprintable() and ch not in ("", " ") and not (
+            event.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK)) else None
+        self.unlock(typed)
         return True
 
     def fade_out(self):
@@ -583,8 +769,8 @@ class SignIn(Gtk.Window):
 
 win = SignIn()
 win.show_all()
+win.after_show()
 win.present()
-win.focus_me.grab_focus()
 Gtk.main()
 # 0 only when you've really signed in (the session asks again otherwise)
 raise SystemExit(0 if win.signed_in else 1)
@@ -686,6 +872,9 @@ while sleep 3; do
 			memwarned=""
 		fi
 	fi
+
+	# The home page's status strip (Wi-Fi, volume, battery), every 15 seconds
+	[ $((tick % 5)) = 1 ] && cherrystone-homestatus 2>/dev/null
 
 	# Keep the screen on while something is playing (a video, music): the
 	# screen only goes dark when nothing is happening

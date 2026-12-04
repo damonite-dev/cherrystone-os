@@ -1,6 +1,6 @@
 diff -ruN a/badwolf.c b/badwolf.c
 --- a/badwolf.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/badwolf.c	2026-11-22 19:08:11.610703207 -0800
++++ b/badwolf.c	2026-11-29 17:23:23.472746330 -0800
 @@ -2,6 +2,9 @@
  // SPDX-FileCopyrightText: 2019-2023 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause
@@ -70,7 +70,32 @@ diff -ruN a/badwolf.c b/badwolf.c
  	GtkWidget *playing =
  	    gtk_image_new_from_icon_name("audio-volume-high-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
  	gtk_widget_set_name(playing, "browser__tabbox__playing");
-@@ -429,6 +449,58 @@
+@@ -352,6 +372,24 @@
+ 		n                 = WEBKIT_NAVIGATION_POLICY_DECISION(decision);
+ 		navigation_action = webkit_navigation_policy_decision_get_navigation_action(n);
+ 
++		/* Cherrystone: cherrystone: links on Cherrystone's own pages (home,
++		 * history, offline) open Cherrystone things instead of a blank page */
++		{
++			const gchar *nav_uri =
++			    webkit_uri_request_get_uri(webkit_navigation_action_get_request(navigation_action));
++			const gchar *page_uri = webkit_web_view_get_uri(old_browser->webView);
++			if(nav_uri != NULL && g_str_has_prefix(nav_uri, "cherrystone:"))
++			{
++				if(page_uri == NULL || g_str_has_prefix(page_uri, "file:"))
++				{
++					const gchar *argv[] = {"cherrystone-url", nav_uri, NULL};
++					g_spawn_async(NULL, (gchar **)argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
++				}
++				webkit_policy_decision_ignore(decision);
++				return TRUE;
++			}
++		}
++
+ 		if(GDK_CONTROL_MASK == webkit_navigation_action_get_modifiers(navigation_action) ||
+ 		   2 == webkit_navigation_action_get_mouse_button(navigation_action))
+ 		{
+@@ -429,6 +467,58 @@
  	return g_string_free(errors, FALSE);
  }
  
@@ -129,7 +154,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  static gboolean
  WebViewCb_load_failed_with_tls_errors(WebKitWebView *UNUSED(web_view),
                                        gchar *failing_text,
-@@ -633,6 +705,8 @@
+@@ -633,6 +723,8 @@
  SearchEntryCb_stop__search(GtkSearchEntry *UNUSED(search), gpointer user_data)
  {
  	struct Client *browser               = (struct Client *)user_data;
@@ -138,7 +163,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	WebKitFindController *findController = webkit_web_view_get_find_controller(browser->webView);
  
  	webkit_find_controller_search_finish(findController);
-@@ -677,11 +751,13 @@
+@@ -677,11 +769,13 @@
  
  	browser->javascript = gtk_toggle_button_new_with_mnemonic(_("_JS"));
  	gtk_widget_set_name(browser->javascript, "browser__javascript");
@@ -152,7 +177,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	gtk_widget_set_tooltip_text(browser->auto_load_images, _("Toggle loading images automatically"));
  	gtk_button_set_relief(GTK_BUTTON(browser->auto_load_images), GTK_RELIEF_NONE);
  
-@@ -691,11 +767,13 @@
+@@ -691,11 +785,13 @@
  	GtkWidget *print =
  	    gtk_button_new_from_icon_name("document-print-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
  	gtk_widget_set_name(browser->back, "browser__print");
@@ -166,7 +191,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	browser->statuslabel = gtk_label_new(NULL);
  	gtk_widget_set_name(browser->statuslabel, "browser__statuslabel");
  
-@@ -817,7 +895,8 @@
+@@ -817,7 +913,8 @@
  		gtk_entry_set_completion(GTK_ENTRY(browser->location), location_completion);
  	}
  
@@ -176,7 +201,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	gtk_entry_set_input_purpose(GTK_ENTRY(browser->location), GTK_INPUT_PURPOSE_URL);
  
  	gtk_entry_set_placeholder_text(GTK_ENTRY(browser->search), _("search in current page"));
-@@ -898,6 +977,8 @@
+@@ -898,6 +995,8 @@
  	                 G_CALLBACK(WebViewCb_load_failed_with_tls_errors),
  	                 browser);
  	g_signal_connect(browser->webView, "load-changed", G_CALLBACK(WebViewCb_load_changed), browser);
@@ -185,7 +210,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	/* signals for search widget */
  	g_signal_connect(browser->search, "next-match", G_CALLBACK(SearchEntryCb_next__match), browser);
-@@ -944,6 +1025,7 @@
+@@ -944,6 +1043,7 @@
  	if(auto_switch)
  	{
  		gtk_notebook_set_current_page(notebook, gtk_notebook_page_num(notebook, browser->box));
@@ -193,7 +218,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	}
  
  	return 0;
-@@ -953,7 +1035,7 @@
+@@ -953,7 +1053,7 @@
  new_tabCb_clicked(GtkButton *UNUSED(new_tab), gpointer user_data)
  {
  	struct Window *window  = (struct Window *)user_data;
@@ -202,7 +227,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	badwolf_new_tab(GTK_NOTEBOOK(window->notebook), browser, TRUE);
  }
-@@ -1082,8 +1164,12 @@
+@@ -1082,8 +1182,12 @@
  	g_object_ref(bookmarks_completion_model);
  
  	window->main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -216,7 +241,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	window->downloads_tab   = badwolf_downloads_tab_new();
  	window->content_manager = webkit_user_content_manager_new();
  
-@@ -1107,7 +1193,7 @@
+@@ -1107,7 +1211,7 @@
  	gtk_window_set_default_size(
  	    GTK_WINDOW(window->main_window), BADWOLF_DEFAULT_WIDTH, BADWOLF_DEFAULT_HEIGHT);
  	gtk_window_set_role(GTK_WINDOW(window->main_window), "browser");
@@ -225,7 +250,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	gchar *provider_path_app = g_build_filename(DATADIR, "interface.css", NULL);
  	/* flawfinder: ignore, just a presence check */
-@@ -1136,7 +1222,7 @@
+@@ -1136,7 +1240,7 @@
  	}
  	g_free(provider_path_user);
  
@@ -234,7 +259,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	gtk_notebook_set_action_widget(GTK_NOTEBOOK(window->notebook), window->new_tab, GTK_PACK_END);
  	gtk_notebook_set_scrollable(GTK_NOTEBOOK(window->notebook), TRUE);
-@@ -1155,11 +1241,11 @@
+@@ -1155,11 +1259,11 @@
  	g_signal_connect(window->new_tab, "clicked", G_CALLBACK(new_tabCb_clicked), window);
  	g_signal_connect(window->notebook, "switch-page", G_CALLBACK(notebookCb_switch__page), window);
  
@@ -250,7 +275,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  			badwolf_new_tab(GTK_NOTEBOOK(window->notebook), new_browser(window, argv[i], NULL), FALSE);
 diff -ruN a/downloads.c b/downloads.c
 --- a/downloads.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/downloads.c	2026-11-22 19:08:11.472110834 -0800
++++ b/downloads.c	2026-11-29 17:23:23.411167116 -0800
 @@ -193,6 +193,7 @@
  	gtk_widget_set_name(scrolled_window, "browser__scrollwin_downloads");
  	gtk_container_add(GTK_CONTAINER(scrolled_window), window->downloads_tab);
@@ -283,7 +308,7 @@ diff -ruN a/downloads.c b/downloads.c
  }
 diff -ruN a/keybindings.c b/keybindings.c
 --- a/keybindings.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/keybindings.c	2026-11-22 19:08:11.471877482 -0800
++++ b/keybindings.c	2026-11-29 17:23:23.412033270 -0800
 @@ -84,6 +84,7 @@
  		{
  			switch(((GdkEventKey *)event)->keyval)
@@ -354,7 +379,7 @@ diff -ruN a/keybindings.c b/keybindings.c
  		if((((GdkEventKey *)event)->keyval >= GDK_KEY_0) &&
 diff -ruN a/uri.c b/uri.c
 --- a/uri.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/uri.c	2026-11-22 19:08:11.473183571 -0800
++++ b/uri.c	2026-11-29 17:23:23.413955438 -0800
 @@ -2,6 +2,7 @@
  // SPDX-FileCopyrightText: 2019-2022 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause

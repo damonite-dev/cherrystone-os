@@ -17,15 +17,28 @@ mount -t sysfs -o noexec,nosuid,nodev sysfs /sys
 mount -t devtmpfs -o exec,nosuid,mode=0755,size=2M devtmpfs /dev 2>/dev/null
 [ -c /dev/console ] && exec </dev/console >/dev/console 2>&1
 
-# What to try when the USB stick / CD can't be found or read
-MEDIA_HINT="  * Try another USB port (a USB 2 port if the computer has
-    both), then restart.
-  * Write the stick again with balenaEtcher, or with Rufus in
-    \"DD Image\" mode.
-  * Slow stick? At the boot menu press Tab, type  usbdelay=10
-    at the end of the line and press Enter."
-SAVE_HINT="  * Start once without your saved stuff: at the boot menu press
-    Tab, type  cherrystone.nosave  at the end and press Enter."
+# What to try when the USB stick / CD can't be found or read. Short and
+# straight to the point: one line each.
+MEDIA_HINT="Using Ventoy? Pick Cherrystone, press Ctrl+R (GRUB2 mode), then Enter.
+Otherwise, try another USB port, or write the stick again with Rufus.
+Slow stick? At the boot menu press Tab and add  usbdelay=10"
+SAVE_HINT="Your saved stuff may be the problem. At the boot menu press Tab
+and add  cherrystone.nosave  to start without it."
+
+# The biggest console font that still fits the screen (Terminus 32, 24 or 16
+# pixels tall), so the error screen is easy to read on any screen
+bigfont() {
+	sz="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)"
+	fbw="${sz%,*}"; fbh="${sz#*,}"
+	[ -n "$sz" ] && [ "$fbw" -gt 0 ] 2>/dev/null || return 0
+	for f in 132:16:32 124:12:24 116:8:16; do
+		n="${f%%:*}"; cw="${f#*:}"; cw="${cw%:*}"; ch="${f##*:}"
+		if [ $((fbw / cw)) -ge 70 ] && [ $((fbh / ch)) -ge 28 ]; then
+			setfont "/usr/share/cherrystone/fonts/ter-${n}b.psf" 2>/dev/null
+			return 0
+		fi
+	done
+}
 
 # Print stdin centered as a block $1 columns wide
 center() {
@@ -45,6 +58,38 @@ paint() {
 	printf '\033[?25l\033[0;1;37;41m\033[2J\033[H'
 	top=$(( (rows - $2) / 2 )); [ "$top" -lt 0 ] && top=0
 	while [ "$top" -gt 0 ]; do echo; top=$((top - 1)); done
+}
+
+# Centre each line of stdin on its own
+center_each() {
+	while IFS= read -r l; do
+		pad=$(( (cols - ${#l}) / 2 )); [ "$pad" -lt 0 ] && pad=0
+		printf "%${pad}s%s
+" "" "$l"
+	done
+}
+
+# Sad Stony (the mascot, grey when things go wrong), two characters per
+# pixel, in the console's background colours
+stony() {
+	printf ']P03c4043]P3808689]P49aa0a6]P5bdc1c6]P6e8eaed'
+	pad=$(( (cols - 24) / 2 )); [ "$pad" -lt 0 ] && pad=0
+	while IFS= read -r row; do
+		printf "%${pad}s" ""
+		while [ -n "$row" ]; do
+			c="${row%"${row#?}"}"; row="${row#?}"
+			case "$c" in
+				K|G) printf '[40m  ' ;;
+				D) printf '[43m  ' ;;
+				L) printf '[44m  ' ;;
+				R) printf '[45m  ' ;;
+				H) printf '[46m  ' ;;
+				*) printf '[41m  ' ;;
+			esac
+		done
+		printf '[41m
+'
+	done
 }
 
 # A centred title in cherry red
@@ -91,30 +136,34 @@ pw_ok() {
 # for the password, if one was set in Settings).
 rescue() {
 	why="$1"; hint="${2:-$SAVE_HINT}"
-	paint a3243b 24
+	bigfont
+	paint a3243b 25
 
-	red 28 <<'ART'
-              __
-           .-'  )
-          / .--'
-         / /  \
-        / /    \          _
-   .---/-.    .-\---.    | |
-  /       \  /       \   | |
- |  o   o  ||  o   o  |  | |
- |   .-.   ||   .-.   |  |_|
-  \       /  \       /    _
-   '-----'    '-----'    (_)
+	stony <<'ART'
+.......GGLL.
+......G.LLL.
+.....G......
+...RRRRRR...
+..RHHRRRRR..
+.RHHRRRRRRR.
+.RRRKRRRKRR.
+.RRRKRRRKRR.
+.RRRRRRRRRR.
+.RRRRKKKRRR.
+..DRKRRRKRD.
+..DDRRRRRDD.
+...DDDDDD...
 ART
 	echo
-	title "Cherrystone couldn't start."
+	title "Cherrystone couldn't start"
 	echo
-	center 64 <<EOF
-  * Don't panic! Your computer and your files are fine.
-  * What went wrong: $why
+	center_each <<EOF
+Your computer and your files are fine.
+Problem: $why
+
 $hint
 
-          Press R to restart, or Enter for a rescue shell.
+R = restart        Enter = rescue shell
 EOF
 	key=""
 	read -r -n 1 key 2>/dev/null
@@ -159,7 +208,7 @@ done
 # (iso9660), a stick written by Rufus in ISO mode (FAT32, or exFAT), or an
 # installed disk (ext4).
 FSTYPES="iso9660 vfat exfat ext4"
-modprobe -a -q loop squashfs overlay isofs vfat exfat ext4 \
+modprobe -a -q loop squashfs overlay isofs vfat exfat ext4 ntfs3 \
 	nls_cp437 nls_iso8859-1 nls_utf8 2>/dev/null
 
 # Mount $1 at /media/.boot, trying each filesystem type
@@ -205,6 +254,30 @@ if [ -z "$found" ]; then
 		[ -b "$dev" ] || continue
 		case "${b##*/}" in loop*|ram*|zram*) continue ;; esac
 		try_media "$dev" any && { found=1; break; }
+	done
+fi
+# Ventoy (and similar tools) keep the .iso as one file on a big exFAT, NTFS
+# or FAT32 partition: look inside .iso files there (newest Cherrystone ones
+# first). The partition stays mounted underneath while Cherrystone runs.
+if [ -z "$found" ]; then
+	mkdir -p /media/.outer
+	for b in /sys/class/block/*; do
+		dev="/dev/${b##*/}"
+		[ -b "$dev" ] || continue
+		case "${b##*/}" in loop*|ram*|zram*|sr*) continue ;; esac
+		mount -o ro "$dev" /media/.outer 2>/dev/null ||
+			for t in exfat ntfs3 vfat ext4; do
+				mount -t "$t" -o ro "$dev" /media/.outer 2>/dev/null && break
+			done
+		mountpoint -q /media/.outer || continue
+		for iso in /media/.outer/*herrystone*.iso /media/.outer/*/*herrystone*.iso \
+			/media/.outer/*.iso /media/.outer/*/*.iso /media/.outer/*/*/*.iso; do
+			[ -f "$iso" ] || continue
+			mount -t iso9660 -o ro,loop "$iso" /media/.boot 2>/dev/null || continue
+			[ -f "/media/.boot/$IMAGE" ] && { found=1; break 2; }
+			umount /media/.boot
+		done
+		umount /media/.outer
 	done
 fi
 [ -n "$found" ] || rescue "couldn't find or read the USB stick or CD." "$MEDIA_HINT"
