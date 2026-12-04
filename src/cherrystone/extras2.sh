@@ -57,7 +57,7 @@ a.go { display: inline-block; margin-top: 18px; background: #d81e3c; color: #fff
 <div class="step"><b>1. The browser is the computer</b>
 <span>Open it from the shelf (the round blue icon next to the cherry). Your apps are websites: they're the tiles on the home page. Every new tab (<kbd>Ctrl+T</kbd>) opens it. Ads are blocked, which keeps pages fast.</span></div>
 <div class="step"><b>2. The shelf</b>
-<span>Along the bottom. The cherry at the left opens all apps and search (so does the <kbd>Windows</kbd> key); next to it are your pinned apps and open windows. At the right: network, volume, battery, the clock, and your picture (shut down, restart, sign out).</span></div>
+<span>Along the bottom. The cherry at the left opens all apps and search (so does the <kbd>Super</kbd> key, the one with the Windows logo or Search on it); next to it are your pinned apps and open windows. At the right: network, volume, battery, the clock, and your picture (shut down, restart, sign out).</span></div>
 <div class="step"><b>3. Click the clock</b>
 <span>Quick settings: Wi-Fi, Bluetooth, volume, brightness, notifications, lock, sign out and shut down.</span></div>
 <div class="step"><b>4. Make it yours</b>
@@ -209,6 +209,9 @@ win = Gtk.Window()
 win.get_style_context().add_class("bye")
 win.set_decorated(False)
 win.set_keep_above(True)
+_scr = Gdk.Screen.get_default()           # cover the whole screen even if fullscreen is ignored
+win.set_default_size(_scr.get_width(), _scr.get_height())
+win.move(0, 0)
 win.fullscreen()
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=26)
 box.set_halign(Gtk.Align.CENTER)
@@ -221,6 +224,10 @@ except Exception:
     pass
 row = Gtk.Box()
 row.set_halign(Gtk.Align.CENTER)
+pad = Gtk.Label(label="")                 # same width as the dots, so the words sit in the middle
+pad.get_style_context().add_class("dots")
+pad.set_width_chars(3)
+row.pack_start(pad, False, False, 0)
 row.pack_start(Gtk.Label(label="restarting" if what == "restart" else "shutting down"), False, False, 0)
 dots = Gtk.Label(label="")
 dots.get_style_context().add_class("dots")
@@ -431,4 +438,11 @@ mkdir -p "$tmp"/etc/udev/rules.d
 makefile root:root 0644 "$tmp"/etc/udev/rules.d/90-cherrystone-hide.rules <<'EOF'
 KERNEL=="loop*|zram*|fd*", ENV{UDISKS_IGNORE}="1"
 ENV{ID_FS_LABEL}=="CHERRYSTONE|CHERRYSAVE", ENV{UDISKS_IGNORE}="1"
+EOF
+
+# Surface Laptop (Go, 3 and later) keyboards and touchpads talk through the
+# Surface aggregator, which doesn't always pull its drivers in by itself:
+# load the whole chain when the aggregator (ACPI MSHW0084) shows up
+makefile root:root 0644 "$tmp"/etc/udev/rules.d/60-cherrystone-surface.rules <<'EOF'
+ACTION=="add", SUBSYSTEM=="acpi", ATTR{hid}=="MSHW0084", RUN+="/sbin/modprobe -a -q pinctrl_icelake pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd hid_multitouch"
 EOF

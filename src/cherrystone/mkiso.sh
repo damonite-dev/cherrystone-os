@@ -76,6 +76,13 @@ apk add --root "$R" --initdb --arch "$ARCH" $APKCACHE --no-progress $PKGS
 
 msg "Applying Cherrystone configuration"
 sh "$SRC/rootfs-config.sh" "$R" "$SRC/branding"
+# Cherrystone's own flat cursors (drawn by cursors.py), the default for
+# everyone, including the sign-in screen
+cp "$SRC/cursors.py" "$R/tmp/cursors.py"
+chroot "$R" python3 /tmp/cursors.py /usr/share/icons/Cherrystone || die "couldn't draw the cursors"
+rm -f "$R/tmp/cursors.py"
+mkdir -p "$R/usr/share/icons/default"
+printf '[Icon Theme]\nInherits=Cherrystone\n' > "$R/usr/share/icons/default/index.theme"
 # The version (the build date): Settings > About, and the update check
 date +%Y%m%d > "$R/etc/cherrystone-version"
 # the version name (like 0.4-beta), for Settings > About and the update check
@@ -163,9 +170,20 @@ msg "Building initramfs"
 KVER="$(ls "$R/lib/modules" | head -n1)"
 [ -n "$KVER" ] || die "no kernel modules found in the image"
 cp "$SRC/initramfs-init" "$R/tmp/cherrystone-init"
-# Filesystems a USB stick may be written with (Rufus ISO mode = FAT32/exFAT)
-printf '%s\n' kernel/fs/fat kernel/fs/exfat kernel/fs/nls \
+# Filesystems a USB stick may be written with (Rufus ISO mode = FAT32/exFAT;
+# Ventoy = exFAT or NTFS, with the .iso inside as a file)
+printf '%s\n' kernel/fs/fat kernel/fs/exfat kernel/fs/nls kernel/fs/ntfs3 kernel/fs/isofs \
 	> "$R/etc/mkinitfs/features.d/cherrystone.modules"
+# Big, clear console fonts (Terminus) for the "couldn't start" screen and the
+# rescue console, unpacked so busybox's setfont can read them
+mkdir -p "$R/usr/share/cherrystone/fonts"
+: > "$R/etc/mkinitfs/features.d/cherrystone.files"
+for n in 132 124 116; do
+	if [ -f "$R/usr/share/consolefonts/ter-${n}b.psf.gz" ]; then
+		gunzip -c "$R/usr/share/consolefonts/ter-${n}b.psf.gz" > "$R/usr/share/cherrystone/fonts/ter-${n}b.psf"
+		echo "/usr/share/cherrystone/fonts/ter-${n}b.psf" >> "$R/etc/mkinitfs/features.d/cherrystone.files"
+	fi
+done
 chroot "$R" mkinitfs -i /tmp/cherrystone-init \
 	-F "ata base cdrom cherrystone ext4 mmc nvme scsi squashfs usb virtio" \
 	-o /tmp/cherrystone-initramfs "$KVER"
