@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>page not found - cherrystone</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/favicon.png">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  /* the cherry band from the home page, filling the screen */
+  body { background: #d81e3c; color: #ffffff; overflow: hidden;
+         font-family: "Segoe UI", "Selawik", Cantarell, "Helvetica Neue", Arial, sans-serif; }
+  a { color: #ffffff; text-decoration: none; }
+  nav { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 28px;
+        max-width: 1080px; margin: 0 auto; padding: 26px 28px 0; font-size: 15px; pointer-events: none; }
+  nav a { pointer-events: auto; }
+  nav .name { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; margin-right: auto; }
+  nav .name img { width: 34px; height: 34px; background: #fff; padding: 4px; }
+  nav .home { opacity: .85; }
+  nav .home:hover { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* the whole page is the pile of blocks: "404", the words, and a block that takes you home */
+  #toybox { position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none;
+            cursor: grab; touch-action: none; }
+  #toybox.grabbing { cursor: grabbing; }
+  .wd, .blk { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+  .wd { white-space: nowrap; line-height: 1; color: #ffffff; font-size: 30px; font-weight: 300; padding: 14px 18px; }
+  .wd.big { font-size: 170px; font-weight: 200; padding: 10px 34px 22px; }
+  .wd.go { font-weight: 600; }
+  .stony { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform;
+           image-rendering: pixelated; image-rendering: crisp-edges; }
+  .plain { max-width: 1040px; margin: 0 auto; padding: 120px 28px; font-size: 26px; font-weight: 300; }
+  .plain b { display: block; font-size: 104px; font-weight: 200; }
+
+  @media (max-width: 760px) {
+    nav { padding: 20px 18px 0; }
+    .wd { font-size: 22px; padding: 11px 13px; }
+    .wd.big { font-size: 96px; padding: 6px 20px 14px; }
+  }
+</style>
+</head>
+<body>
+<nav>
+  <a class="name" href="/"><img src="/img/cherrystone.png" alt="">Cherrystone</a>
+  <a class="home" href="/">home &rarr;</a>
+</nav>
+<h1 class="sr">404: page not found</h1>
+<div id="toybox"><noscript><div class="plain"><b>404</b>page not found. <a href="/">go home &rarr;</a></div></noscript></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+// A 404 made of blocks on the cherry band: "4", "0", "4" fall in, sad Stony, the words on top,
+// then a few plain tiles. Throw them around; tap "go home" to leave; tap
+// empty space for more tiles.
+(function () {
+  var HOME = "/";
+  var box = document.getElementById("toybox");
+  if (!window.Matter) {                              // the library didn't load: plain text
+    box.style.position = "static";
+    box.innerHTML = '<div class="plain"><b>404</b>page not found. <a href="' + HOME + '">go home &rarr;</a></div>';
+    return;
+  }
+  var M = Matter, E = M.Engine, B = M.Bodies, C = M.Composite;
+  var colours = ["#ffffff", "#ffffff", "#18181a", "#a3132b", "#f2b8c2"];
+  var engine = E.create({ gravity: { y: 1.4 } });
+  var world = engine.world, blocks = [], walls = [], W = 0, H = 0, S = 64, homeBody = null;
+
+  function buildWalls() {
+    W = box.clientWidth; H = box.clientHeight;
+    S = W < 500 ? 48 : 64;
+    walls.forEach(function (w) { C.remove(world, w); });
+    var t = 400, o = { isStatic: true, friction: 0.6, restitution: 0.2 };
+    walls = [
+      B.rectangle(W / 2, H + t / 2, W + 2 * t, t, o),      // floor
+      B.rectangle(W / 2, -t / 2, W + 2 * t, t, o),         // ceiling
+      B.rectangle(-t / 2, H / 2, t, H * 3, o),             // left
+      B.rectangle(W + t / 2, H / 2, t, H * 3, o)           // right
+    ];
+    C.add(world, walls);
+    blocks.forEach(function (b) {                           // keep blocks inside after a resize
+      var p = b.body.position;
+      M.Body.setPosition(b.body, { x: Math.min(Math.max(p.x, b.w / 2), W - b.w / 2), y: Math.min(p.y, H - b.h / 2) });
+    });
+  }
+
+  // a block with words on it, dropped from the top at x (its centre)
+  function word(text, colour, cls, x, heavy, ink) {
+    var el = document.createElement("div");
+    el.className = "wd" + (cls ? " " + cls : "");
+    el.style.background = colour;
+    if (ink) el.style.color = ink;
+    el.textContent = text;
+    box.appendChild(el);
+    var w = el.offsetWidth, h = el.offsetHeight;
+    x = Math.min(Math.max(x, w / 2), W - w / 2);
+    var body = B.rectangle(x, h / 2 + 2, w, h, {
+      restitution: 0.15, friction: 0.8, frictionAir: 0.01, density: heavy ? 0.006 : 0.003
+    });
+    M.Body.setAngle(body, (Math.random() - 0.5) * 0.2);
+    C.add(world, body);
+    blocks.push({ el: el, body: body, w: w, h: h });
+    return body;
+  }
+
+  // Stony, the mascot, looking sad about it (pixel art, scaled up crisp)
+  function stony(x) {
+    var k = W < 500 ? 2 : 3, w = 48 * k, h = 52 * k;
+    var el = document.createElement("img");
+    el.className = "stony";
+    el.src = "/img/stony-sad.png";
+    el.alt = "";
+    el.style.width = w + "px";
+    el.style.height = h + "px";
+    box.appendChild(el);
+    x = Math.min(Math.max(x, w / 2), W - w / 2);
+    var body = B.rectangle(x, h / 2 + 2, w * 0.9, h * 0.95, {
+      restitution: 0.3, friction: 0.6, frictionAir: 0.01, density: 0.003, chamfer: { radius: 12 * k }
+    });
+    M.Body.setAngle(body, (Math.random() - 0.5) * 0.4);
+    C.add(world, body);
+    blocks.push({ el: el, body: body, w: w, h: h });
+  }
+
+  // plain tiles, in the band's colours
+  var SHAPES = [[1, 1], [1, 1], [1, 1], [2, 1], [2, 1], [1, 2], [2, 2]];
+  function addBlock(atX) {
+    var sh = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+    var w = sh[0] * S + (sh[0] - 1) * 6, h = sh[1] * S + (sh[1] - 1) * 6;
+    var el = document.createElement("div");
+    el.className = "blk";
+    el.style.background = colours[Math.floor(Math.random() * colours.length)];
+    el.style.width = w + "px";
+    el.style.height = h + "px";
+    box.appendChild(el);
+    var x = typeof atX === "number" ? atX : w / 2 + Math.random() * (W - w);
+    x = Math.min(Math.max(x, w / 2), W - w / 2);
+    var body = B.rectangle(x, h / 2 + 2, w, h, { restitution: 0.25, friction: 0.5, frictionAir: 0.01, density: 0.002 });
+    M.Body.setAngle(body, (Math.random() - 0.5) * 0.6);
+    M.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.1);
+    C.add(world, body);
+    blocks.push({ el: el, body: body, w: w, h: h });
+  }
+
+  // grabbing: drag a block with the mouse or a finger, let go to throw it
+  var mouse = M.Mouse.create(box);
+  mouse.pixelRatio = 1;
+  var grab = M.MouseConstraint.create(engine, { mouse: mouse, constraint: { stiffness: 0.2, damping: 0.1 } });
+  C.add(world, grab);
+  M.Events.on(grab, "startdrag", function () { box.classList.add("grabbing"); });
+  M.Events.on(grab, "enddrag", function () { box.classList.remove("grabbing"); });
+
+  function draw() {
+    blocks.forEach(function (b) {
+      var p = b.body.position;
+      b.el.style.transform = "translate(" + (p.x - b.w / 2).toFixed(1) + "px," + (p.y - b.h / 2).toFixed(1) +
+        "px) rotate(" + b.body.angle.toFixed(3) + "rad)";
+    });
+  }
+  var last = 0;
+  function frame(t) {
+    var dt = Math.min(t - (last || t), 32);
+    last = t;
+    if (dt > 0) E.update(engine, dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  buildWalls();
+  var resizing;
+  addEventListener("resize", function () { clearTimeout(resizing); resizing = setTimeout(buildWalls, 150); });
+
+  // a tap (not a drag): on "go home" it goes home, on empty space it drops a tile
+  var downAt = null, moved = false;
+  box.addEventListener("pointerdown", function (e) { downAt = [e.clientX, e.clientY]; moved = false; });
+  box.addEventListener("pointermove", function (e) {
+    if (downAt && Math.abs(e.clientX - downAt[0]) + Math.abs(e.clientY - downAt[1]) > 6) moved = true;
+  });
+  box.addEventListener("click", function (e) {
+    if (moved) return;
+    var r = box.getBoundingClientRect(), pt = { x: e.clientX - r.left, y: e.clientY - r.top };
+    var hit = M.Query.point(blocks.map(function (b) { return b.body; }), pt);
+    if (homeBody && hit.indexOf(homeBody) >= 0) { location.href = HOME; return; }
+    if (!hit.length && blocks.length < 50) addBlock(pt.x);
+  });
+
+  // drop it all in, one at a time: 4, 0, 4, then the words on top, then tiles
+  var c = W / 2, d = W < 500 ? W * 0.27 : Math.min(W * 0.11, 150), steps = [
+    function () { word("4", "#ffffff", "big", c - d, true, "#d81e3c"); },
+    function () { word("0", "#ffffff", "big", c, true, "#d81e3c"); },
+    function () { word("4", "#ffffff", "big", c + d, true, "#d81e3c"); },
+    function () { stony(c - d * 1.9); },
+    function () { word("page", "#18181a", "", c - d * 0.9); },
+    function () { word("not found", "#a3132b", "", c + d * 0.5); },
+    function () { homeBody = word("go home →", "#ffffff", "go", c, false, "#d81e3c"); }
+  ];
+  var n = W < 500 ? 2 : 6;
+  for (var i = 0; i < n; i++) steps.push(addBlock);
+  steps.forEach(function (f, i) { setTimeout(f, 200 + i * 260); });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

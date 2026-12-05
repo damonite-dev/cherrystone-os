@@ -72,6 +72,7 @@
   dl { margin: 0; max-width: 760px; }
   dt { font-size: 19px; font-weight: 600; margin-top: 18px; }
   dd { margin: 4px 0 0; color: var(--dim); }
+  .sum { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; overflow-wrap: anywhere; color: var(--ink); }
 
   footer { margin-top: 64px; padding: 24px 0 32px; border-top: 1px solid #e8eaed;
            display: flex; align-items: center; gap: 18px; font-size: 14px; color: #888; }
@@ -118,7 +119,8 @@
       </div>
       <p class="note">Version 0.3 beta. 32-bit works on almost any PC (519 MB). 64-bit is for newer PCs (616 MB).
         <a href="https://github.com/damonite-dev/cherrystone-os/releases"><u>All releases</u></a> &middot;
-        <a href="https://github.com/damonite-dev/cherrystone-os"><u>Source code</u></a></p>
+        <a href="https://github.com/damonite-dev/cherrystone-os"><u>Source code</u></a> &middot;
+        <a href="#checksums"><u>Checksums</u></a></p>
       <p class="beta"><b>Beta:</b> try it from the stick first. Don't install it on a computer you need yet.</p>
     </div>
   </div>
@@ -180,6 +182,13 @@
       <dd>Only if you choose Install.</dd>
       <dt>Something stopped working.</dt>
       <dd>Go to Settings &gt; Advanced &gt; Reset. If it won't start, boot from the stick and choose Recovery.</dd>
+      <dt id="checksums">How do I check the download isn't broken?</dt>
+      <dd>Compare its SHA-256 checksum with the one here. On Windows, open PowerShell in your Downloads folder and run
+        <span class="sum">Get-FileHash cherrystone-x86.iso</span> (or the 64-bit file name). On Linux or a Mac, run
+        <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
+        If they don't match, download it again.<br>
+        32-bit: <span class="sum">bcf008a0c2ccacc3f4c982e5934956095d14beaee44266d70ede12f4fa8707b8</span><br>
+        64-bit: <span class="sum">20789b6a1dce3e6bc9b3e599bd993c233ea6ee97c32c0795f327d2226a3b92bb</span></dd>
       <dt>Where do I report bugs?</dt>
       <dd>Open an issue on <a href="https://github.com/damonite-dev/cherrystone-os/issues">GitHub</a>.
         Say which computer, which download and what happened.</dd>
