@@ -154,13 +154,16 @@ EOF
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-setpass <<'EOF'
 #!/bin/sh
 IFS= read -r pw || pw=""
+# the account: "cherrystone", or the name picked in the installer
+u="$(cat /etc/cherrystone-user 2>/dev/null)"
+grep -q "^$u:" /etc/passwd 2>/dev/null && [ -n "$u" ] || u=cherrystone
 if [ -z "$pw" ]; then
-	passwd -d cherrystone >/dev/null
+	passwd -d "$u" >/dev/null
 	passwd -d root >/dev/null
-	rule="permit nopass cherrystone as root"
+	rule="permit nopass :cherrystone as root"
 else
-	printf 'cherrystone:%s\nroot:%s\n' "$pw" "$pw" | chpasswd
-	rule="permit persist cherrystone as root"
+	printf '%s:%s\nroot:%s\n' "$u" "$pw" "$pw" | chpasswd
+	rule="permit persist :cherrystone as root"
 fi
 # sudo asks for the password only when there is one
 echo "$rule" > /etc/doas.d/sudo.conf.new && chmod 0600 /etc/doas.d/sudo.conf.new &&
@@ -209,6 +212,8 @@ webapp wikipedia "Wikipedia" "https://www.wikipedia.org" "#5a5a64" "W" wikipedia
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-install <<'EOF'
 #!/bin/sh
 # cherrystone-install /dev/sdX : erase the disk and install Cherrystone on it.
+# The installer's choices come on stdin as key=value lines (see
+# cherrystone-setup-account); with none, it's set up like the USB stick.
 # Prints "# message" lines and percentages (the installer screen shows them).
 set -e
 die() { echo "# Error: $*"; echo "ERROR: $*" >&2; exit 1; }
@@ -223,8 +228,10 @@ boot="$(awk '$2 == "/media/.boot" { print $1 }' /proc/mounts)"
 case "$boot" in "$disk"*) die "Cherrystone is running from $disk" ;; esac
 src=/media/.boot
 [ -f "$src/cherrystone.sfs" ] || die "can't find the Cherrystone system image"
+settings=""
+[ -t 0 ] || settings="$(cat)"
 
-echo 5; echo "# Preparing $disk"
+echo 3; echo "# Preparing the disk"
 for m in $(awk -v d="$disk" 'index($1, d) == 1 { print $2 }' /proc/mounts); do umount "$m" || true; done
 swapoff -a 2>/dev/null || true
 dd if=/dev/zero of="$disk" bs=1M count=4 conv=fsync 2>/dev/null
@@ -234,7 +241,7 @@ printf 'label: dos\nstart=2048, size=128MiB, type=ef\ntype=83, bootable\n' | sfd
 sleep 2; mdev -s; [ -b "$part" ] || sleep 3
 [ -b "$esp" ] && [ -b "$part" ] || die "the new partitions didn't appear"
 
-echo 15; echo "# Formatting"
+echo 10; echo "# Formatting"
 # syslinux can't boot from ext4 with the 64bit or metadata_csum features
 mkfs.ext4 -q -F -L CHERRYSTONE -O ^64bit,^metadata_csum "$part"
 mkfs.vfat -F 32 -n CHERRYBOOT "$esp" >/dev/null
@@ -242,12 +249,34 @@ mkdir -p /mnt/cherrystone-install
 mount -t ext4 "$part" /mnt/cherrystone-install
 t=/mnt/cherrystone-install
 
-echo 25; echo "# Copying Cherrystone (this takes a few minutes)"
-mkdir -p "$t/boot/syslinux" "$t/persist"
+echo 15; echo "# Copying Cherrystone"
+mkdir -p "$t/boot/syslinux" "$t/persist/upper"
 cp "$src/boot/vmlinuz" "$src/boot/initramfs" "$t/boot/"
-cp "$src/cherrystone.sfs" "$t/cherrystone.sfs"
+# the big copy, with how far it's got (sizes in 100ths so 32-bit sums fit)
+size="$(stat -c %s "$src/cherrystone.sfs")"
+cp "$src/cherrystone.sfs" "$t/cherrystone.sfs" &
+cpid=$!
+while kill -0 "$cpid" 2>/dev/null; do
+	sleep 1
+	now="$(stat -c %s "$t/cherrystone.sfs" 2>/dev/null || echo 0)"
+	echo $(( 15 + 60 * (now / (size / 100 + 1)) / 100 ))
+done
+wait "$cpid" || die "copying didn't work (is the disk all right?)"
+sync
+echo 78
 
-echo 85; echo "# Installing the boot loader"
+echo 80; echo "# Setting up your account"
+if [ -n "$settings" ]; then
+	printf '%s\n' "$settings" | cherrystone-setup-account "$t/persist/upper" \
+		|| die "couldn't set up your account"
+fi
+# Wi-Fi networks joined from the USB stick, so it's online straight away
+if [ -d /etc/NetworkManager/system-connections ]; then
+	mkdir -p "$t/persist/upper/etc/NetworkManager"
+	cp -a /etc/NetworkManager/system-connections "$t/persist/upper/etc/NetworkManager/" 2>/dev/null || true
+fi
+
+echo 86; echo "# Installing the boot loader"
 for f in ldlinux.c32 libutil.c32 libcom32.c32 menu.c32 vesamenu.c32; do
 	cp /usr/share/syslinux/$f "$t/boot/syslinux/"
 done
@@ -261,6 +290,123 @@ echo 95; echo "# Finishing"
 sync
 umount "$t"
 echo 100; echo "# Done"
+EOF
+
+# cherrystone-setup-account UPPER [CLEAN]: put the installer's choices into a
+# new installation's saved stuff (UPPER: its /persist/upper, laid over the
+# system image when it starts). CLEAN is an untouched Cherrystone system to
+# take the account files from (default /media/.ro, the system image).
+# Reads key=value lines on stdin:
+#   lang=de_DE.UTF-8  keyboard=de  timezone=Europe/Berlin  name=Your Name
+#   user=yourname  host=yourname-pc  autologin=1  password=... (may be empty)
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-setup-account <<'EOF'
+#!/bin/sh
+set -e
+die() { echo "ERROR: $*" >&2; exit 1; }
+up="$1"; lo="${2:-/media/.ro}"
+[ -d "$up" ] && [ -f "$lo/etc/passwd" ] || die "usage: cherrystone-setup-account UPPER [CLEAN]"
+lang=""; kb=""; tz=""; name=""; user=""; host=""; auto=""; pw=""
+while IFS= read -r line; do
+	case "$line" in
+		lang=*) lang="${line#*=}" ;;
+		keyboard=*) kb="${line#*=}" ;;
+		timezone=*) tz="${line#*=}" ;;
+		name=*) name="${line#*=}" ;;
+		user=*) user="${line#*=}" ;;
+		host=*) host="${line#*=}" ;;
+		autologin=*) auto="${line#*=}" ;;
+		password=*) pw="${line#*=}" ;;
+	esac
+done
+matches() { printf '%s' "$1" | grep -Eqx "$2"; }
+
+# check everything first, so a bad choice doesn't leave half a setup
+[ -n "$user" ] || user=cherrystone
+matches "$user" '[a-z_][a-z0-9_-]{0,31}' || die "the username can only have small letters, numbers, - and _"
+if [ "$user" != cherrystone ] && cut -d: -f1 "$lo/etc/passwd" | grep -qx "$user"; then
+	die "the username $user is already used by the system"
+fi
+[ -n "$host" ] || host=cherrystone
+matches "$host" '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?' || die "the computer name can only have small letters, numbers and -"
+[ -z "$lang" ] || matches "$lang" '[a-z]{2,3}(_[A-Z]{2})?\.UTF-8' || die "unknown language $lang"
+[ -z "$kb" ] || matches "$kb" '[a-z]{2,6}(,[a-z]{2,6})?' || die "unknown keyboard layout $kb"
+if [ -n "$tz" ]; then
+	case "$tz" in *..*|/*) die "bad time zone" ;; esac
+	[ -f "$lo/usr/share/zoneinfo/$tz" ] || die "unknown time zone $tz"
+fi
+name="$(printf '%s' "$name" | tr -d ':,\n\r' | cut -c1-40)"
+uid="$(awk -F: '$1 == "cherrystone" { print $3 }' "$lo/etc/passwd")"
+gid="$(awk -F: '$1 == "cherrystone" { print $4 }' "$lo/etc/passwd")"
+[ -n "$uid" ] && [ -n "$gid" ] || die "the system image has no cherrystone account"
+hash=""
+if [ -n "$pw" ]; then
+	hash="$(printf '%s\n' "$pw" | cryptpw -P 0 -m sha512)"
+	case "$hash" in '$6$'*) ;; *) die "couldn't make the password" ;; esac
+fi
+
+# a folder in UPPER with the same owner and permissions as in CLEAN (the
+# upper copy decides them for the folder you see)
+dir() {
+	[ -d "$up/$1" ] && return 0
+	mkdir -p "$up/$1"
+	chmod "$(stat -c %a "$lo/$1")" "$up/$1"
+	chown "$(stat -c %u:%g "$lo/$1")" "$up/$1"
+}
+dir etc
+
+# computer name
+echo "$host" > "$up/etc/hostname"
+printf '127.0.0.1\t%s localhost\n::1\t\tlocalhost\n' "$host" > "$up/etc/hosts"
+
+# time zone
+if [ -n "$tz" ]; then
+	ln -sf "/usr/share/zoneinfo/$tz" "$up/etc/localtime"
+	echo "$tz" > "$up/etc/timezone"
+fi
+
+# language (/etc/profile.d/cherrystone-lang.sh sets LANG from it)
+[ -n "$lang" ] && echo "$lang" > "$up/etc/cherrystone-lang"
+
+# the account: "cherrystone" renamed to your username (same number, so
+# files and the "cherrystone" group, which gets the permissions, stay)
+for f in passwd group shadow; do cp -p "$lo/etc/$f" "$up/etc/$f"; done
+awk -F: -v OFS=: -v u="$user" -v n="${name:-Cherrystone}" \
+	'$1 == "cherrystone" { $1 = u; $5 = n; $6 = "/home/" u } { print }' \
+	"$lo/etc/passwd" > "$up/etc/passwd.new"
+awk -F: -v OFS=: -v u="$user" \
+	'{ n = split($4, m, ","); s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "," : "") (m[i] == "cherrystone" ? u : m[i]); $4 = s; print }' \
+	"$lo/etc/group" > "$up/etc/group.new"
+awk -F: -v OFS=: -v u="$user" -v h="$hash" \
+	'$1 == "cherrystone" { $1 = u; $2 = h } $1 == "root" { $2 = h } { print }' \
+	"$lo/etc/shadow" > "$up/etc/shadow.new"
+for f in passwd group shadow; do cat "$up/etc/$f.new" > "$up/etc/$f"; rm -f "$up/etc/$f.new"; done
+echo "$user" > "$up/etc/cherrystone-user"
+if [ "$auto" = 1 ]; then touch "$up/etc/cherrystone-autologin"; fi
+# sudo asks for the password only when there is one (as cherrystone-setpass)
+if [ -n "$hash" ]; then
+	dir etc/doas.d
+	echo "permit persist :cherrystone as root" > "$up/etc/doas.d/sudo.conf"
+	chmod 0600 "$up/etc/doas.d/sudo.conf"
+fi
+
+# home folder: /home/USERNAME, with /home/cherrystone pointing to it (some
+# things look there)
+dir home
+h="$up/home/$user"
+if [ "$user" != cherrystone ]; then
+	cp -a "$lo/home/cherrystone" "$h"
+	ln -s "$user" "$up/home/cherrystone"
+else
+	dir home/cherrystone
+fi
+mkdir -p "$h/.config/cherrystone"
+[ -n "$name" ] && echo "$name" > "$h/.config/cherrystone/name"
+[ -n "$kb" ] && echo "$kb" > "$h/.config/cherrystone/keyboard"
+# the installer asked everything the welcome screen would
+touch "$h/.config/cherrystone/welcomed"
+chown -R "$uid:$gid" "$h"
+[ -d "$h/.config" ] && chmod 0755 "$h/.config"
+exit 0
 EOF
 
 # cherrystone-efiboot PARTITION: put the UEFI boot files (GRUB, its menu,
@@ -343,7 +489,7 @@ echo "Install|system-software-install|cherrystone-installer" >> "$tmp"/usr/share
 # ===================================================== permissions
 
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-setpass
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-install
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-make-save
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-setpass
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-install
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-make-save
 EOF

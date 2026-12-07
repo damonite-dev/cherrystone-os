@@ -68,6 +68,13 @@ button, list.cherry row, flowbox flowboxchild { transition: background-color 150
 button label, button image { transition: none; -gtk-icon-transform: none; }
 button.main:active { background: #8e0f26; }
 button.plain:active, button.round:active, button.icon:active, list.cherry row:active { background: #f9c9d2; }
+/* the installer: step bars, Stony's speech, the "will be erased" box */
+.dot { min-height: 4px; background: #dadce0; }
+.dot.on { background: #d81e3c; }
+.stepno { font-size: 9px; color: #d81e3c; font-weight: bold; }
+.bubble { background: #f1f3f4; padding: 8px 12px; color: #202124; }
+button.mini { padding: 0 6px; min-height: 0; }
+.danger { background: #fde4e8; border-left: 4px solid #c5221f; padding: 10px 14px; }
 """
 
 
@@ -1204,6 +1211,153 @@ def tiles():
 
 
 # --------------------------------------------------------------------- install
+# A step-by-step installer with Stony showing the way: language, keyboard,
+# time zone, your account, the disk, a last look, then installing. The work
+# is done by /usr/local/sbin/cherrystone-install (and cherrystone-setup-
+# account, which puts your choices on the new installation).
+
+# language: (LANG, name, name in English, keyboard, time zone). Names in
+# scripts the built-in fonts can't draw are in English.
+LANGUAGES = [
+    ("en_US.UTF-8", "English (US)", "", "us", "America/New_York"),
+    ("en_GB.UTF-8", "English (UK)", "", "gb", "Europe/London"),
+    ("en_AU.UTF-8", "English (Australia)", "", "us", "Australia/Sydney"),
+    ("en_CA.UTF-8", "English (Canada)", "", "us", "America/Toronto"),
+    ("es_ES.UTF-8", "Español (España)", "Spanish", "es", "Europe/Madrid"),
+    ("es_MX.UTF-8", "Español (Latinoamérica)", "Spanish", "latam", "America/Mexico_City"),
+    ("fr_FR.UTF-8", "Français", "French", "fr", "Europe/Paris"),
+    ("fr_CA.UTF-8", "Français (Canada)", "French", "ca", "America/Toronto"),
+    ("de_DE.UTF-8", "Deutsch", "German", "de", "Europe/Berlin"),
+    ("it_IT.UTF-8", "Italiano", "Italian", "it", "Europe/Rome"),
+    ("pt_BR.UTF-8", "Português (Brasil)", "Portuguese", "br", "America/Sao_Paulo"),
+    ("pt_PT.UTF-8", "Português (Portugal)", "Portuguese", "pt", "Europe/Lisbon"),
+    ("nl_NL.UTF-8", "Nederlands", "Dutch", "us", "Europe/Amsterdam"),
+    ("pl_PL.UTF-8", "Polski", "Polish", "pl", "Europe/Warsaw"),
+    ("sv_SE.UTF-8", "Svenska", "Swedish", "se", "Europe/Stockholm"),
+    ("nb_NO.UTF-8", "Norsk", "Norwegian", "no", "Europe/Oslo"),
+    ("da_DK.UTF-8", "Dansk", "Danish", "dk", "Europe/Copenhagen"),
+    ("fi_FI.UTF-8", "Suomi", "Finnish", "fi", "Europe/Helsinki"),
+    ("cs_CZ.UTF-8", "Čeština", "Czech", "cz", "Europe/Prague"),
+    ("hu_HU.UTF-8", "Magyar", "Hungarian", "hu", "Europe/Budapest"),
+    ("ro_RO.UTF-8", "Română", "Romanian", "ro", "Europe/Bucharest"),
+    ("tr_TR.UTF-8", "Türkçe", "Turkish", "tr", "Europe/Istanbul"),
+    ("el_GR.UTF-8", "Ελληνικά", "Greek", "gr", "Europe/Athens"),
+    ("ru_RU.UTF-8", "Русский", "Russian", "ru", "Europe/Moscow"),
+    ("uk_UA.UTF-8", "Українська", "Ukrainian", "ua", "Europe/Kyiv"),
+    ("he_IL.UTF-8", "עברית", "Hebrew", "il", "Asia/Jerusalem"),
+    ("ar_EG.UTF-8", "Arabic", "", "ara", "Africa/Cairo"),
+    ("hi_IN.UTF-8", "Hindi", "", "in", "Asia/Kolkata"),
+    ("id_ID.UTF-8", "Bahasa Indonesia", "Indonesian", "us", "Asia/Jakarta"),
+    ("vi_VN.UTF-8", "Tiếng Việt", "Vietnamese", "vn", "Asia/Ho_Chi_Minh"),
+    ("th_TH.UTF-8", "Thai", "", "th", "Asia/Bangkok"),
+    ("zh_CN.UTF-8", "Chinese", "", "cn", "Asia/Shanghai"),
+    ("ja_JP.UTF-8", "Japanese", "", "jp", "Asia/Tokyo"),
+    ("ko_KR.UTF-8", "Korean", "", "kr", "Asia/Seoul"),
+]
+
+KEYBOARDS = [
+    ("us", "English (US)"), ("gb", "English (UK)"), ("ie", "Irish"), ("de", "German"),
+    ("at", "Austrian"), ("ch", "Swiss"), ("fr", "French"), ("be", "Belgian"),
+    ("ca", "French (Canada)"), ("es", "Spanish"), ("latam", "Spanish (Latin America)"),
+    ("it", "Italian"), ("pt", "Portuguese"), ("br", "Portuguese (Brazil)"), ("nl", "Dutch"),
+    ("se", "Swedish"), ("no", "Norwegian"), ("dk", "Danish"), ("fi", "Finnish"),
+    ("is", "Icelandic"), ("pl", "Polish"), ("cz", "Czech"), ("sk", "Slovak"),
+    ("hu", "Hungarian"), ("ro", "Romanian"), ("si", "Slovenian"), ("hr", "Croatian"),
+    ("lt", "Lithuanian"), ("lv", "Latvian"), ("ee", "Estonian"), ("tr", "Turkish"),
+    ("gr", "Greek"), ("ru", "Russian"), ("ua", "Ukrainian"), ("by", "Belarusian"),
+    ("bg", "Bulgarian"), ("rs", "Serbian"), ("il", "Hebrew"), ("ara", "Arabic"),
+    ("in", "Hindi"), ("th", "Thai"), ("vn", "Vietnamese"), ("cn", "Chinese"),
+    ("jp", "Japanese"), ("kr", "Korean"),
+]
+# Layouts without the Latin letters: English comes with them (Alt+Shift
+# switches), so usernames, web addresses and passwords can still be typed
+NON_LATIN = {"gr", "ru", "ua", "by", "bg", "rs", "il", "ara", "in", "th"}
+
+STEPS = [("lang", "Language"), ("kb", "Keyboard"), ("tz", "Time zone"),
+         ("account", "Account"), ("disk", "Disk"), ("review", "Review")]
+
+INSTALL_STEPS = [  # the "# message" lines cherrystone-install prints, and Stony's mood
+    ("Preparing the disk", "thinking", "Clearing a space for Cherrystone."),
+    ("Formatting", "surprised", "Formatting. Out with the old!"),
+    ("Copying Cherrystone", "happy", "Copying everything over. This is the long bit, so maybe get a drink."),
+    ("Setting up your account", "love", "Putting your name on the door."),
+    ("Installing the boot loader", "cool", "Teaching the computer to start Cherrystone."),
+    ("Finishing", "excited", "Nearly there..."),
+]
+
+
+def layout_value(code):
+    return "us," + code if code in NON_LATIN else code
+
+
+def set_layout(value):
+    args = ["setxkbmap", "-layout", value, "-option", ""]
+    if "," in value:
+        args += ["-option", "grp:alt_shift_toggle"]
+    run(args)
+
+
+def current_layout():
+    for line in out(["setxkbmap", "-query"]).splitlines():
+        if line.startswith("layout:"):
+            return line.split()[1]
+    return "us"
+
+
+def time_zones():
+    # zone.tab: a zone per country (zone1970.tab leaves out ones like
+    # Amsterdam and Oslo, which tick the same as a neighbour)
+    found = set()
+    tab = read("/usr/share/zoneinfo/zone.tab") or read("/usr/share/zoneinfo/zone1970.tab")
+    for line in tab.splitlines():
+        f = line.split("\t")
+        if not line.startswith("#") and len(f) >= 3:
+            found.add(f[2].strip())
+    return sorted(found, key=lambda z: (z.split("/")[0], z.split("/")[-1])) + ["UTC"]
+
+
+def zone_name(z):
+    """Europe/London -> ("London", "Europe")"""
+    parts = z.split("/")
+    return parts[-1].replace("_", " "), " / ".join(p.replace("_", " ") for p in parts[:-1])
+
+
+def time_in(z, twelve):
+    try:
+        from zoneinfo import ZoneInfo
+        import datetime
+        now = datetime.datetime.now(ZoneInfo(z))
+    except Exception:
+        return ""
+    if twelve:
+        return "%d:%02d %s" % (now.hour % 12 or 12, now.minute, "pm" if now.hour >= 12 else "am")
+    return "%02d:%02d" % (now.hour, now.minute)
+
+
+def whats_on(dev):
+    """A short guess at what's on a disk now, for the "it will be erased" warning."""
+    seen, fat = [], False
+    for line in out(["lsblk", "-lnpo", "NAME,TYPE,FSTYPE,LABEL", dev]).splitlines():
+        f = line.split(None, 3)
+        if len(f) < 3 or f[1] != "part":
+            continue
+        fs, lab = f[2], (f[3].strip() if len(f) > 3 else "")
+        what = {"ntfs": "Windows", "ext4": "Linux", "ext3": "Linux", "ext2": "Linux", "btrfs": "Linux",
+                "xfs": "Linux", "hfsplus": "a Mac system", "apfs": "a Mac system",
+                "exfat": "files"}.get(fs, "")
+        if lab == "CHERRYSTONE":
+            what = "an older Cherrystone"
+        if what and what not in seen:
+            seen.append(what)
+        if fs == "vfat" and lab not in ("SYSTEM", "EFI", "ESP", "CHERRYBOOT", "SYSTEM_DRV"):
+            fat = True
+    if fat and not seen:
+        seen.append("files")
+    if not seen:
+        parts = sum(1 for l in out(["lsblk", "-lnpo", "TYPE", dev]).splitlines() if l.strip() == "part")
+        return "nothing that Cherrystone can see" if not parts else "%d partition%s" % (parts, "" if parts == 1 else "s")
+    return ", ".join(seen)
+
 
 def disks():
     """Whole disks of at least 2 GB, except the one Cherrystone runs from."""
@@ -1220,8 +1374,14 @@ def disks():
         if boot.startswith(f[0]) or f[0].startswith(("/dev/zram", "/dev/loop", "/dev/sr", "/dev/fd")):
             continue
         found.append({"dev": f[0], "size": "%d GB" % (int(f[1]) // 1000000000),
-                      "model": (f[3].strip() if len(f) > 3 else "") or "Disk"})
+                      "model": (f[3].strip() if len(f) > 3 else "") or "Disk",
+                      "on": whats_on(f[0])})
     return found
+
+
+def username_from(name):
+    first = (name.strip().split() or [""])[0].lower()
+    return re.sub(r"[^a-z0-9]", "", first)[:20]
 
 
 def install():
@@ -1240,110 +1400,463 @@ def install():
         return message("Install Cherrystone", "No disk to install on",
                        "Cherrystone couldn't find a disk other than the USB stick it's running from.")
 
-    win, box = window("Install Cherrystone", "cherrystone", 460)
+    taken = {l.split(":")[0] for l in read("/etc/passwd").splitlines()} - {"cherrystone"}
+    orig_kb = current_layout()
+    lang0 = next((l for l in LANGUAGES if l[3] != "us" and layout_value(l[3]) == orig_kb), LANGUAGES[0])
+    st = {"i": 0, "lang": lang0, "kb": orig_kb, "tz": read("/etc/timezone") or lang0[4],
+          "kb_picked": False, "tz_picked": False, "user_typed": False, "host_typed": False,
+          "disk": found[0], "running": False, "done": False, "target": 0.0}
+    if st["tz"] == "UTC":
+        st["tz"] = lang0[4]
+
+    win, box = window("Install Cherrystone", "cherrystone", 560)
     title = box.get_children()[0]
-    stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=200)
-    stack.set_vhomogeneous(False)      # each page only as tall as it needs
+
+    # Step indicator: a bar per step, then "Step 2 of 6: Keyboard"
+    top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    bars = Gtk.Box(spacing=4, homogeneous=True)
+    dots = []
+    for _, name in STEPS:
+        d = Gtk.Box()
+        d.get_style_context().add_class("dot")
+        d.set_tooltip_text(name)
+        bars.pack_start(d, True, True, 0)
+        dots.append(d)
+    where = label("", "stepno")
+    top.pack_start(bars, False, False, 0)
+    top.pack_start(where, False, False, 0)
+    box.pack_start(top, False, False, 0)
+    box.reorder_child(top, 0)
+
+    # Stony, saying something about each step
+    talk = Gtk.Box(spacing=12)
+    face = Gtk.Image()
+    face.set_valign(Gtk.Align.START)
+    said = label("", "bubble", wrap=True)
+    said.set_max_width_chars(52)
+    said.set_hexpand(True)
+    talk.pack_start(face, False, False, 0)
+    talk.pack_start(said, True, True, 0)
+    box.pack_start(talk, False, False, 0)
+    box.reorder_child(talk, 1)
+
+    def stony_says(mood, text):
+        face.set_from_file(STONY % mood)
+        said.set_text(text)
+
+    stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=150)
+    stack.set_vhomogeneous(False)
     box.pack_start(stack, True, True, 0)
-    state = {"disk": found[0], "running": False, "target": 0.0, "creep": 0.0}
+    back = button("Back", "plain", lambda: go(-1))
+    nextb = button("Next", "main", lambda: go(1))
+    nav = buttons(box, back, nextb)
+    nav.pack_start(button("Cancel", "link", win.destroy), False, False, 0)
 
-    def page(mood, *widgets):
-        p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        p.pack_start(stony(mood), False, False, 0)
-        for w in widgets:
-            p.pack_start(w, False, False, 0)
-        return p
+    def scroller(child, height):
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_size_request(-1, height)
+        sw.add(child)
+        return sw
 
-    def bar(*items):
-        row = Gtk.Box(spacing=8)
-        for b in reversed(items):
-            row.pack_end(b, False, False, 0)
-        return row
+    def listbox():
+        lb = Gtk.ListBox()
+        lb.get_style_context().add_class("cherry")
+        return lb
 
-    def show(name, heading):
-        title.set_text(heading)
-        stack.set_visible_child_name(name)
-        win.resize(1, 1)                   # shrink to fit the new page
+    def two_lines(top_text, bottom_text):
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t.pack_start(label(top_text, "bold"), False, False, 0)
+        if bottom_text:
+            t.pack_start(label(bottom_text, "small"), False, False, 0)
+        return t
 
-    # 1. pick a disk
-    lb = Gtk.ListBox()
-    lb.get_style_context().add_class("cherry")
+    def select(lb, test):
+        for row in lb.get_children():
+            if test(row):
+                lb.select_row(row)
+                GLib.idle_add(lambda: (row.get_mapped() and row.grab_focus()) and False)
+                return row
+
+    # ---- 1. language
+    langs = listbox()
+    for l in LANGUAGES:
+        row = Gtk.ListBoxRow()
+        row.lang = l
+        row.add(two_lines(l[1], l[2]))
+        langs.add(row)
+
+    def lang_picked(lb, row):
+        if not row:
+            return
+        st["lang"] = row.lang
+        if not st["kb_picked"]:
+            st["kb"] = layout_value(row.lang[3])
+        if not st["tz_picked"]:
+            st["tz"] = row.lang[4]
+    langs.connect("row-selected", lang_picked)
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(scroller(langs, 200), True, True, 0)
+    p.pack_start(label("Websites and the browser will use it. Cherrystone's own screens are "
+                       "in English for now.", "small", wrap=True), False, False, 0)
+    stack.add_named(p, "lang")
+
+    # ---- 2. keyboard
+    kbs = listbox()
+    for code, name in KEYBOARDS:
+        row = Gtk.ListBoxRow()
+        row.kb = layout_value(code)
+        row.add(label(name, "bold"))
+        kbs.add(row)
+    kb_note = label("", "small", wrap=True)
+
+    def kb_picked(lb, row):
+        if not row:
+            return
+        if row.kb != st["kb"]:
+            st["kb_picked"] = True
+        st["kb"] = row.kb
+        set_layout(row.kb)
+        kb_note.set_text("Alt+Shift switches between English and %s." % row.get_child().get_text()
+                         if "," in row.kb else "")
+    kbs.connect("row-selected", kb_picked)
+    tryit = Gtk.Entry()
+    tryit.set_placeholder_text("Type here to try it")
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(scroller(kbs, 170), True, True, 0)
+    p.pack_start(tryit, False, False, 0)
+    p.pack_start(kb_note, False, False, 0)
+    stack.add_named(p, "kb")
+
+    # ---- 3. time zone (the list is filled once the window is up)
+    zones = listbox()
+    search = Gtk.SearchEntry()
+    search.set_placeholder_text("Search for a city or region")
+    clock = label("", "small")
+
+    def zone_filter(row):
+        q = search.get_text().strip().lower().replace(" ", "_")
+        return not q or q in row.zone.lower()
+    zones.set_filter_func(zone_filter)
+    search.connect("search-changed", lambda *_: zones.invalidate_filter())
+
+    def tz_picked(lb, row):
+        if not row:
+            return
+        if row.zone != st["tz"]:
+            st["tz_picked"] = True
+        st["tz"] = row.zone
+        t = time_in(row.zone, st["lang"][0] in ("en_US.UTF-8", "en_CA.UTF-8", "en_AU.UTF-8"))
+        clock.set_text("It's %s there right now." % t if t else "")
+    zones.connect("row-selected", tz_picked)
+
+    def fill_zones():
+        for z in time_zones():
+            row = Gtk.ListBoxRow()
+            row.zone = z
+            city, region = zone_name(z)
+            row.add(two_lines(city, region))
+            zones.add(row)
+        zones.show_all()
+        return False
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(search, False, False, 0)
+    p.pack_start(scroller(zones, 170), True, True, 0)
+    p.pack_start(clock, False, False, 0)
+    stack.add_named(p, "tz")
+
+    # ---- 4. account
+    def entry(hint, secret=False, limit=40):
+        e = Gtk.Entry()
+        e.set_placeholder_text(hint)
+        e.set_max_length(limit)
+        e.set_hexpand(True)
+        if secret:
+            e.set_visibility(False)
+            e.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        return e
+    full = entry("Like Alex Smith")
+    user = entry("Small letters and numbers", limit=32)
+    pw1, pw2 = entry("", True, 128), entry("", True, 128)
+    host = entry("Like alex-laptop", limit=63)
+    auto = Gtk.Switch(halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+    acct_err = label("", "error", wrap=True)
+    # two columns, the label over each box, so it fits a 600-pixel-tall screen
+    grid = Gtk.Grid(column_spacing=14, row_spacing=2, column_homogeneous=True)
+    for n, (text, w) in enumerate((("Your name", full), ("Username", user), ("Password", pw1),
+                                    ("Type it again", pw2), ("Computer name", host),
+                                    ("Sign in automatically", auto))):
+        r, c = n // 2 * 2, n % 2
+        grid.attach(label(text, "sub"), c, r, 1, 1)
+        grid.attach(w, c, r + 1, 1, 1)
+        if r:
+            grid.get_child_at(c, r).set_margin_top(6)
+    filling = {"on": False}
+
+    def autofill(*_):
+        filling["on"] = True
+        if not st["user_typed"]:
+            user.set_text(username_from(full.get_text()))
+        if not st["host_typed"]:
+            u = user.get_text()
+            host.set_text(u + "-pc" if u else "")
+        filling["on"] = False
+    full.connect("changed", autofill)
+    user.connect("changed", lambda *_: filling["on"] or (st.update(user_typed=True), autofill()))
+    host.connect("changed", lambda *_: filling["on"] or st.update(host_typed=True))
+    for a, b in ((full, user), (user, pw1), (pw1, pw2), (pw2, host)):
+        a.connect("activate", lambda _, b=b: b.grab_focus())
+    host.connect("activate", lambda *_: go(1))
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(grid, False, False, 0)
+    p.pack_start(label("No password? Leave both empty if nobody else uses this computer.",
+                       "small", wrap=True), False, False, 0)
+    p.pack_start(acct_err, False, False, 0)
+    stack.add_named(p, "account")
+
+    def account_ok():
+        u, h = user.get_text().strip(), host.get_text().strip()
+        problem = None
+        if not full.get_text().strip():
+            problem, w = "Type your name. It goes on the sign-in screen.", full
+        elif not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", u):
+            problem, w = "The username can only have small letters, numbers, - and _, and starts with a letter.", user
+        elif u in taken:
+            problem, w = "The username %s is already used by the system. Try another one." % u, user
+        elif pw1.get_text() != pw2.get_text():
+            problem, w = "The two passwords don't match.", pw2
+        elif not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", h):
+            problem, w = "The computer name can only have small letters, numbers and -.", host
+        acct_err.set_text(problem or "")
+        if problem:
+            w.grab_focus()
+        return not problem
+
+    # ---- 5. disk
+    drives = listbox()
     for d in found:
         row = Gtk.ListBoxRow()
         row.disk = d
         h = Gtk.Box(spacing=12)
         h.pack_start(icon("drive-harddisk", 32), False, False, 0)
         t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        t.pack_start(label(d["model"], "bold"), False, False, 0)
-        t.pack_start(label("%s  ·  %s" % (d["size"], d["dev"]), "small"), False, False, 0)
+        t.pack_start(label("%s  ·  %s" % (d["model"], d["size"]), "bold"), False, False, 0)
+        t.pack_start(label("%s  ·  On it now: %s" % (d["dev"], d["on"]), "small"), False, False, 0)
         h.pack_start(t, True, True, 0)
         row.add(h)
-        lb.add(row)
-    lb.select_row(lb.get_row_at_index(0))
-    lb.connect("row-selected", lambda l, r: r and state.update(disk=r.disk))
-    stack.add_named(page("excited",
-                         label("Cherrystone will start faster and keep your settings and files, "
-                               "even after you turn the computer off.", "sub", wrap=True),
-                         label("Where should it go?", "bold"), lb,
-                         bar(button("Cancel", "plain", win.destroy),
-                             button("Next", "main", lambda: confirm()))), "pick")
+        drives.add(row)
+    warn = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    warn.get_style_context().add_class("danger")
+    warn_head = label("", "bold", wrap=True)
+    warn.pack_start(warn_head, False, False, 0)
+    warn.pack_start(label("That means Windows or any other system on it, and every file: photos, "
+                          "documents, all of it. This can't be undone.", "sub", wrap=True), False, False, 0)
+    sure = Gtk.CheckButton()
+    sure.add(label("", "bold", wrap=True))
+    warn.pack_start(sure, False, False, 0)
 
-    # 2. the warning
-    warn = label("", "bold", wrap=True)
-    stack.add_named(page("sad", warn,
-                         label("That includes Windows or any other system, and every file on it. "
-                               "This can't be undone.", "sub", wrap=True),
-                         bar(button("Back", "plain", lambda: show("pick", "Install Cherrystone")),
-                             button("Erase and install", "main", lambda: start()))), "confirm")
+    def disk_picked(lb, row):
+        if not row:
+            return
+        d = st["disk"] = row.disk
+        warn_head.set_text("Everything on %s (%s) will be erased." % (d["model"], d["size"]))
+        sure.get_child().set_text("I understand. Erase %s." % d["model"])
+        sure.set_active(False)
+    drives.connect("row-selected", disk_picked)
+    sure.connect("toggled", lambda *_: nextb.set_sensitive(st["i"] != 4 or sure.get_active()))
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    p.pack_start(scroller(drives, min(52 * len(found), 156)), False, False, 0)
+    p.pack_start(warn, False, False, 0)
+    stack.add_named(p, "disk")
 
-    def confirm():
-        d = state["disk"]
-        warn.set_text("Everything on %s (%s) will be erased." % (d["model"], d["size"]))
-        warn.get_style_context().add_class("error")
-        show("confirm", "Are you sure?")
+    # ---- 6. review
+    review = Gtk.Grid(column_spacing=14, row_spacing=3)
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(review, False, False, 0)
+    stack.add_named(p, "review")
 
-    # 3. installing
-    step = label("Getting ready...", "bold", wrap=True)
+    def fill_review():
+        for c in review.get_children():
+            review.remove(c)
+        kb_name = dict((layout_value(c), n) for c, n in KEYBOARDS).get(st["kb"], st["kb"])
+        city, region = zone_name(st["tz"])
+        d = st["disk"]
+        rows = [("Language", st["lang"][1], 0),
+                ("Keyboard", kb_name, 1),
+                ("Time zone", city + (", " + region if region else ""), 2),
+                ("Your name", full.get_text().strip(), 3),
+                ("Username", user.get_text().strip(), 3),
+                ("Password", "Yes" if pw1.get_text() else "None", 3),
+                ("Computer name", host.get_text().strip(), 3),
+                ("Sign in automatically", "Yes" if auto.get_active() else "No", 3),
+                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), 4)]
+        for r, (k, v, step) in enumerate(rows):
+            review.attach(label(k, "sub"), 0, r, 1, 1)
+            val = label(v, "bold")
+            val.set_hexpand(True)
+            val.set_ellipsize(Pango.EllipsizeMode.END)
+            review.attach(val, 1, r, 1, 1)
+            if k in ("Language", "Keyboard", "Time zone", "Your name", "Install on"):
+                ch = button("Change", "link", lambda s=step: jump(s))
+                ch.get_style_context().add_class("mini")
+                review.attach(ch, 2, r, 1, 1)
+        gone = label("Everything on %s will be erased." % d["model"], "error", wrap=True)
+        review.attach(gone, 0, len(rows), 3, 1)
+        review.show_all()
+
+    # ---- 7. installing, then done or went wrong
+    now = label("Getting ready...", "bold", wrap=True)
     prog = Gtk.ProgressBar()
-    stack.add_named(page("happy", step, prog,
-                         label("Keep the computer plugged in and leave the USB stick in.",
-                               "sub", wrap=True)), "run")
-
-    # 4. finished / went wrong
-    stack.add_named(page("cool",
-                         label("Shut down, take out the USB stick, and turn the computer back on. "
-                               "Cherrystone will start from the disk.", "sub", wrap=True),
-                         bar(button("Later", "plain", win.destroy),
-                             button("Shut down now", "main", lambda: run(["cherrystone-power", "off"])))), "done")
+    checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    check_rows = []
+    for text, _, _ in INSTALL_STEPS:
+        r = label("○   " + text, "sub")
+        check_rows.append(r)
+        checks.pack_start(r, False, False, 0)
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    for w in (checks, prog, now,
+              label("Keep the computer plugged in, and leave the USB stick in.", "small", wrap=True)):
+        p.pack_start(w, False, False, 0)
+    stack.add_named(p, "run")
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    p.pack_start(label("Press Restart now, and take out the USB stick when the screen goes dark. "
+                       "Cherrystone will start from the disk, set up the way you picked.",
+                       "sub", wrap=True), False, False, 0)
+    stack.add_named(p, "done")
     err = label("", "sub", wrap=True)
-    stack.add_named(page("sad", err,
-                         label("Nothing on the USB stick was changed. You can try again.", "sub", wrap=True),
-                         bar(button("Close", "main", win.destroy))), "error")
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    p.pack_start(err, False, False, 0)
+    p.pack_start(label("Nothing on the USB stick was changed. You can try again.", "sub", wrap=True),
+                 False, False, 0)
+    stack.add_named(p, "error")
 
-    # The bar glides to each step, and creeps along during the long copy so
-    # it never looks stuck
+    # ---- moving between steps
+    SAYS = {
+        "lang": ("excited", "Hi, I'm Stony! I'll help you put Cherrystone on this computer. "
+                            "It takes about ten minutes. First, which language?"),
+        "kb": ("thinking", "Try typing in the box. If the letters come out like the keys say, "
+                           "you've got the right one."),
+        "tz": ("sleepy", "This keeps the clock right. I don't like being woken up at the wrong time."),
+        "account": ("wink", "Now this computer gets your name on it. If you pick a password, "
+                            "make it one you'll remember!"),
+        "disk": ("surprised", "Careful now. I'm going to wipe this disk completely clean, so make "
+                              "sure there's nothing on it you still need."),
+        "review": ("cool", "Here's everything. Nothing happens until you press Install, "
+                           "so take your time."),
+    }
+
+    def show_step(i):
+        st["i"] = i
+        name, step_name = STEPS[i]
+        for n, d in enumerate(dots):
+            ctx = d.get_style_context()
+            ctx.add_class("on") if n <= i else ctx.remove_class("on")
+        where.set_text("Step %d of %d: %s" % (i + 1, len(STEPS), step_name))
+        stony_says(*SAYS[name])
+        title.set_text({"lang": "Pick your language", "kb": "Pick your keyboard",
+                        "tz": "Where are you?", "account": "Make your account",
+                        "disk": "Where should Cherrystone go?", "review": "Ready to install"}[name])
+        back.set_visible(i > 0)
+        nextb.set_label("Install" if name == "review" else "Next")
+        nextb.set_sensitive(name != "disk" or sure.get_active())
+        if name == "lang":
+            select(langs, lambda r: r.lang == st["lang"])
+        elif name == "kb":
+            select(kbs, lambda r: r.kb == st["kb"]) or kb_picked(kbs, None)
+            set_layout(st["kb"])
+            GLib.idle_add(lambda: tryit.grab_focus() and False)
+        elif name == "tz":
+            search.set_text("")
+            select(zones, lambda r: r.zone == st["tz"])
+        elif name == "account":
+            GLib.idle_add(lambda: (user if full.get_text() else full).grab_focus() and False)
+        elif name == "disk":
+            if not drives.get_selected_row():
+                drives.select_row(drives.get_row_at_index(0))
+        elif name == "review":
+            fill_review()
+            GLib.idle_add(lambda: nextb.grab_focus() and False)
+        stack.set_visible_child_name(name)
+        win.resize(1, 1)
+
+    def jump(i):
+        show_step(i)
+
+    def go(step):
+        i = st["i"]
+        if step < 0:
+            return show_step(max(0, i - 1))
+        if STEPS[i][0] == "account" and not account_ok():
+            return
+        if STEPS[i][0] == "disk" and not sure.get_active():
+            return
+        if STEPS[i][0] == "review":
+            return start()
+        show_step(i + 1)
+
+    def finished(heading, page, mood, text):
+        top.hide()
+        title.set_text(heading)
+        stony_says(mood, text)
+        for c in nav.get_children():
+            nav.remove(c)
+        stack.set_visible_child_name(page)
+        win.resize(1, 1)
+
+    # The bar glides to each new number instead of jumping
     def tick():
         cur = prog.get_fraction()
-        goal = max(state["target"], min(state["target"] + state["creep"], state["target"] + 0.55))
-        if state["running"] and state["target"] >= 0.25:
-            state["creep"] += 0.0004
-        prog.set_fraction(cur + (goal - cur) * 0.15 if goal > cur else cur)
-        return state["running"]
+        if st["target"] > cur:
+            prog.set_fraction(cur + (st["target"] - cur) * 0.2)
+        return st["running"]
+
+    def mark(n):
+        for k, r in enumerate(check_rows):
+            text = INSTALL_STEPS[k][0]
+            ctx = r.get_style_context()
+            if k < n:
+                r.set_text("✓   " + text)
+                ctx.remove_class("bold")
+                ctx.add_class("sub")
+            elif k == n:
+                r.set_text("●   " + text)
+                ctx.remove_class("sub")
+                ctx.add_class("bold")
+        if n < len(INSTALL_STEPS):
+            _, mood, line = INSTALL_STEPS[n]
+            stony_says(mood, line)
 
     def start():
-        state["running"] = True
-        show("run", "Installing Cherrystone")
+        st["running"] = True
+        finished("Installing Cherrystone", "run", "thinking", INSTALL_STEPS[0][2])
+        mark(0)
         win.set_deletable(False)
         GLib.timeout_add(50, tick)
-        proc = subprocess.Popen(["doas", "/usr/local/sbin/cherrystone-install", state["disk"]["dev"]],
+        settings = "".join("%s=%s\n" % kv for kv in (
+            ("lang", st["lang"][0]), ("keyboard", st["kb"]), ("timezone", st["tz"]),
+            ("name", full.get_text().strip()), ("user", user.get_text().strip()),
+            ("host", host.get_text().strip()), ("autologin", "1" if auto.get_active() else "0"),
+            ("password", pw1.get_text())))
+        cmd = os.environ.get("CHERRYSTONE_INSTALL_CMD")   # for trying the screens out
+        cmd = cmd.split() if cmd else ["doas", "/usr/local/sbin/cherrystone-install"]
+        proc = subprocess.Popen(cmd + [st["disk"]["dev"]], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc.stdin.write(settings)
+        proc.stdin.close()
 
         def update(line):
             if line.startswith("#"):
-                if not line.startswith("# Error"):
-                    step.set_text(line[1:].strip() + "...")
+                msg = line[1:].strip()
+                names = [s[0] for s in INSTALL_STEPS]
+                if msg in names:
+                    mark(names.index(msg))
+                elif msg == "Done":
+                    mark(len(names))
+                if not msg.startswith("Error"):
+                    now.set_text(msg + "...")
             elif line.strip().isdigit():
-                state["target"], state["creep"] = int(line) / 100.0, 0.0
+                st["target"] = int(line) / 100.0
+                now.set_text("%s... %d%%" % (now.get_text().split("...")[0], int(line)))
             return False
 
         def work():
@@ -1354,23 +1867,48 @@ def install():
 
         def done(result):
             good, errors = result
-            state["running"] = False
+            st["running"] = False
             win.set_deletable(True)
             if good:
+                st["done"] = True
                 prog.set_fraction(1.0)
-                show("done", "Cherrystone is installed")
+                finished("Cherrystone is installed!", "done", "laughing",
+                         "We did it! See you on the other side.")
+                nav.pack_end(button("Restart now", "main", lambda: run(["cherrystone-power", "restart"])),
+                             False, False, 0)
+                nav.pack_end(button("Later", "plain", win.destroy), False, False, 0)
             else:
                 err.set_text("It stopped with: %s." % (errors[0] if errors else "an unknown problem"))
-                show("error", "The install didn't finish")
+                finished("The install didn't finish", "error", "sad",
+                         "Oh no. Something went wrong, sorry about that.")
+                nav.pack_end(button("Try again", "main", lambda: (top.show(), retry())), False, False, 0)
+                nav.pack_end(button("Close", "plain", win.destroy), False, False, 0)
+            nav.show_all()
             return False
         in_thread(work, done)
 
+    def retry():
+        for c in nav.get_children():
+            nav.remove(c)
+        nav.pack_start(button("Cancel", "link", win.destroy), False, False, 0)
+        nav.pack_end(nextb, False, False, 0)
+        nav.pack_end(back, False, False, 0)
+        nav.show_all()
+        show_step(len(STEPS) - 1)
+
     def closing(*_):
-        return state["running"]     # can't close it halfway through
+        return st["running"]     # can't close it halfway through
+
+    def put_keyboard_back(*_):
+        # Cancelled: the USB stick's own keyboard layout again
+        if not st["done"] and st["kb"] != orig_kb:
+            set_layout(orig_kb)
     win.connect("delete-event", closing)
-    win.connect("key-press-event", lambda w, e: state["running"])   # Esc does nothing while running
+    win.connect("destroy", put_keyboard_back)
+    win.connect("key-press-event", lambda w, e: st["running"])   # Esc does nothing while running
     win.show_all()
-    show("pick", "Install Cherrystone")
+    show_step(0)
+    GLib.idle_add(fill_zones)
 
 
 # ------------------------------------------------------------ shared: flows
