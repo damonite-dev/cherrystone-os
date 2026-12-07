@@ -375,12 +375,14 @@ EOF
 
 # ======================================================= sign-in and guest
 
-# Checks the cherrystone user's password (read from stdin). Exit 0 = right,
+# Checks the desktop user's password (read from stdin). Exit 0 = right,
 # or no password is set.
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-checkpass <<'EOF'
 #!/bin/sh
 IFS= read -r pw || pw=""
-hash="$(awk -F: '$1 == "cherrystone" { print $2 }' /etc/shadow)"
+u="$(cat /etc/cherrystone-user 2>/dev/null)"
+grep -q "^$u:" /etc/passwd 2>/dev/null && [ -n "$u" ] || u=cherrystone
+hash="$(awk -F: -v u="$u" '$1 == u { print $2 }' /etc/shadow)"
 [ -z "$hash" ] && exit 0
 case "$hash" in '$'*) ;; *) exit 1 ;; esac
 id="$(echo "$hash" | cut -d'$' -f2)"

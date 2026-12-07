@@ -73,7 +73,15 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-session <<'EOF'
 # out). Normally as the cherrystone user. "Browse as guest" on the sign-in
 # screen leaves /run/cherrystone-guest, and the next start is a guest one,
 # whose home folder is in RAM so nothing they do is kept.
-user=cherrystone
+# The account's name: "cherrystone" unless the installer gave it yours
+# (/etc/cherrystone-user). Auto-login (/etc/cherrystone-autologin, a switch
+# in the installer) skips the sign-in screen the first time after starting,
+# not after signing out.
+user="$(cat /etc/cherrystone-user 2>/dev/null)"
+grep -q "^$user:" /etc/passwd 2>/dev/null && [ -n "$user" ] || user=cherrystone
+auto=""
+if [ -f /etc/cherrystone-autologin ] && [ ! -f /run/cherrystone-started ]; then auto=1; fi
+touch /run/cherrystone-started
 if [ -f /run/cherrystone-guest ]; then
 	rm -f /run/cherrystone-guest
 	user=guest
@@ -85,7 +93,7 @@ fi
 # X runs unprivileged, so the user must own the console it starts on
 chown "$user" /dev/tty1
 # (X's startup chatter goes to a log instead of over the splash screen)
-su -l "$user" -c 'exec startx -- -nolisten tcp vt1 >/tmp/startx-$USER.log 2>&1'
+su -l "$user" -c "CHERRYSTONE_AUTOLOGIN=$auto exec startx -- -nolisten tcp vt1 >/tmp/startx-\$USER.log 2>&1"
 if [ "$user" = guest ]; then
 	pkill -u guest; sleep 1; pkill -9 -u guest
 	umount -l /home/guest
@@ -144,13 +152,13 @@ EOF
 # Let the desktop user power off and restart without a password
 mkdir -p "$tmp"/etc/doas.d
 makefile root:root 0600 "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
-permit nopass cherrystone as root cmd /sbin/poweroff
-permit nopass cherrystone as root cmd /sbin/reboot
-permit nopass cherrystone as root cmd /usr/bin/brightnessctl
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-settz
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-livesetup
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-checkpass
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-guest
+permit nopass :cherrystone as root cmd /sbin/poweroff
+permit nopass :cherrystone as root cmd /sbin/reboot
+permit nopass :cherrystone as root cmd /usr/bin/brightnessctl
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-settz
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-livesetup
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-checkpass
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-guest
 permit nopass guest as root cmd /sbin/poweroff
 permit nopass guest as root cmd /sbin/reboot
 permit nopass guest as root cmd /usr/bin/brightnessctl
@@ -159,7 +167,7 @@ EOF
 # until you set one, then your password (cherrystone-setpass rewrites this).
 # Guest doesn't get it.
 makefile root:root 0600 "$tmp"/etc/doas.d/sudo.conf <<'EOF'
-permit nopass cherrystone as root
+permit nopass :cherrystone as root
 EOF
 
 # Right-click desktop menu (replaces Openbox's default, which lists apps
@@ -603,9 +611,12 @@ if [ "$(cat ~/.config/cherrystone/nightlight 2>/dev/null)" = on ]; then
 		xrandr --output "$o" --gamma 1:0.82:0.64 2>/dev/null
 	done
 fi
-# Keyboard layout picked in setup or Settings
+# Keyboard layout picked in setup or Settings ("us,ru": two, Alt+Shift switches)
 kb="$(cat ~/.config/cherrystone/keyboard 2>/dev/null)"
-[ -n "$kb" ] && setxkbmap -layout "$kb" 2>/dev/null
+case "$kb" in
+	*,*) setxkbmap -layout "$kb" -option grp:alt_shift_toggle 2>/dev/null ;;
+	?*) setxkbmap -layout "$kb" 2>/dev/null ;;
+esac
 h="$(xrandr --current 2>/dev/null | awk '/\*/ { split($1, a, "x"); print a[2]; exit }')"
 scale=100
 [ "${h:-768}" -le 640 ] && scale=90
@@ -686,7 +697,12 @@ if [ "$USER" != guest ]; then
 	wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
 	[ -f "$wall" ] || wall=/usr/share/backgrounds/cherrystone/blossom-light.png
 	feh --no-fehbg --bg-fill "$wall"
-	until cherrystone-signin; do sleep 1; done
+	# Skipped with auto-login (installer), and from the USB stick unless a
+	# password guards saved stuff (no point signing in as "Cherrystone")
+	if [ -z "$CHERRYSTONE_AUTOLOGIN" ] && ! { grep -qw cherrystone.live /proc/cmdline &&
+		echo | doas /usr/local/sbin/cherrystone-checkpass >/dev/null 2>&1; }; then
+		until cherrystone-signin; do sleep 1; done
+	fi
 fi
 if [ -x ~/.fehbg ]; then ~/.fehbg; else feh --bg-fill /usr/share/backgrounds/cherrystone/blossom-light.png; fi
 cherrystone-shelf &
@@ -1294,6 +1310,15 @@ ln -sf "/usr/share/zoneinfo/$zone" /etc/localtime
 echo "$zone" > /etc/timezone
 EOF
 
+# The language picked in the installer (/etc/cherrystone-lang): websites and
+# the browser use it. Cherrystone's own screens are in English for now.
+mkdir -p "$tmp"/etc/profile.d
+makefile root:root 0644 "$tmp"/etc/profile.d/cherrystone-lang.sh <<'EOF'
+l="$(cat /etc/cherrystone-lang 2>/dev/null | tr -cd 'A-Za-z0-9_.-')"
+[ -n "$l" ] && export LANG="$l" LANGUAGE="${l%%.*}:${l%%_*}"
+unset l
+EOF
+
 # First-run setup (OOBE): welcome.py, next to these scripts
 install -m 0755 "$BRAND"/../welcome.py "$tmp"/usr/local/bin/cherrystone-welcome
 # accent.py: Cherrystone's apps recolour themselves with it (Personalize > Accent colour)
@@ -1399,7 +1424,7 @@ mkdir -p "$tmp"/etc/skel/Documents "$tmp"/etc/skel/Pictures "$tmp"/etc/skel/Musi
 mkdir -p "$tmp"/etc/polkit-1/rules.d
 makefile root:root 0644 "$tmp"/etc/polkit-1/rules.d/50-cherrystone.rules <<'EOF'
 polkit.addRule(function(action, subject) {
-	if ((subject.user == "cherrystone" || subject.user == "guest") &&
+	if ((subject.isInGroup("cherrystone") || subject.user == "guest") &&
 	    (action.id.indexOf("org.freedesktop.udisks2.") == 0 ||
 	     action.id.indexOf("org.freedesktop.NetworkManager.") == 0 ||
 	     action.id.indexOf("org.blueman.") == 0)) {
@@ -1678,6 +1703,12 @@ EOF
 # shutdown sound
 . "$(dirname "$0")/extras2.sh"
 . "$(dirname "$0")/extras3.sh"
+
+# doas reads /etc/doas.d in name order and the last rule that matches wins.
+# The no-password rules (the password check, power off, time zone...) go
+# last, after sudo.conf: once a password is set, its "permit persist" rule
+# would otherwise make them ask for the password, which they can't do.
+mv "$tmp"/etc/doas.d/cherrystone.conf "$tmp"/etc/doas.d/zz-cherrystone.conf
 
 # Start services in parallel (faster boot)
 sed -i 's/^#*rc_parallel=.*/rc_parallel="YES"/' "$tmp"/etc/rc.conf

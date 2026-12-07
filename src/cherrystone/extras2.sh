@@ -27,8 +27,8 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-reset <<'EOF'
 exec cherrystone-ui reset
 EOF
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-reset-on-restart
-permit nopass cherrystone as root cmd /sbin/rc-service args bluetooth start
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-reset-on-restart
+permit nopass :cherrystone as root cmd /sbin/rc-service args bluetooth start
 permit nopass guest as root cmd /sbin/rc-service args bluetooth start
 EOF
 
@@ -413,7 +413,7 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-recovery <<'EOF'
 exec cherrystone-ui recovery
 EOF
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
-permit nopass cherrystone as root cmd /usr/local/sbin/cherrystone-recover
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-recover
 EOF
 
 # ======================================= Advanced tools switch, Display
