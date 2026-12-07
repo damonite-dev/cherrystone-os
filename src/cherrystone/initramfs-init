@@ -117,7 +117,11 @@ saved_shadow() {
 	for dev in $(blkid 2>/dev/null | grep -E 'LABEL="(CHERRYSAVE|CHERRYSTONE)"' | cut -d: -f1); do
 		mount -o ro "$dev" /tmp/chk 2>/dev/null || continue
 		for f in /tmp/chk/upper/etc/shadow /tmp/chk/persist/upper/etc/shadow; do
-			[ -f "$f" ] && grep -E '^(root|cherrystone):' "$f"
+			[ -f "$f" ] || continue
+			# an installed account with its own name: its password goes
+			# on "cherrystone" (the account when started without it)
+			u="$(cat "${f%/shadow}/cherrystone-user" 2>/dev/null | tr -cd 'a-z0-9_-')"
+			grep -E "^(root|cherrystone|${u:-cherrystone}):" "$f" | sed "s/^${u:-cherrystone}:/cherrystone:/"
 		done
 		umount /tmp/chk
 	done
