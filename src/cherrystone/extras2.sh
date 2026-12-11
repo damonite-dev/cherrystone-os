@@ -111,8 +111,8 @@ EOF
 
 # ============================================================ wallpapers
 
-# Built-in wallpapers (smooth gradients, no text, so the sign-in box and
-# the home page sit nicely on them) plus small previews for the picker
+# The built-in wallpapers are drawn by wallpapers.py (see extras4.sh); this
+# makes the plain backgrounds for the sign-in clock and Recovery
 W="$tmp"/usr/share/backgrounds/cherrystone
 mkdir -p "$W"
 if command -v magick >/dev/null 2>&1; then
@@ -122,18 +122,6 @@ if command -v magick >/dev/null 2>&1; then
 		echo "warning: could not make the plain background" >&2
 	magick -size 64x64 xc:'#f2f2f2' "$tmp/usr/share/backgrounds/cherrystone-white.png" ||
 		echo "warning: could not make the white background" >&2
-	for spec in "blossom-light:radial-gradient:#fdf1f4-#e9b7c5" \
-	            "sky:gradient:#e8f0fe-#aecbfa" \
-	            "cherry-night:radial-gradient:#4a1624-#12050a" \
-	            "blossom:gradient:#c84a6c-#3a0e1c" \
-	            "orchard:radial-gradient:#24452c-#0b170e" \
-	            "dusk:gradient:#4a2458-#140a1c" \
-	            "midnight:radial-gradient:#22222e-#0a0a10"; do
-		name="${spec%%:*}"; fill="${spec#*:}"
-		magick -size 1366x768 "$fill" -depth 8 "$W/$name.png" &&
-		magick "$W/$name.png" -resize 120x68 "$W/.$name-thumb.png" ||
-			echo "warning: could not make the $name wallpaper" >&2
-	done
 fi
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-wallpaper <<'EOF'
@@ -161,7 +149,11 @@ import subprocess
 import sys
 import threading
 
-what = sys.argv[1] if len(sys.argv) > 1 else "off"
+# with nothing after it (your picture on the shelf, the power button), show
+# the Shut down / Restart / Sign out menu; never shut down on a single click
+if len(sys.argv) < 2 or sys.argv[1] not in ("off", "restart"):
+    os.execvp("cherrystone-ui", ["cherrystone-ui", "power"])
+what = sys.argv[1]
 cmd = ["doas", "/sbin/reboot"] if what == "restart" else ["doas", "/sbin/poweroff"]
 SOUND = "/usr/share/cherrystone/shutdown.wav"
 quiet = os.path.exists(os.path.expanduser("~/.config/cherrystone/no-sound"))
@@ -364,6 +356,10 @@ reset)
 	sync; umount "$M/target" ;;
 repair)
 	[ "$kind" = install ] || die "only an installed Cherrystone can be repaired"
+	# Started from that disk (the "couldn't start" screen's Recovery key):
+	# it can't be checked or rewritten while it's in use
+	awk -v d="$dev" '$1 == d && $2 == "/media/.boot" { f = 1 } END { exit !f }' /proc/mounts &&
+		die "Cherrystone is running from that disk. To fix it, start from a Cherrystone USB stick."
 	need_password
 	case "$dev" in
 		/dev/nvme*|/dev/mmcblk*) disk="${dev%p[0-9]*}" ;;

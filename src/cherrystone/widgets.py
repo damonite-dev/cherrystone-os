@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Desktop widgets: flat tiles down the right of the desktop, behind your
-# windows. You pick which ones: clock, weather, notes, battery, calendar and
+# windows. Drag one to put it anywhere (a note by its NOTE label); right-click
+# > Put widgets back lines them up on the right again. You pick which ones: clock, weather, notes, battery, calendar and
 # links to any website (with your own name and colour).
 #
 #   cherrystone-widgets          show them (started at sign-in)
@@ -109,17 +110,17 @@ window.weather { background: #2b6fd6; }
 window.battery { background: #2e9b4f; }
 window.calendar { background: #ffffff; color: #202124; }
 window.note { background: #fff1a8; color: #3c3a2a; }
-.wg .big { font-size: 46px; font-weight: 300; }
-.wg .mid { font-size: 30px; font-weight: 300; }
-.wg .glyph { font-size: 38px; }
-.wg .line { font-size: 14px; }
-.wg .small { font-size: 12px; opacity: 0.85; }
-.calendar .day { font-size: 12px; min-width: 32px; min-height: 20px; }
-.calendar .head { font-size: 11px; opacity: 0.6; }
+.wg .big { font-size: 34.5pt; font-weight: 300; }
+.wg .mid { font-size: 22.5pt; font-weight: 300; }
+.wg .glyph { font-size: 28.5pt; }
+.wg .line { font-size: 10.5pt; }
+.wg .small { font-size: 9pt; opacity: 0.85; }
+.calendar .day { font-size: 9pt; min-width: 32px; min-height: 20px; }
+.calendar .head { font-size: 8pt; opacity: 0.6; }
 .calendar .today { background: #d81e3c; color: #ffffff; }
 .calendar .other { opacity: 0.3; }
-.note .head { font-size: 12px; opacity: 0.7; }
-.note textview, .note textview text { background: #fff1a8; color: #3c3a2a; font-size: 14px; }
+.note .head { font-size: 9pt; opacity: 0.7; }
+.note textview, .note textview text { background: #fff1a8; color: #3c3a2a; font-size: 10.5pt; }
 .pick button { border-radius: 0; padding: 10px 14px; }
 """))
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
@@ -233,7 +234,7 @@ open(PID, "w").write(str(os.getpid()))
 
 
 # ------------------------------------------------------------- the tiles
-windows = []        # (window, height) of what's on screen now
+windows = []        # (window, height, index) of what's on screen now
 timers = []         # GLib sources to stop when rebuilding
 
 
@@ -282,6 +283,7 @@ def menu_for(index):
         m.append(add)
         for text, fn in (("Move up", lambda *_: move(index, -1)),
                          ("Move down", lambda *_: move(index, 1)),
+                         ("Put widgets back", lambda *_: put_back()),
                          ("Remove this widget", lambda *_: remove(index))):
             it = Gtk.MenuItem(label=text)
             it.connect("activate", fn)
@@ -317,9 +319,67 @@ def tile(cls, height, index, typing=False):
     box = Gtk.EventBox()
     box.set_visible_window(False)
     box.connect("button-press-event", menu_for(index))
+    draggable(win, box, index)
     win.add(box)
-    windows.append((win, height))
+    windows.append((win, height, index))
     return win, box
+
+
+def draggable(win, box, index):
+    """Drag a widget with the left button to move it; where you leave it is kept."""
+    box.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                   Gdk.EventMask.BUTTON1_MOTION_MASK)
+    drag = {"from": None, "moved": False}
+
+    def press(_w, event):
+        if event.button == 1 and event.type == Gdk.EventType.BUTTON_PRESS:
+            drag["from"] = (event.x_root, event.y_root) + tuple(win.get_position())
+            drag["moved"] = False
+        return False
+
+    def motion(_w, event):
+        if drag["from"] is None:
+            return False
+        x0, y0, wx, wy = drag["from"]
+        dx, dy = event.x_root - x0, event.y_root - y0
+        if not drag["moved"] and abs(dx) + abs(dy) < 8:
+            return False                   # a click, not a drag (yet)
+        drag["moved"] = True
+        win.move(int(wx + dx), int(wy + dy))
+        return True
+
+    def release(_w, event):
+        if event.button != 1 or drag["from"] is None:
+            return False
+        drag["from"] = None
+        if not drag["moved"]:
+            return False                   # a plain click: links and weather open
+        x, y = win.get_position()
+        items = load()
+        if 0 <= index < len(items):
+            items[index]["x"], items[index]["y"] = int(x), int(y)
+            store(items)
+        return True                        # it was a drag, so don't open anything
+
+    box.connect("button-press-event", press)
+    box.connect("motion-notify-event", motion)
+    box.connect("button-release-event", release)
+
+    # the four-way arrow over a widget, so it's clear you can move it
+    def realized(w):
+        gw = w.get_window()
+        if gw is not None:
+            gw.set_cursor(Gdk.Cursor.new_from_name(gw.get_display(), "move"))
+    win.connect("realize", realized)
+
+
+def put_back():
+    items = load()
+    for it in items:
+        it.pop("x", None)
+        it.pop("y", None)
+    store(items)
+    GLib.idle_add(rebuild)
 
 
 def column(margin_top=6):
@@ -560,13 +620,21 @@ savers = []
 
 # ------------------------------------------------------------- placement
 def place():
-    # down the right of the screen; a new column to the left when one fills up
+    # where you dragged them, or down the right of the screen (a new column to
+    # the left when one fills up)
     disp = Gdk.Display.get_default()
     mon = disp.get_primary_monitor() or disp.get_monitor(0)
     wa = mon.get_workarea()
+    items = load()
     x = wa.x + wa.width - W - 24
     y = wa.y + 24
-    for win, h in windows:
+    for win, h, index in windows:
+        it = items[index] if 0 <= index < len(items) else {}
+        if isinstance(it.get("x"), int) and isinstance(it.get("y"), int):
+            # kept on screen, even if the screen got smaller since
+            win.move(max(wa.x, min(it["x"], wa.x + wa.width - W)),
+                     max(wa.y, min(it["y"], wa.y + wa.height - h)))
+            continue
         if y + h > wa.y + wa.height - 24 and y > wa.y + 24:
             x -= W + GAP
             y = wa.y + 24
@@ -581,7 +649,7 @@ def rebuild(*_):
     for t in timers:
         GLib.source_remove(t)
     timers.clear()
-    for win, _h in windows:
+    for win, _h, _i in windows:
         win.destroy()
     windows.clear()
     for index, item in enumerate(load()):
@@ -590,7 +658,7 @@ def rebuild(*_):
         except Exception as e:             # one broken widget doesn't stop the rest
             print("widget %s: %s" % (item.get("type"), e), file=sys.stderr)
     place()
-    for win, _h in windows:
+    for win, _h, _i in windows:
         win.show_all()
     place()                                # again, once they're on screen
     return False

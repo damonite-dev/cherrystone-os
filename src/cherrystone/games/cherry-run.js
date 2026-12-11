@@ -5,6 +5,10 @@
 // Stony runs along. Jump the stones (Space, Up or a tap),
 // duck under wasps (Down). It slowly gets faster. Two colours: grey for the
 // world, red for Stony.
+//
+// Light on purpose, for old computers with no graphics card: it stays small
+// (at most twice its real size, like the dinosaur game), draws 30 times a
+// second while you play and 10 while it waits, and stops when you can't see it.
 "use strict";
 var c = document.getElementById("c"), g = c.getContext("2d");
 var W = 320, H = 160, GROUND = 128;
@@ -20,11 +24,13 @@ var PAL = dark
   ? { k: "#c8c8cc", m: "#7a7a80", r: "#e8334f", h: "#ff9aa8", d: "#a3142c", g: "#5aa84a", l: "#8fd47e", e: "#18181a", f: "#3a0812" }
   : { k: "#3c4043", m: "#9aa0a6", r: "#d81e3c", h: "#ff8a9c", d: "#8e0f26", g: "#3c8d2f", l: "#6cc35a", e: "#ffffff", f: "#3a0812" };
 
-// Fit the canvas to its box in whole steps, so the pixels stay square
+// Fit the canvas to its box in whole steps, so the pixels stay square; never
+// more than twice its size (scaling up a big picture every frame is slow
+// without a graphics card)
 function fit() {
   var room = parseInt(c.getAttribute("data-room") || "40", 10);
   var maxW = c.parentNode.clientWidth - 4, maxH = window.innerHeight - room;
-  var s = Math.max(1, Math.min(3, Math.floor(Math.min(maxW / W, maxH / H))));
+  var s = Math.max(1, Math.min(2, Math.floor(Math.min(maxW / W, maxH / H))));
   c.style.width = W * s + "px";
   c.style.height = H * s + "px";
 }
@@ -447,6 +453,9 @@ function draw() {
 var lastT = 0;
 function frame(t) {
   requestAnimationFrame(frame);
+  if (document.hidden) { lastT = t; return; }           // another tab: do nothing
+  // 30 frames a second while running, 10 while waiting (title, paused, ouch)
+  if (t - lastT < (state === "run" ? 1000 / 30 : 1000 / 10) - 2) return;
   var dt = Math.min(0.05, (t - lastT) / 1000 || 0);
   lastT = t;
   var n = Math.max(1, Math.ceil(dt / 0.01));

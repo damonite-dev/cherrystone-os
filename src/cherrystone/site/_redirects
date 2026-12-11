@@ -1,0 +1,3 @@
+# The QR code on the "couldn't start" screen is in capitals (it makes the
+# code smaller), so send that to the help page
+/HELP /help 301
