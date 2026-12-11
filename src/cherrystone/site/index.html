@@ -154,9 +154,10 @@
         <p class="lead">Cherrystone is an OS for computers that got left behind by modern companys. It comes with a browser and some other extras. And its FREE! Its suprisingly easy to use, and cant really break. No account needed.</p>
       </div>
       <div class="get" id="download">
-        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.4-beta/cherrystone-x86.iso">Download 0.4 beta</a>
-        <p>528 MB, works on almost any PC. Newer PC?
-          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.4-beta/cherrystone-x86_64.iso">Get the 64-bit one</a> (624 MB).</p>
+        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/Cherrystone-USB-Maker.exe">Get the USB Maker</a>
+        <p>For Windows. It downloads Cherrystone 0.5 beta and puts it on a USB stick for you.</p>
+        <p>Or download it yourself: <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/cherrystone-x86.iso">32-bit</a> (607 MB, works on almost any PC)
+          or <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/cherrystone-x86_64.iso">64-bit</a> (703 MB, newer PCs).</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
         <p><a href="https://github.com/damonite-dev/cherrystone-os/releases">All releases</a> &middot;
           <a href="https://github.com/damonite-dev/cherrystone-os">Source code</a> &middot;
@@ -206,6 +207,8 @@
         <div class="face"><b>Paint</b><span>apps</span></div>
         <div class="face"><b>Calculator</b><span>apps</span></div>
         <div class="face"><b>Photos</b><span>apps</span></div>
+        <div class="face"><b>Backup</b><span>apps</span></div>
+        <div class="face"><b>Phone transfer</b><span>apps</span></div>
         <div class="face"><span>Spotify, Discord, WhatsApp, Office, Canva and Scratch are one click to add</span></div>
       </div>
       <div class="tile light" id="stony" title="click him">
@@ -228,20 +231,26 @@
 
   <section class="two">
     <div>
-      <h2><img class="pop" src="img/stony/happy.png" alt="">New in 0.4</h2>
+      <h2><img class="pop" src="img/stony/happy.png" alt="">New in 0.5</h2>
       <ul>
-        <li>A real installer: language, keyboard, time zone, account, then the disk, with Stony showing the way</li>
-        <li>Try your keyboard and search for your time zone before you pick</li>
-        <li>Your own account name and computer name</li>
-        <li>Wi-Fi you joined on the stick comes with you</li>
-        <li>Updating from 0.3: start from a 0.4 stick, choose Recovery, then Update</li>
+        <li>The browser opens by itself when you sign in, and opens faster</li>
+        <li>Snipping tool (Print Screen) and a Screenshot app</li>
+        <li>A media player for videos and music</li>
+        <li>Phone transfer: scan a QR code to send photos from your phone</li>
+        <li>Backup to any USB stick</li>
+        <li>Tab saver puts tabs you aren't using to sleep, to save memory</li>
+        <li>Battery saver and 12 wallpapers</li>
+        <li>Simpler Recovery, with the rest under Advanced options</li>
+        <li>A new crash screen, with a QR code to the help page</li>
+        <li>Setup asks "Upgrade or fresh install?" if Cherrystone is already on the computer</li>
+        <li>Closing the lid works on more laptops</li>
       </ul>
     </div>
     <div class="known">
       <h2><img class="pop" src="img/stony/sad.png" alt="">Known problems</h2>
       <ul>
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
-        <li>If you are running 0.2 or below (very unlikely), it can't find this update by itself. Start from a 0.4 stick, choose Recovery, then Repair.</li>
+        <li>Updating from 0.4: start from a 0.5 stick and pick Upgrade, or choose Recovery, then Fix Cherrystone.</li>
         <li>It's a beta. If you find a bug,
           <a href="https://github.com/damonite-dev/cherrystone-os/issues">tell me on GitHub</a>.</li>
       </ul>
@@ -251,7 +260,8 @@
   <section id="install" class="narrow">
     <h2><img class="pop" src="img/stony/thinking.png" alt="">Install</h2>
     <ol>
-      <li>Write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
+      <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
+        Otherwise, write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
         normal ISO mode when it asks.</li>
       <li>Plug it in, turn the computer on and pick the stick from the boot menu
@@ -274,8 +284,8 @@
         <span class="sum">Get-FileHash cherrystone-x86.iso</span> (or the 64-bit file name). On Linux or a Mac, run
         <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
         If they don't match, download it again.<br>
-        32-bit: <span class="sum">84f74a12977e9f7f6dfa6bb7c07388b33f5be92e4656b3476f9a8948e21d9981</span><br>
-        64-bit: <span class="sum">9346ac2f302af8700a007ffd7eb62140f0d2f01dac42759a72265e156be3db17</span></dd>
+        32-bit: <span class="sum">0ebdd3b2041cc8749d2908f4d83e5014ec1c2eb70c80035fcad6fba82f0903dd</span><br>
+        64-bit: <span class="sum">2f00874f0126f683111ec486f12a2e182cc6f1cfefe681f9f854edae36b1d888</span></dd>
       <dt>Where do I report bugs?</dt>
       <dd>Open an issue on <a href="https://github.com/damonite-dev/cherrystone-os/issues">GitHub</a>.
         Say which computer, which download and what happened.</dd>
