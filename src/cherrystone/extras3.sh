@@ -12,11 +12,10 @@ mkdir -p "$tmp"/usr/share/cherrystone/stony
 cp "$BRAND"/stony/stony-*.png "$tmp"/usr/share/cherrystone/stony/
 chmod 0644 "$tmp"/usr/share/cherrystone/stony/*.png
 
-# Cherry Run, the little pixel-art runner (games/cherry-run.js). It lives on
-# the "This page didn't load" page below, like a game you can play while
-# you wait; cherry-run.html is the same game on its own page, for the home
-# page's "You're offline" bar.
-install -m 0644 "$BRAND"/../games/cherry-run.html "$BRAND"/../games/cherry-run.js "$tmp"/usr/share/cherrystone/
+# Cherry Run, the little pixel-art runner (games/cherry-run.js), is a secret
+# on the "This page didn't load" page below: click the sad grey cherry (or
+# press Space) and it turns into the game. Nothing links to it.
+# (games/cherry-run.html is only for trying the game out while working on it.)
 
 # ------------------------------------------------- browser: page didn't load
 # Shown by Cherrystone's Badwolf in place of WebKit's own error. @URL@ is
@@ -589,7 +588,7 @@ elif [ -n "$built" ] && [ -n "$pub" ]; then
 fi
 if [ "$newer" = yes ]; then
 	( act="$(notify-send -i cherrystone -t 0 "${name:-A new Cherrystone} is out" \
-		"Write it to a USB stick and start from it. On an installed computer, choose Recovery > Update: your settings and files stay." \
+		"Write it to a USB stick and start from it. On an installed computer, choose Recovery > Fix Cherrystone: your settings and files stay." \
 		-A get="Download")"
 	  [ "$act" = get ] && cherrystone-browser "$PAGE" ) &
 else

@@ -17,3 +17,6 @@ node_modules/
 
 # Claude Code settings
 .claude/
+
+# USB Maker build output (the .exe goes on the GitHub release)
+/src/usbmaker/out/

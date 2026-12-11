@@ -88,10 +88,10 @@ except Exception:
 CSS = b"""
 window.oobe { background: #ffffff; }
 .oobe .band { background: #d81e3c; }
-.oobe .step { color: #d81e3c; font-size: 13px; }
-.oobe .title { font-size: 34px; font-weight: 300; color: #202124; }
-.oobe .sub { font-size: 14px; color: #5f6368; }
-.oobe .field { font-size: 13px; color: #5f6368; }
+.oobe .step { color: #d81e3c; font-size: 10pt; }
+.oobe .title { font-size: 25.5pt; font-weight: 300; color: #202124; }
+.oobe .sub { font-size: 10.5pt; color: #5f6368; }
+.oobe .field { font-size: 10pt; color: #5f6368; }
 .oobe .error { color: #c5221f; }
 .oobe .dot { min-width: 8px; min-height: 8px; background: #dadce0; }
 .oobe .dot.on { background: #d81e3c; }

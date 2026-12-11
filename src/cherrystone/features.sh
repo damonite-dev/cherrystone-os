@@ -83,7 +83,7 @@ ov = Gtk.Overlay()
 win.add(ov)
 wall = read(HOME + "/.config/cherrystone/wallpaper")
 if not os.path.isfile(wall):
-    wall = "/usr/share/backgrounds/cherrystone/blossom-light.png"
+    wall = "/usr/share/backgrounds/cherrystone/arc.png"
 try:
     pb = GdkPixbuf.Pixbuf.new_from_file(wall)
     k = max(w / pb.get_width(), h / pb.get_height())

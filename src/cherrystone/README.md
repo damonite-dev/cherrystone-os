@@ -39,12 +39,13 @@ Write to USB with `dd` or balenaEtcher.
 - **Cherrystone** (starts after 2 seconds).
 - **Recovery (repair an installed Cherrystone):** a repair kit, like a recovery USB.
   Instead of the browser it starts the Recovery app, which finds Cherrystone installed on the
-  computer's disk (and any Save my stuff drive) and offers to:
-  - **Repair it:** checks the disk for errors, puts fresh system files on it from the USB stick
-    (which also updates it) and fixes how it starts. Your settings and files are kept.
-  - **Get your files** off it (read-only, in Files) to copy onto another USB stick.
-  - **Reset it:** erases everything kept on it, after a "Woah there!" warning and typing `ERASE`.
-  - Open a terminal, restart, shut down.
+  computer's disk (and any Save my stuff drive). It shows just two things:
+  - **Fix Cherrystone:** checks the disk for errors, puts fresh system files on it from the USB stick
+    (which also updates it) and fixes how it starts. Your settings and files are kept. (Not offered
+    when Cherrystone is running from that same disk: it can't fix itself.)
+  - **Get my files** off it (read-only, in Files) to copy onto another USB stick.
+  - **Advanced options:** erase everything and start fresh (after a "Woah there!" warning and typing
+    `ERASE`), other drives if there's more than one, and a terminal. Restart and Shut down are always there.
 
   Anything that touches the installation asks for its password, if it has one.
 
@@ -55,8 +56,11 @@ Started from the USB stick, Cherrystone always uses the USB stick's system, even
 also installed on the computer's disk.
 
 ## Browser first
-The browser *is* the computer. It's on the shelf and in the launcher; nothing opens by
-itself when you sign in.
+The browser *is* the computer. It opens by itself when you sign in, and it's quick about it:
+while the sign-in screen is up, its files are read into memory (nothing opens before you've signed
+in). While it's starting, a note says it's on its way, and clicking it again doesn't open a second
+one. It's also on the shelf and in the launcher. (`~/.config/cherrystone/open-browser` saying `off`
+stops it opening by itself.)
 - **Sign-in screen:** your picture with your name and
   password under it, **Browse as Guest** and **Shut down** along the bottom, the time and battery in
   the top-right corner, on your wallpaper. A guest's session runs in RAM and is thrown away when they sign out, even when your
@@ -66,28 +70,38 @@ itself when you sign in.
 - **Home page** (also every new tab): "Good morning, *your name*", the date, a search box and big tiles for web apps (Gmail, YouTube,
   Docs, Drive, Calendar, Maps, News, Wikipedia). Change them with
   **Edit tiles** on the page or Settings > Home page tiles. When you're offline it says so, with a
-  Connect to Wi-Fi button and **Cherry Run**, a little pixel-art game.
+  Connect to Wi-Fi button. (When a page won't load, there's a secret: click the sad grey cherry
+  to play **Cherry Run**, a little pixel-art game.)
 - **Light and simple,** with one set of flat icons (Papirus).
-- **Browser: Badwolf,** a small WebKit browser (Safari's engine) with modern web support and
-  built-in ad and tracker blocking (EasyList). On 32-bit processors WebKit has no fast JavaScript
-  compiler, so very script-heavy sites can be slow.
+- **Browser: Firefox** (ESR) on computers with 1.5 GB of memory or more, so every site works. It
+  opens on the Cherrystone home page, with no welcome pages, ads or telemetry, and unloads tabs
+  when memory runs low. On smaller computers Cherrystone uses **Badwolf** instead, a small WebKit
+  browser (Safari's engine) with built-in ad and tracker blocking (EasyList), Back, Forward, Reload
+  (Stop while a page loads) and Home buttons, a star in the address bar for bookmarks, and a menu
+  with new tab, find, zoom, bookmarks, history, downloads and print. To pick one
+  yourself: **Settings > Browser** (Automatic, Firefox or Badwolf).
 - **Shelf** along the bottom: the cherry launcher button and pinned apps (browser,
   Gmail, Docs, YouTube, Files, Settings) and open windows at the left; network, volume, battery,
   the clock (quick settings) and your picture (shut down, restart, sign out) at the right.
-- **Launcher** (cherry button or the **Super/Windows key**): a card in the middle of the screen with
-  a search box and a grid of apps. Type
+- **Start menu** (cherry button or the **Super/Windows key**): rises out of the shelf, with your
+  greeting, a search box and square app tiles. Type
   an app's name, a web address, or anything else to search the web. Web apps open as tabs.
 - **Quick settings** (click the clock): Wi-Fi, Bluetooth, volume and brightness sliders,
-  notifications, Settings, Lock, Sign out, Restart, Shut down.
-- **Other apps,** when you need them: Files, Notes, Calculator, Photos, Videos and Music. Switch
+  notifications, battery saver (on computers with a battery), Settings, Lock, Sign out, Restart,
+  Shut down.
+- **Other apps,** when you need them: Files, Notes, Calculator, Photos, Videos and Music, Paint,
+  Screenshot, Phone transfer and Backup. Switch
   between them and the browser with Alt+Tab or the shelf. Terminal and Task Manager are hidden
   unless you turn on **Settings > Advanced > Linux apps** (off by default).
 - **Welcome screen:** keyboard layout and time zone. It shows at every start until your stuff is saved.
-- **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, text size, a second screen),
+- **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, size of everything, a second screen),
   wallpaper, your name and picture, password, keyboard and time zone, touchpad, home page tiles,
   about. **Advanced:** Save my stuff, Install to disk, Reset, keyboard shortcuts, Linux
   apps, network details.
-- **Notifications:** missed ones, Clear all, and Do not disturb (quick settings > Notifications).
+- **Notifications:** the latest three show in quick settings under the clock, with Clear all; the
+  rest and Do not disturb are in quick settings > Notifications.
+- **Right-click the desktop:** web browser, Files, Settings, change wallpaper, display,
+  notifications, widgets, a screenshot, and lock, sign out, restart or shut down.
 - **Lock screen:** Ctrl+Alt+L, quick settings, or closing the lid. With no password set, Enter
   unlocks it; set one in Settings > Password (it's the sign-in password too).
 - **Password:** once set, it also locks the rescue console (Ctrl+Alt+F2, log in as `root` with it)
@@ -98,11 +112,29 @@ itself when you sign in.
 - **USB sticks and SD cards** mount by themselves; a notification offers to open them in Files.
 - **Battery:** warnings at 20% and 10%; at 4% Cherrystone shuts down safely after a minute unless
   you plug in the charger.
+- **Battery saver:** dims the screen to 40%, stops animations, slows the processor and lets the
+  screen go dark sooner. It comes on at 20% (Settings > Battery and memory: or whenever it's
+  unplugged, or never), there's a button in quick settings, and it goes off when you plug in.
+- **Tab saver:** the browser puts tabs you haven't looked at for 10 minutes to sleep, which frees
+  their memory; clicking one wakes it up where it was, back button and all. Tabs playing sound stay
+  awake, and nothing sleeps while more than 1.5 GB is free. Off in Settings > Battery and memory.
+- **Snipping tool** (Print Screen or Super+Shift+S): the screen freezes and dims, and a bar at the
+  top picks **Part of it** (drag a box), **Window** (click one) or **Whole screen**. Esc cancels.
+  The **Screenshot** app (launcher) does the same after 3 or 10 seconds. Every screenshot is saved
+  to Pictures > Screenshots and copied, so Ctrl+V pastes it.
+- **Media Player:** a plain window with big controls under the video (play/pause, the time bar,
+  back/on 10 seconds, volume, full screen). Click the video to pause, double-click for full screen;
+  songs show their name. Videos and songs opened from Files play in it. mpv plays them inside
+  (`media.py`).
+- **Phone transfer** (launcher): shows a QR code. Scan it with the phone's camera (same Wi-Fi,
+  no app) to send photos and files to Downloads > From phone, or to pick up files added on the
+  computer. It only works while the window is open, and the address has a secret part.
 - **Bluetooth:** mice, keyboards and other devices (Settings or quick settings > Bluetooth).
   Bluetooth headphones and speakers don't work yet.
 - **Touchpad:** tap to click is on; natural scrolling is in Settings > Touchpad.
-- **Wallpapers:** five built-in ones or your own picture (Settings > Wallpaper). It shows behind
-  the sign-in screen and the home page.
+- **Wallpapers:** twelve built-in ones, calm flat designs drawn by `wallpapers.py` (Arc is the
+  default), or your own picture (Settings > Personalize). It shows behind the sign-in screen and
+  the home page.
 - **Volume and brightness keys** show a cherry-red level bar.
 - **Small screens:** on 600-pixel-tall netbook screens (like the Aspire One's) text and controls
   are a little smaller so more fits.
@@ -122,6 +154,10 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
+- **Backup** (launcher, or Settings > Advanced): copies Documents, Pictures, Music, Videos,
+  Downloads, Desktop and your settings to a "Cherrystone backup" folder on any USB stick, without
+  erasing it. Later backups only copy what's new. **Get my files back** copies them home again,
+  after a reset or on another computer. Plugging the backup stick in offers to back up.
 
 To start once without your saved stuff (if something you changed broke it), add `cherrystone.nosave`
 to the kernel command line (press Tab at the boot menu).
@@ -134,12 +170,12 @@ Keys:
 | Ctrl+Alt+/ | All keyboard shortcuts |
 | Ctrl+Alt+T | Terminal (with Linux apps on) |
 | Ctrl+Alt+L | Lock the screen |
-| Print Screen | Screenshot to Pictures |
+| Print Screen | Snipping tool: part, window or whole screen (Shift: whole screen at once, Alt: this window) |
 | Volume keys, scroll on the ♪ in the panel | Volume (click the ♪ to mute) |
 | Brightness keys | Brightness |
 | Alt+Tab, Alt+F4 | Switch / close windows |
 | Power button | Shut down |
-| Closing the lid | Lock and suspend |
+| Closing the lid | Lock and sleep (also on laptops that never report the lid: it checks every 2 seconds; what happened is in `/run/cherrystone-power.log`) |
 
 ## How it works
 - `packages`: the package list for the system.
@@ -150,6 +186,10 @@ Keys:
   the shortcut list, the session watcher (offline, battery, USB), Bluetooth, startup sound.
 - `extras2.sh`: Reset, the sign-in clock, the tour, touchpad settings,
   wallpapers and the shutdown sound.
+- `extras3.sh`: the browser's error and history pages, Notes, Calculator and the update check.
+- `extras4.sh` (new in 0.5): battery saver, Screenshot, Backup, Phone transfer
+  and the new wallpapers (`wallpapers.py`). The tab saver is in
+  `badwolf-cherrystone.patch`.
 - `mkiso.sh`: the build. Installs the packages into a directory, applies the config, compresses it
   into `cherrystone.sfs` (squashfs), and wraps kernel + initramfs + image into a BIOS/UEFI-bootable ISO.
   `build.sh` and `build-wsl.sh` just run it inside an Alpine environment. It also compiles
@@ -173,9 +213,10 @@ console (log in as `root`: no password, or your password once you've set one).
   kernel command line.
 
 ## If it can't start
-Problems before the desktop (USB stick unreadable, damaged image, broken saved stuff) show a white,
-plain "Cherrystone couldn't start" screen that says what went wrong and what to try. Press R to restart or
-Enter for a rescue shell (it asks for your password, if you've set one). Add `cherrystone.testerror` to the kernel command line to see the screen.
+Problems before the desktop (USB stick unreadable, damaged image, broken saved stuff) show a calm white
+plain "Cherrystone couldn't start" screen that says what went wrong and what to try. Press Enter to go
+straight into Recovery, R to restart, or S for a rescue shell (it asks for your password, if you've set
+one). If the stick itself can't be read, Recovery can't start either, so it's R or Enter for the rescue shell. Add `cherrystone.testerror` to the kernel command line to see the screen.
 
 USB sticks can be written with balenaEtcher, Rufus (either mode) or `dd`.
 

@@ -116,16 +116,6 @@ a.live .t small { display: block; opacity: 0.85; font-size: 12px; }
 .hint { color: #5f6368; font-size: 12px; margin: 30px 0 8px; }
 .edit { font-size: 12px; }
 .edit a { color: #5f6368; }
-/* Stony at the very bottom, in the middle: click for Cherry Run */
-a.stony { position: relative; display: block; width: 36px; margin: 22px auto 14px; text-decoration: none; }
-a.stony img { width: 36px; height: 39px; image-rendering: pixelated; display: block;
-            transition: transform 150ms ease-out; }
-a.stony:hover img, a.stony:focus img { transform: translateY(-4px);
-                                   content: url("file:///usr/share/cherrystone/stony/stony-wink-small.png"); }
-a.stony span { position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); white-space: nowrap;
-             background: #202124; color: #ffffff; font-size: 12px; padding: 5px 10px; border-radius: 0;
-             opacity: 0; transition: opacity 150ms ease-out; pointer-events: none; }
-a.stony:hover span, a.stony:focus span { opacity: 1; }
 /* Status strip: Wi-Fi, volume and battery at the top right; click one to change it */
 .status { position: absolute; top: 0; right: 0; padding: 10px 14px; font-size: 13px; text-align: right; }
 .status a { color: #ffffff; text-decoration: none; margin-left: 18px; font-weight: 300; }
@@ -144,7 +134,7 @@ HTML
 cat <<HTML
 </style></head><body${bg:+ class="wall"}><div class="wrap"><div class="top">
 HTML
-[ -n "$offline" ] && echo '<div class="off"><img src="file:///usr/share/cherrystone/stony/stony-sad-small.png" alt="" style="height:20px;vertical-align:-5px;margin-right:6px;image-rendering:pixelated">You&#39;re offline.<a href="cherrystone:wifi">Connect to Wi-Fi</a><a href="file:///usr/share/cherrystone/cherry-run.html">Play Cherry Run</a></div>'
+[ -n "$offline" ] && echo '<div class="off"><img src="file:///usr/share/cherrystone/stony/stony-sad-small.png" alt="" style="height:20px;vertical-align:-5px;margin-right:6px;image-rendering:pixelated">You&#39;re offline.<a href="cherrystone:wifi">Connect to Wi-Fi</a></div>'
 [ "$mode" = lite ] || cat <<'HTML'
 <div class="status" id="status"></div>
 <script>
@@ -260,7 +250,6 @@ done < "$tiles"
 echo "</div>"
 echo "<p class=\"hint\">$hint</p>"
 [ "$mode" = lite ] || echo '<p class="edit"><a href="cherrystone:gallery">Add apps</a> &middot; <a href="cherrystone:tiles">Edit tiles</a> &middot; <a href="file:///usr/share/cherrystone/tour.html">New here? Take the tour</a></p>'
-echo '<a class="stony" href="file:///usr/share/cherrystone/cherry-run.html"><span>Play Cherry Run?</span><img src="file:///usr/share/cherrystone/stony/stony-happy-small.png" alt="Stony"></a>'
 # grow the whole page on big windows, so it fills the screen instead of
 # sitting small in the middle (never smaller than normal)
 echo '<script>(function () { function z() { var s = Math.min(innerWidth / 1150, innerHeight / 760);'
@@ -371,6 +360,27 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/mimeapps.list <<'EOF'
 [Default Applications]
 x-scheme-handler/cherrystone=cherrystone-url.desktop
 inode/directory=pcmanfm.desktop
+x-scheme-handler/http=cherrystone-browser.desktop
+x-scheme-handler/https=cherrystone-browser.desktop
+text/html=cherrystone-browser.desktop
+video/mp4=cherrystone-media.desktop
+video/x-matroska=cherrystone-media.desktop
+video/webm=cherrystone-media.desktop
+video/quicktime=cherrystone-media.desktop
+video/x-msvideo=cherrystone-media.desktop
+video/mpeg=cherrystone-media.desktop
+video/ogg=cherrystone-media.desktop
+video/3gpp=cherrystone-media.desktop
+audio/mpeg=cherrystone-media.desktop
+audio/mp4=cherrystone-media.desktop
+audio/x-m4a=cherrystone-media.desktop
+audio/ogg=cherrystone-media.desktop
+audio/flac=cherrystone-media.desktop
+audio/x-flac=cherrystone-media.desktop
+audio/wav=cherrystone-media.desktop
+audio/x-wav=cherrystone-media.desktop
+audio/aac=cherrystone-media.desktop
+audio/opus=cherrystone-media.desktop
 EOF
 
 # ======================================================= sign-in and guest
@@ -423,6 +433,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+import cairo
 
 GLib.set_prgname("CherrySignin")   # window class Cherry*: the window manager focuses it
 HOME = os.path.expanduser("~")
@@ -442,6 +453,17 @@ def read(path):
             return f.read().strip()
     except OSError:
         return ""
+
+
+# From the USB stick there's nothing to protect: never ask for a password
+try:
+    LIVE = "cherrystone.live" in open("/proc/cmdline").read().split()
+except OSError:
+    LIVE = False
+# Settings > Display > Animations (and old computers): no fade at all
+ANIM = not (os.environ.get("CHERRYSTONE_OLD_PC")
+            or os.path.exists(os.path.expanduser("~/.config/cherrystone/no-animations"))
+            or read(os.path.expanduser("~/.config/cherrystone/animations")) == "off")
 
 
 def password_ok(pw):
@@ -464,19 +486,21 @@ def battery():
 
 
 CSS = b"""
-/* One solid cherry block, big light name: readable on any wallpaper */
-.pod { background-color: #d81e3c; padding: 30px 40px 24px; }
-.name { color: #ffffff; font-size: 26pt; font-weight: 300; }
+/* No box: your picture (or Stony), a greeting and your name, white on a
+   soft dark wash over the wallpaper, so it reads on any picture */
+.pod { padding: 20px 40px; }
+.greet { color: rgba(255, 255, 255, 0.8); font-size: 13pt; font-weight: 300; }
+.name { color: #ffffff; font-size: 30pt; font-weight: 300; }
 .oops { color: #ffd2d9; font-size: 10pt; }
-.pod entry { background: #ffffff; color: #202124; border: 2px solid #ffffff; border-radius: 0;
-             padding: 6px 12px; box-shadow: none; }
-.pod entry:focus { border-color: #202124; }
-button.go, button.go:focus { background: #ffffff; background-image: none; color: #d81e3c; border: none;
-            border-radius: 0; font-weight: bold; padding: 6px 16px; box-shadow: none; text-shadow: none;
+.pod entry { background: rgba(255, 255, 255, 0.95); color: #202124; border: none; border-radius: 0;
+             padding: 8px 14px; box-shadow: none; min-height: 24px; }
+.pod entry:focus { box-shadow: inset 0 -3px #d81e3c; }
+button.go, button.go:focus { background: #d81e3c; background-image: none; color: #ffffff; border: none;
+            border-radius: 0; font-weight: bold; padding: 8px 18px; box-shadow: none; text-shadow: none;
             outline-color: transparent; }
-button.go label { color: #d81e3c; }
-button.go:hover { background: #f1f3f4; background-image: none; }
-button.go:active { background: #e8eaed; background-image: none; }
+button.go label { color: #ffffff; }
+button.go:hover { background: #b3122f; background-image: none; }
+button.go:active { background: #8e0f26; background-image: none; }
 .bar { background-color: rgba(0, 0, 0, 0.45); padding: 4px 8px; }
 .bar button { background: transparent; color: #ffffff; border: none; border-radius: 0;
               box-shadow: none; text-shadow: none; padding: 6px 12px; }
@@ -493,6 +517,9 @@ try:                                       # Personalize > Accent colour
 except Exception:
     def _accent(css):
         return css
+
+
+STONY = "/usr/share/cherrystone/stony/stony-%s.png"
 
 
 class SignIn(Gtk.Window):
@@ -518,7 +545,7 @@ class SignIn(Gtk.Window):
         # Background: your wallpaper, or plain cherry
         wall = read(HOME + "/.config/cherrystone/wallpaper")
         if not os.path.isfile(wall):
-            wall = "/usr/share/backgrounds/cherrystone/blossom-light.png"
+            wall = "/usr/share/backgrounds/cherrystone/arc.png"
         try:
             pb = GdkPixbuf.Pixbuf.new_from_file(wall)
             scale = max(w / pb.get_width(), h / pb.get_height())
@@ -526,10 +553,20 @@ class SignIn(Gtk.Window):
                                  max(h, int(pb.get_height() * scale + 1)), GdkPixbuf.InterpType.BILINEAR)
             # crop to exactly the screen, so the window is exactly the screen
             pb = pb.new_subpixbuf((pb.get_width() - w) // 2, (pb.get_height() - h) // 2, w, h)
-            bg = Gtk.Image.new_from_pixbuf(pb)
         except GLib.Error:
-            bg = Gtk.Box()
-            bg.set_size_request(w, h)
+            pb = None
+        # The background is drawn twice, once, up front: as the lock screen
+        # (a shade at the bottom for the clock) and as the sign-in (darker,
+        # most at the edges). Unlocking just blends one into the other, which
+        # is quick even with no graphics card. (Fading see-through layers
+        # over the whole screen was what made it crawl on old laptops.)
+        self.wall_pb, self.bg_size = pb, (w, h)
+        self.bg_lock = self.bg_signin = None
+        self.mix = 0.0
+        bg = Gtk.DrawingArea()
+        bg.set_size_request(w, h)
+        bg.connect("draw", self.draw_bg)
+        self.bg = bg
         overlay.add(bg)
 
         # Lock screen first, like Windows Phone: the wallpaper with a huge thin
@@ -541,19 +578,8 @@ class SignIn(Gtk.Window):
             ".lockclock { color: #ffffff; font-size: %dpx; font-weight: 200; }"
             ".lockdate { color: #ffffff; font-size: %dpx; font-weight: 300; }"
             ".lockhint { color: rgba(255,255,255,0.75); font-size: %dpx; }"
-            ".shade { background-image: linear-gradient(to top, rgba(0,0,0,0.5), rgba(0,0,0,0)); }"
-            ".dim { background-color: rgba(0,0,0,0.4); }"
             % (big, max(18, big // 4), max(12, big // 7))).encode())
         Gtk.StyleContext.add_provider_for_screen(screen, self.lock_css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)
-        self.shade = Gtk.Box()                 # keeps white text readable on light wallpapers
-        self.shade.get_style_context().add_class("shade")
-        self.shade.set_valign(Gtk.Align.END)
-        self.shade.set_size_request(w, h // 2)
-        overlay.add_overlay(self.shade)
-        self.dim = Gtk.Box()                   # behind the password box
-        self.dim.get_style_context().add_class("dim")
-        overlay.add_overlay(self.dim)
-
         self.curtain = Gtk.EventBox()
         self.curtain.set_visible_window(False)
         self.curtain.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
@@ -576,6 +602,7 @@ class SignIn(Gtk.Window):
         hint.set_halign(Gtk.Align.CENTER)
         hint.set_valign(Gtk.Align.END)
         hint.set_margin_bottom(18)
+        self.hint = hint
         inner = Gtk.Overlay()
         filler = Gtk.Box()
         filler.set_size_request(w, h)
@@ -592,21 +619,32 @@ class SignIn(Gtk.Window):
         pod.get_style_context().add_class("pod")
         pod.set_halign(Gtk.Align.CENTER)
         pod.set_valign(Gtk.Align.CENTER)
-        pic = HOME + "/.face"
-        if not os.path.isfile(pic):
-            pic = "/usr/share/icons/hicolor/128x128/apps/cherrystone.png"
-        try:
-            face = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(pic, 112, 112, True))
-        except GLib.Error:
-            face = Gtk.Image.new_from_icon_name("avatar-default", Gtk.IconSize.DIALOG)
-        # the cherry logo would vanish on the cherry block: only a real picture shows
+        self.photo = None
         if os.path.isfile(HOME + "/.face"):
-            pod.pack_start(face, False, False, 0)
+            try:
+                self.photo = GdkPixbuf.Pixbuf.new_from_file_at_scale(HOME + "/.face", 120, 120, False)
+            except GLib.Error:
+                pass
+        if self.photo is not None:
+            face = Gtk.DrawingArea()           # your picture, cut round, with a thin white ring
+            face.set_size_request(128, 128)
+            face.connect("draw", self.draw_photo)
+            self.stony = None
+        else:
+            # no picture: Stony keeps you company, and reacts to the password
+            face = self.stony = Gtk.Image.new_from_file(STONY % "happy")
+        face.set_halign(Gtk.Align.CENTER)
+        pod.pack_start(face, False, False, 6)
+        hour = time.localtime().tm_hour
+        greet = Gtk.Label(label="Good morning," if 5 <= hour < 12 else
+                          "Good afternoon," if 12 <= hour < 18 else "Good evening,")
+        greet.get_style_context().add_class("greet")
+        pod.pack_start(greet, False, False, 0)
         name = Gtk.Label(label=read(HOME + "/.config/cherrystone/name") or "Cherrystone")
         name.get_style_context().add_class("name")
         pod.pack_start(name, False, False, 0)
 
-        self.has_password = not password_ok("")
+        self.has_password = not LIVE and not password_ok("")
         row = Gtk.Box(spacing=6)
         if self.has_password:
             self.entry = Gtk.Entry()
@@ -680,10 +718,68 @@ class SignIn(Gtk.Window):
         self.status.set_visible(bool(self.status.get_text()))
         return True
 
+    def draw_photo(self, area, cr):
+        import math
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        r = min(w, h) / 2.0
+        cr.arc(w / 2.0, h / 2.0, r, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 0.9)
+        cr.fill()
+        cr.arc(w / 2.0, h / 2.0, r - 4, 0, 2 * math.pi)
+        cr.clip()
+        Gdk.cairo_set_source_pixbuf(cr, self.photo, w / 2.0 - self.photo.get_width() / 2.0,
+                                    h / 2.0 - self.photo.get_height() / 2.0)
+        cr.paint()
+        return False
+
+    def make_bg(self, which):
+        """The wallpaper with the lock screen's shade or the sign-in's darkening,
+        as a surface the X server can copy quickly."""
+        w, h = self.bg_size
+        surf = self.get_window().create_similar_surface(cairo.CONTENT_COLOR, w, h)
+        cr = cairo.Context(surf)
+        if self.wall_pb is not None:
+            Gdk.cairo_set_source_pixbuf(cr, self.wall_pb, 0, 0)
+        else:
+            cr.set_source_rgb(0.16, 0.05, 0.09)
+        cr.paint()
+        if which == "lock":                     # keeps the white clock readable
+            g = cairo.LinearGradient(0, h, 0, h / 2.0)
+            g.add_color_stop_rgba(0, 0, 0, 0, 0.5)
+            g.add_color_stop_rgba(1, 0, 0, 0, 0)
+            cr.rectangle(0, h / 2.0, w, h / 2.0)
+        else:                                   # behind the password box
+            r = max(w, h) * 0.75
+            g = cairo.RadialGradient(w / 2.0, h / 2.0, 0, w / 2.0, h / 2.0, r)
+            g.add_color_stop_rgba(0, 0, 0, 0, 0.25)
+            g.add_color_stop_rgba(1, 0, 0, 0, 0.6)
+            cr.rectangle(0, 0, w, h)
+        cr.set_source(g)
+        cr.fill()
+        return surf
+
+    def draw_bg(self, _area, cr):
+        if self.bg_lock is None:
+            self.bg_lock, self.bg_signin = self.make_bg("lock"), self.make_bg("signin")
+        if self.mix < 1:
+            cr.set_source_surface(self.bg_lock, 0, 0)
+            cr.paint()
+        if self.mix > 0:
+            cr.set_source_surface(self.bg_signin, 0, 0)
+            cr.paint_with_alpha(self.mix)
+        return False
+
+    def mood(self, name):
+        if self.stony is not None:
+            self.stony.set_from_file(STONY % name)
+
     def after_show(self):
-        # the password box waits behind the lock screen
-        for wdg in (self.pod, self.bar, self.dim):
-            wdg.hide()
+        # the sign-in waits, invisible, behind the lock screen
+        for wdg in (self.pod, self.bar):
+            wdg.set_opacity(0.0)
+            wdg.hide()                         # hidden, so clicks reach the lock screen
+        self.pod_rise = 40
+        self.pod.set_margin_top(self.pod_rise)
         self.tick()
 
     def unlock(self, first_key=None):
@@ -693,25 +789,35 @@ class SignIn(Gtk.Window):
         steps = {"n": 0}
         lift = self.get_allocated_height() // 3
 
+        # About a fifth of a second. Only small things fade (the clock, the
+        # password box, the bottom bar); the background is a blend of two
+        # ready-made pictures. With animations off it just switches.
+        frames = 10 if ANIM else 1
+        for wdg in (self.pod, self.bar):
+            wdg.show()                         # still see-through; the steps fade them in
+
         def step():
             steps["n"] += 1
-            t = steps["n"] / 10.0
+            t = steps["n"] / float(frames)
             ease = 1 - (1 - t) ** 3            # quick, then settles
             self.lock_box.set_margin_bottom(self.lock_bottom + int(lift * ease))
-            self.curtain.set_opacity(max(0.0, 1 - t))
-            if steps["n"] < 10:
+            for wdg in (self.lock_box, self.hint):              # the clock goes first...
+                wdg.set_opacity(max(0.0, 1 - t * 1.6))
+            self.mix = ease                                     # ...the background darkens...
+            self.bg.queue_draw()
+            self.bar.set_opacity(ease)                          # ...and the sign-in fades in
+            self.pod.set_opacity(max(0.0, (t - 0.2) / 0.8))
+            self.pod.set_margin_top(int(self.pod_rise * (1 - ease)))
+            if steps["n"] < frames:
                 return True
             self.curtain.hide()
-            self.shade.hide()
-            for wdg in (self.dim, self.pod, self.bar):
-                wdg.show()
             self.tick()
             self.focus_me.grab_focus()
             if first_key and self.entry is not None:
                 self.entry.set_text(first_key)
                 self.entry.set_position(-1)
             return False
-        GLib.timeout_add(18, step)
+        GLib.timeout_add(20, step)
 
     def key(self, _w, event):
         if not self.locked:
@@ -745,6 +851,7 @@ class SignIn(Gtk.Window):
 
     def sign_in(self, *args):
         if not self.has_password:
+            self.mood("excited")
             self.fade_out()
             return
         self.oops.set_text("")
@@ -753,8 +860,11 @@ class SignIn(Gtk.Window):
 
     def check(self):
         if password_ok(self.entry.get_text()):
+            self.mood("excited")
             self.fade_out()
         else:
+            self.mood("sad")
+            GLib.timeout_add(1800, lambda: self.mood("happy") and False)
             self.entry.set_text("")
             self.entry.set_sensitive(True)
             self.entry.grab_focus()
@@ -804,7 +914,7 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-watch <<'EOF'
 media="/run/media/$USER"
 list_media() { ls -1 "$media" 2>/dev/null | sort; }
 known="$(list_media)"
-net=""; warned=""; critical_since=""; saver=""; memwarned=""
+net=""; warned=""; critical_since=""; memwarned=""
 dl="$HOME/Downloads"
 list_dl() { ls -1 "$dl" 2>/dev/null | grep -v -e '\.wkdownload$' -e '\.part$' -e '\.download$' | sort; }
 dl_known="$(list_dl)"; dl_wait=""
@@ -838,6 +948,14 @@ while sleep 3; do
 		echo "$now" | while IFS= read -r d; do
 			[ -n "$d" ] || continue
 			echo "$known" | grep -qxF "$d" && continue
+			if [ -d "$media/$d/Cherrystone backup" ]; then
+				# your backup stick: offer to bring the backup up to date
+				( a="$(notify-send -a Files -i drive-removable-media -t 15000 \
+					"Your backup stick is plugged in" "Back up what's new since last time?" \
+					-A backup="Back up" -A open=Open)"
+				  case "$a" in backup) cherrystone-backup-app ;; open) pcmanfm "$media/$d" ;; esac ) &
+				continue
+			fi
 			( a="$(notify-send -a Files -i drive-removable-media -t 15000 \
 				"USB drive connected: $d" "Click to open it in Files." -A open=Open)"
 			  [ "$a" = open ] && pcmanfm "$media/$d" ) &
@@ -895,25 +1013,17 @@ while sleep 3; do
 			cap="$(cat "$b/capacity")"; st="$(cat "$b/status" 2>/dev/null)"
 			if [ "$st" != Discharging ]; then
 				warned=""; critical_since=""
-				# Battery saver off again: the screen back to how it was
-				if [ -n "$saver" ]; then
-					doas /usr/bin/brightnessctl -c backlight -q set "$saver" 2>/dev/null
-					saver=""
-				fi
+				# Plugged in: battery saver off, everything back how it was
+				cherrystone-batterysaver off
 				continue
 			fi
-			# Battery saver: at 20% the screen dims to 40% (if it was brighter)
-			if [ "$cap" -le 20 ] && [ -z "$saver" ]; then
-				max="$(brightnessctl -c backlight max 2>/dev/null)"; cur="$(brightnessctl -c backlight get 2>/dev/null)"
-				if [ "${max:-0}" -gt 0 ] && [ -n "$cur" ]; then
-					saver="$(( cur * 100 / max ))%"
-					if [ $(( cur * 100 / max )) -gt 40 ]; then
-						doas /usr/bin/brightnessctl -c backlight -q set 40%
-						notify-send -a Battery -i battery-low "Battery saver is on" \
-							"The screen is dimmer to make the battery last. It goes back when you plug in."
-					fi
-				fi
-			fi
+			# Battery saver (Settings > Battery): at 20% (low, the default),
+			# as soon as it's unplugged (always), or never (off)
+			mode="$(cat ~/.config/cherrystone/battery-saver 2>/dev/null)"
+			case "${mode:-low}" in
+				always) cherrystone-batterysaver on ;;
+				low) [ "$cap" -le 20 ] && cherrystone-batterysaver on ;;
+			esac
 			if [ "$cap" -le 4 ]; then
 				if [ -z "$critical_since" ]; then
 					critical_since="$tick"

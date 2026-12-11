@@ -12,18 +12,25 @@ IMAGE=cherrystone.sfs
 /bin/busybox --install -s
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-mount -t proc -o noexec,nosuid,nodev proc /proc
-mount -t sysfs -o noexec,nosuid,nodev sysfs /sys
-mount -t devtmpfs -o exec,nosuid,mode=0755,size=2M devtmpfs /dev 2>/dev/null
+mountpoint -q /proc || mount -t proc -o noexec,nosuid,nodev proc /proc
+mountpoint -q /sys || mount -t sysfs -o noexec,nosuid,nodev sysfs /sys
+mountpoint -q /dev || mount -t devtmpfs -o exec,nosuid,mode=0755,size=2M devtmpfs /dev 2>/dev/null
 [ -c /dev/console ] && exec </dev/console >/dev/console 2>&1
+
+# Started again from the "couldn't start" screen's Recovery key: carry on as
+# if Recovery had been picked in the boot menu. Everything (here and in the
+# real system) checks /proc/cmdline for cherrystone.recovery, so add it there.
+if [ -n "$CHERRYSTONE_RECOVERY" ] && ! grep -qw cherrystone.recovery /proc/cmdline; then
+	echo "$(cat /proc/cmdline) cherrystone.recovery" > /tmp/cmdline
+	mount --bind /tmp/cmdline /proc/cmdline
+fi
 
 # What to try when the USB stick / CD can't be found or read. Short and
 # straight to the point: one line each.
-MEDIA_HINT="Using Ventoy? Pick Cherrystone, press Ctrl+R (GRUB2 mode), then Enter.
-Otherwise, try another USB port, or write the stick again with Rufus.
+MEDIA_HINT="Try another USB port, or write the stick again.
+Using Ventoy? Pick Cherrystone, press Ctrl+R, then Enter.
 Slow stick? At the boot menu press Tab and add  usbdelay=10"
-SAVE_HINT="Your saved stuff may be the problem. At the boot menu press Tab
-and add  cherrystone.nosave  to start without it."
+SAVE_HINT="Your saved settings may be the problem. Recovery starts without them."
 
 # The biggest console font that still fits the screen (Terminus 32, 24 or 16
 # pixels tall), so the error screen is easy to read on any screen
@@ -135,43 +142,178 @@ pw_ok() {
 	[ "$(printf '%s\n' "$1" | cryptpw -P 0 -m "$m" -S "$salt")" = "$2" ]
 }
 
-# The "couldn't start" screen: cherry red, a sad cherry, what went wrong and
-# what to try. R restarts; any other key opens a rescue shell (which asks
-# for the password, if one was set in Settings).
+# The "couldn't start" screen, in Cherrystone's own look (like Settings and
+# Recovery): white, centred, a red Stony looking surprised rather than sad,
+# one line saying your stuff is safe, a QR code to the help page, and a cherry "button" for the one thing
+# to press. The details are small and grey underneath. Enter goes to
+# Recovery (when it can), R restarts, S opens a rescue shell (which asks for
+# the password, if one was set in Settings).
 rescue() {
 	why="$1"; hint="${2:-$SAVE_HINT}"
-	bigfont
-	paint a3243b 25
+	# Drawn again if the screen changes size: on some computers the graphics
+	# start a moment after this shows, and it would stay laid out for the
+	# small text screen (no room for the QR code)
+	draw() {
+		bigfont
+		cols=80; rows=25
+		set -- $(stty size 2>/dev/null)
+		[ -n "$2" ] && { rows=$1; cols=$2; }
+		# Console palette: 1 = white background, 7 = dark text, 2 = cherry,
+		# 3 = grey, 6 = white (text on the button), 0 = Stony's eyes,
+		# 4 = stem green, 5 = Stony's shine
+		printf '\033]P1ffffff\033]P73a3a3a\033]PF3a3a3a\033]P2c0182f\033]P380868b'
+		printf '\033]P6ffffff\033]P03a3a3a\033]P42e9b4f\033]P5f28b9b'
+		printf '\033[?25l\033[0;37;41m\033[2J\033[H'
 
-	stony <<'ART'
-.......GGLL.
-......G.LLL.
-.....G......
-...RRRRRR...
-..RHHRRRRR..
-.RHHRRRRRRR.
-.RRRKRRRKRR.
-.RRRKRRRKRR.
-.RRRRRRRRRR.
-.RRRRKKKRRR.
-..DRKRRRKRD.
-..DDRRRRRDD.
-...DDDDDD...
-ART
-	echo
-	title "Cherrystone couldn't start"
-	echo
-	center_each <<EOF
-Your computer and your files are fine.
-Problem: $why
+		# Recovery needs the system image, so it's only offered when that could
+		# be read (and not when Recovery itself is what couldn't start)
+		recov=""
+		if mountpoint -q /media/.ro && ! grep -qw cherrystone.recovery /proc/cmdline; then recov=1; fi
+		if [ -n "$recov" ]; then
+			btn="Enter   Fix it with Recovery"
+			keys="R  restart      S  rescue shell"
+		else
+			btn="R   Restart and try again"
+			keys="Enter  rescue shell"
+		fi
 
-$hint
+		# Stony and, beside it, a QR code that opens cherrystone.damonite.com/help
+		# on a phone (the page explains each "What happened"). Shorter screens
+		# only have room for one: the code (28 lines or more), else Stony (the
+		# plain 80x25 text mode).
+		s=/tmp/rescue-stony q=/tmp/rescue-qr
+		: > "$s"; : > "$q"
+		if [ "$rows" -ge 30 ] || [ "$rows" -lt 28 ]; then
+			printf '\033[41m%24s\n\033[41m%24s\n' "" "" > "$s"    # lines it up with the code
+			while IFS= read -r row; do
+				while [ -n "$row" ]; do
+					c="${row%"${row#?}"}"; row="${row#?}"
+					case "$c" in
+						R) printf '\033[42m  ' ;;
+						H) printf '\033[45m  ' ;;
+						K) printf '\033[40m  ' ;;
+						G) printf '\033[44m  ' ;;
+						*) printf '\033[41m  ' ;;
+					esac
+				done
+				printf '\033[41m\n'
+			done >> "$s" <<-'ART'
+	.......GG...
+	......G.GG..
+	.....G......
+	...RRRRRR...
+	..RHHRRRRR..
+	.RHHRRRRRRR.
+	.RRRKRRRKRR.
+	.RRRKRRRKRR.
+	.RRRRRKRRRR.
+	..RRRRRRRR..
+	...RRRRRR...
+	ART
+		fi
+		# The code: two rows of it per line of text, with the top half-block
+		# (foreground = the top row, background = the bottom one)
+		[ "$rows" -ge 28 ] && {
+			while IFS= read -r a; do
+				IFS= read -r b || b=""
+				line=""
+				while [ -n "$a" ]; do
+					x="${a%"${a#?}"}"; a="${a#?}"
+					y="${b%"${b#?}"}"; b="${b#?}"
+					case "$x" in '#') f=30 ;; *) f=36 ;; esac
+					case "$y" in '#') g=40 ;; *) g=41 ;; esac
+					line="$line$(printf '\033[%s;%sm\342\226\200' "$f" "$g")"
+				done
+				printf '%s\033[37;41m\n' "$line"
+			done <<-'QR'
+	.............................
+	.............................
+	..#######..#.##..##.#######..
+	..#.....#.#.##..#...#.....#..
+	..#.###.#.#.##.####.#.###.#..
+	..#.###.#.#.#.###...#.###.#..
+	..#.###.#..####.....#.###.#..
+	..#.....#....##.###.#.....#..
+	..#######.#.#.#.#.#.#######..
+	..........##...#.##..........
+	..#.....#.#..####.###..###...
+	...#.#......####....#..##....
+	..##...##.#..##.#..####..##..
+	...##.##.#...####.#....#.....
+	...##...###.#.#.##.#...###...
+	..###.#...##..###...#..#.....
+	..#.#..###.#..##...##.###....
+	..#.##....###.#.#.#.#.#.###..
+	..#...#.#...####.######.#.#..
+	..........##......#...####...
+	..#######.....#..##.#.#.##...
+	..#.....#....#..###...###....
+	..#.###.#..#...########...#..
+	..#.###.#.....##.###.##.###..
+	..#.###.#...#..#....##.##.#..
+	..#.....#..#.....#####.......
+	..#######.#.#####..##..#.##..
+	.............................
+	.............................
+	QR
+			printf '\033[33;41m%29s\033[37m\n' "Scan for help  "
+		} > "$q"
 
-R = restart        Enter = rescue shell
-EOF
-	key=""
-	read -r -n 1 key 2>/dev/null
-	case "$key" in r|R) unpaint; reboot -f ;; esac
+		# about 28 lines in all: start so they sit in the middle
+		top=$(( (rows - 28) / 2 )); [ "$top" -lt 0 ] && top=0
+		while [ "$top" -gt 0 ]; do echo; top=$((top - 1)); done
+		w=0; [ -s "$s" ] && w=24; [ -s "$q" ] && w=$((w + 29)); [ "$w" -eq 53 ] && w=61
+		pad=$(( (cols - w) / 2 )); [ "$pad" -lt 0 ] && pad=0
+		exec 3<"$s" 4<"$q"
+		while :; do
+			a=""; b=""
+			IFS= read -r a <&3; ra=$?
+			IFS= read -r b <&4; rb=$?
+			[ "$ra" -ne 0 ] && [ "$rb" -ne 0 ] && break
+			if [ -s "$s" ] && [ -s "$q" ]; then
+				[ -n "$a" ] || a="$(printf '\033[41m%24s' "")"
+				printf "%${pad}s%s\033[41m%8s%s\n" "" "$a" "" "$b"
+			else
+				printf "%${pad}s%s%s\n" "" "$a" "$b"
+			fi
+		done
+		exec 3<&- 4<&-
+		echo
+		mid() { pad=$(( (cols - ${#1}) / 2 )); [ "$pad" -lt 0 ] && pad=0; printf "%${pad}s" ""; }
+		mid "Cherrystone couldn't start"; printf '\033[32m%s\033[37m\n\n' "Cherrystone couldn't start"
+		mid "Don't worry, your files are safe."; echo "Don't worry, your files are safe."
+		echo
+		mid "  $btn  "; printf '\033[42;36m  %s  \033[41;37m\n\n' "$btn"
+		mid "$keys"; printf '\033[33m%s\n' "$keys"
+		{ echo "What happened: $why"; echo "$hint"; } |
+			while IFS= read -r l; do mid "$l"; echo "$l"; done
+		printf '\033[37m'
+	}
+	draw
+	shown="$rows $cols"
+	while :; do
+		key=""
+		if ! read -r -n 1 -t 1 key 2>/dev/null && [ -z "$key" ]; then
+			# no key yet: has the screen changed size?
+			now="$(stty size 2>/dev/null)"
+			if [ -n "$now" ] && [ "$now" != "$shown" ]; then draw; shown="$rows $cols"; fi
+			continue
+		fi
+		case "$key" in
+			r|R) unpaint; reboot -f ;;
+			s|S) break ;;
+			"") [ -n "$recov" ] || break
+				# Recovery: let go of everything and start over in
+				# Recovery mode (saved stuff isn't loaded there)
+				unpaint
+				for m in /sysroot /media/.save /media/.rw /media/.ro /media/.boot /media/.outer; do
+					umount -l "$m" 2>/dev/null
+				done
+				export CHERRYSTONE_RECOVERY=1
+				exec "$0" ;;
+			*) [ -n "$recov" ] || break ;;
+		esac
+	done
 
 	# Rescue shell, in normal colours. With a password set, it asks for it:
 	# otherwise the shell could be used to read the saved stuff.
@@ -287,12 +429,11 @@ fi
 [ -n "$found" ] || rescue "couldn't find or read the USB stick or CD." "$MEDIA_HINT"
 mount -t squashfs -o ro,loop "/media/.boot/$IMAGE" /media/.ro \
 	|| rescue "the system image ($IMAGE) is damaged." \
-"  * The stick may not have been written completely. Write it
-    again with balenaEtcher, or with Rufus in \"DD Image\" mode.
-  * Old or worn-out sticks fail like this too: try another one."
+"The stick may not have been written all the way. Write it again,
+or try another stick: old ones wear out."
 
 # cherrystone.testerror on the kernel command line shows the screen above
-grep -qw cherrystone.testerror /proc/cmdline \
+grep -qw cherrystone.testerror /proc/cmdline && ! grep -qw cherrystone.recovery /proc/cmdline \
 	&& rescue "this is just a test (cherrystone.testerror)" "$MEDIA_HINT"
 
 # Cherrystone needs about 1 GB of memory to browse the web; Recovery runs on

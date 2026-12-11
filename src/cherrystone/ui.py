@@ -17,10 +17,10 @@ GUEST = os.environ.get("USER") == "guest"
 CSS = b"""
 window.cherry { background: #ffffff; }
 window.pop { border-top: 3px solid #d81e3c; }
-.title { font-size: 24px; font-weight: 300; color: #202124; }
-.big { font-size: 30px; font-weight: 300; color: #202124; }
+.title { font-size: 18pt; font-weight: 300; color: #202124; }
+.big { font-size: 22.5pt; font-weight: 300; color: #202124; }
 .sub { color: #5f6368; }
-.small { font-size: 9px; color: #5f6368; }
+.small { font-size: 8.5pt; color: #5f6368; }
 .error { color: #c5221f; }
 .bold { font-weight: bold; color: #202124; }
 .kbd { background: #f1f3f4; border-radius: 0; padding: 2px 8px; color: #202124; font-weight: bold; }
@@ -33,6 +33,7 @@ button.main:disabled { background: #e8a3ae; }
 button.plain { background: #f1f3f4; background-image: none; border: none; border-radius: 0;
                padding: 7px 18px; box-shadow: none; color: #202124; text-shadow: none; }
 button.plain:hover { background: #fde4e8; }
+button.plain:disabled label { color: #9aa0a6; }
 button.link { background: none; background-image: none; border: none; box-shadow: none;
               color: #d81e3c; padding: 4px 6px; }
 button.link label { color: #d81e3c; }
@@ -71,7 +72,8 @@ button.plain:active, button.round:active, button.icon:active, list.cherry row:ac
 /* the installer: step bars, Stony's speech, the "will be erased" box */
 .dot { min-height: 4px; background: #dadce0; }
 .dot.on { background: #d81e3c; }
-.stepno { font-size: 9px; color: #d81e3c; font-weight: bold; }
+.code { font-family: "DejaVu Sans Mono", monospace; font-size: 13pt; color: #202124; }
+.stepno { font-size: 8.5pt; color: #d81e3c; font-weight: bold; }
 .bubble { background: #f1f3f4; padding: 8px 12px; color: #202124; }
 button.mini { padding: 0 6px; min-height: 0; }
 .danger { background: #fde4e8; border-left: 4px solid #c5221f; padding: 10px 14px; }
@@ -794,7 +796,13 @@ def wallpaper():
             run(["feh", "--bg-fill", path])
         changed["yes"] = True
     fb.connect("child-activated", lambda f, c: use(c.path))
-    box.pack_start(fb, False, False, 0)
+    # two rows show; scroll for the rest (it fits on a 600-pixel netbook screen)
+    sw = Gtk.ScrolledWindow()
+    sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    sw.set_min_content_height(190)
+    sw.set_max_content_height(190)
+    sw.add(fb)
+    box.pack_start(sw, False, False, 0)
 
     def own():
         f = pick_picture(win)
@@ -1009,6 +1017,578 @@ def touchpad():
     win.show_all()
 
 
+# ------------------------------------------------------------------- browser
+
+def browser():
+    """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick by memory
+    (cherrystone-browser reads ~/.config/cherrystone/browser)."""
+    win, box = window("Browser", "web-browser", 420)
+    conf = CONF + "/browser"
+    cur = read(conf).strip()
+    if cur not in ("firefox", "badwolf"):
+        cur = "auto"
+    try:
+        mem = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemTotal:")) // 1024
+    except (OSError, StopIteration, ValueError):
+        mem = 0
+    auto = "Firefox" if mem >= 1400 else "Badwolf"
+    have = {"firefox": os.path.exists("/usr/bin/firefox-esr"), "badwolf": os.path.exists("/usr/bin/badwolf")}
+    box.pack_start(label("Which browser opens your web pages.", "sub", wrap=True), False, False, 0)
+    row = Gtk.Box(spacing=0)
+    group = None
+    for value, text in (("auto", "Automatic"), ("firefox", "Firefox"), ("badwolf", "Badwolf")):
+        rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
+        rb.set_mode(False)
+        rb.get_style_context().add_class("seg")
+        group = group or rb
+        rb.set_active(cur == value)
+        rb.set_sensitive(value == "auto" or have[value])
+        rb.connect("toggled", lambda b, v=value: b.get_active() and pick(v))
+        row.pack_start(rb, True, True, 0)
+    box.pack_start(row, False, False, 0)
+    about = label("", "small", wrap=True)
+    box.pack_start(about, False, False, 0)
+    WHAT = {
+        "auto": "Cherrystone picks for this computer: %s (it has %s of memory)." % (
+            auto, "%.1f GB" % (mem / 1024.0) if mem else "an unknown amount"),
+        "firefox": "Every site works, and it's the most like other computers. Needs more memory: "
+                   "best with 2 GB or more.",
+        "badwolf": "Small and quick, made for old computers. A few big sites may not work fully.",
+    }
+
+    def pick(value):
+        about.set_text(WHAT[value])
+        if value == "auto":
+            try:
+                os.remove(conf)
+            except OSError:
+                pass
+        else:
+            write(conf, value + chr(10))
+    about.set_text(WHAT[cur])
+    box.pack_start(label("Already open browser windows keep going; new ones use your choice.", "small", wrap=True),
+                   False, False, 0)
+    buttons(box, button("Done", "main", win.destroy))
+    win.show_all()
+
+
+# ---------------------------------------------------------------- screenshot
+
+def screenshot():
+    win, box = window("Screenshot", "accessories-screenshot", 400)
+    box.pack_start(label("It's saved to Pictures and copied, so you can paste it right away.", "sub", wrap=True),
+                   False, False, 0)
+    pick = {"mode": "screen", "delay": 0}
+
+    def choice(title, options, key):
+        box.pack_start(label(title, "bold"), False, False, 0)
+        row = Gtk.Box(spacing=0)
+        group = None
+        for value, text in options:
+            rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
+            rb.set_mode(False)            # a row of buttons, not round dots
+            rb.get_style_context().add_class("seg")
+            group = group or rb
+            rb.set_active(pick[key] == value)
+            rb.connect("toggled", lambda b, v=value: b.get_active() and pick.__setitem__(key, v))
+            row.pack_start(rb, True, True, 0)
+        box.pack_start(row, False, False, 0)
+    choice("What to take", [("screen", "Whole screen"), ("area", "Part of it")], "mode")
+    box.pack_start(label("Part of it: drag a box, or click a window.", "small", wrap=True), False, False, 0)
+    choice("When", [(0, "Now"), (3, "In 3 seconds"), (10, "In 10 seconds")], "delay")
+    box.pack_start(label("Shortcuts: Print Screen (or Super+Shift+S) lets you pick part of the screen, a window "
+                         "or all of it. Shift+Print Screen takes the whole screen at once and Alt+Print Screen "
+                         "the window you're using.", "small", wrap=True), False, False, 0)
+
+    def take():
+        win.hide()
+
+        def go():
+            run(["cherrystone-screenshot", pick["mode"], str(pick["delay"])])
+            Gtk.main_quit()
+            return False
+        GLib.timeout_add(350, go)       # let this window get out of the picture first
+    buttons(box, button("Cancel", "plain", win.destroy), button("Take screenshot", "main", take))
+    win.show_all()
+
+
+# ------------------------------------------------------------- backup to USB
+
+BACKUP = "Cherrystone backup"
+BACKUP_WHAT = ["Documents", "Pictures", "Music", "Videos", "Downloads", "Desktop"]
+
+
+def usb_drives():
+    """USB sticks and SD cards that are plugged in: (name, path, free bytes, last backup or 0)."""
+    media = "/run/media/" + os.environ.get("USER", "")
+    found = []
+    for n in sorted(os.listdir(media)) if os.path.isdir(media) else []:
+        p = os.path.join(media, n)
+        if not os.path.ismount(p):
+            continue
+        try:
+            st = os.statvfs(p)
+            free = st.f_bavail * st.f_frsize
+        except OSError:
+            continue
+        last = read(os.path.join(p, BACKUP, ".last-backup"), "0")
+        found.append((n, p, free, int(last) if last.isdigit() else 0))
+    return found
+
+
+def size_text(n):
+    for unit in ("bytes", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return ("%d %s" if unit == "bytes" else "%.1f %s") % (n, unit)
+        n /= 1000.0
+
+
+def backup():
+    win, box = window("Backup", "drive-removable-media", 440)
+    box.pack_start(label("Copy your files and settings to a USB stick. If you reset Cherrystone or "
+                         "move to another computer, you can get them back from it.", "sub", wrap=True),
+                   False, False, 0)
+    area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.pack_start(area, False, False, 0)
+    state = {"drive": None, "seen": None, "busy": False, "hold": 0}
+    back_btn = button("Back up now", "main")
+    get_btn = button("Get my files back", "plain")
+
+    def fill():
+        if state["busy"] or time.time() < state["hold"]:
+            return True                   # copying, or showing how it went
+        drives = usb_drives()
+        key = [(d[0], d[3]) for d in drives]
+        if key == state["seen"]:
+            return True                   # nothing plugged in or out
+        state["seen"] = key
+        for c in area.get_children():
+            area.remove(c)
+        if not drives:
+            state["drive"] = None
+            area.pack_start(stony("sleepy"), False, False, 0)
+            area.pack_start(label("Plug in a USB stick or SD card.", "bold"), False, False, 0)
+            area.pack_start(label("It keeps whatever's on it already. Your backup goes in a folder "
+                                  "called \"%s\"." % BACKUP, "small", wrap=True), False, False, 0)
+        else:
+            area.pack_start(label("Back up to", "bold"), False, False, 0)
+            group = None
+            names = [d[1] for d in drives]
+            if state["drive"] not in names:
+                state["drive"] = names[0]
+            for name, path, free, last in drives:
+                when = ("backed up " + time.strftime("%-d %B, %H:%M", time.localtime(last))) if last else "no backup yet"
+                rb = Gtk.RadioButton.new_with_label_from_widget(group, "%s  (%s free, %s)" % (name, size_text(free), when))
+                group = group or rb
+                rb.set_active(path == state["drive"])
+                rb.connect("toggled", lambda b, p=path: b.get_active() and (state.__setitem__("drive", p), buttons_ok()))
+                area.pack_start(rb, False, False, 0)
+            area.pack_start(label("It copies " + ", ".join(BACKUP_WHAT[:-1]) + " and " + BACKUP_WHAT[-1] +
+                                  ", plus your settings. Next time, only what's new is copied.",
+                                  "small", wrap=True), False, False, 0)
+        area.show_all()
+        buttons_ok()
+        return True
+
+    def buttons_ok():
+        drive = state["drive"]
+        back_btn.set_sensitive(bool(drive) and not state["busy"])
+        get_btn.set_sensitive(bool(drive) and not state["busy"] and
+                              os.path.isfile(os.path.join(drive or "/", BACKUP, ".last-backup")))
+
+    def working(text):
+        state["busy"] = True
+        buttons_ok()
+        for c in area.get_children():
+            area.remove(c)
+        area.pack_start(label(text, "bold"), False, False, 0)
+        area.pack_start(label("Don't unplug the USB stick until it's done.", "small"), False, False, 0)
+        bar_ = Gtk.ProgressBar()
+        area.pack_start(bar_, False, False, 0)
+        area.show_all()
+        GLib.timeout_add(120, lambda: state["busy"] and (bar_.pulse() or True))
+        win.set_deletable(False)
+
+    def finished(code, ok_text, mood="happy"):
+        state["busy"] = False
+        state["seen"] = None
+        state["hold"] = 0
+        win.set_deletable(True)
+        texts = {0: ok_text,
+                 3: "There isn't enough space on the USB stick. Free some up, or use a bigger one.",
+                 23: ok_text + " Some files were skipped because USB sticks can't keep their names "
+                      "(names with : ? * or similar).",
+                 24: ok_text + " Some files changed while they were being copied; back up again to get them."}
+        text = texts.get(code, "Something went wrong while copying. Check the USB stick is still plugged in "
+                               "and try again.")
+        fill()                           # picks the drive again if it was unplugged
+        for c in area.get_children():
+            area.remove(c)
+        area.pack_start(stony(mood if code in (0, 23, 24) else "sad"), False, False, 0)
+        area.pack_start(label(text, "bold", wrap=True), False, False, 0)
+        area.show_all()
+        state["seen"] = None
+        state["hold"] = time.time() + 8      # then back to the list of drives
+        buttons_ok()
+
+    def save_now():
+        drive = state["drive"]
+        working("Backing up...")
+
+        def work():
+            try:
+                return subprocess.run(["cherrystone-backup", "save", drive]).returncode
+            except Exception:
+                return 1
+        in_thread(work, lambda code: finished(code, "All backed up. You can unplug the USB stick now."))
+
+    def get_back():
+        drive = state["drive"]
+        d = Gtk.MessageDialog(transient_for=win, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              buttons=Gtk.ButtonsType.OK_CANCEL, text="Get your files back?")
+        d.format_secondary_text("Files from the backup are copied into your folders. Files you already have "
+                                "stay, unless the backup has a newer copy.")
+        answer = d.run()
+        d.destroy()
+        if answer != Gtk.ResponseType.OK:
+            return
+        working("Getting your files back...")
+
+        def work():
+            try:
+                return subprocess.run(["cherrystone-backup", "restore", drive]).returncode
+            except Exception:
+                return 1
+        in_thread(work, lambda code: finished(
+            code, "Your files are back. Some settings, like the wallpaper, change after you sign out and in."))
+
+    back_btn.connect("clicked", lambda *_: save_now())
+    get_btn.connect("clicked", lambda *_: get_back())
+    fill()
+    GLib.timeout_add_seconds(2, fill)      # notices sticks being plugged in or out
+    buttons(box, button("Close", "plain", lambda: not state["busy"] and win.destroy()), get_btn, back_btn)
+    win.show_all()
+
+
+# ------------------------------------------------------------ phone transfer
+
+PHONE_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cherrystone</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; color: #202124; background: #fff; }
+header { background: @ACCENT@; color: #fff; padding: 18px 20px; font-size: 22px; font-weight: 300; }
+main { padding: 4px 20px 40px; max-width: 560px; margin: 0 auto; }
+h2 { font-size: 15px; font-weight: 600; color: #5f6368; text-transform: lowercase; margin: 26px 0 10px; }
+.big { display: block; width: 100%; background: @ACCENT@; color: #fff; border: 0; font: inherit;
+       font-size: 18px; padding: 16px; text-align: center; }
+input[type=file] { display: none; }
+.f { display: flex; align-items: center; gap: 10px; background: #f1f3f4; padding: 12px 14px; margin-bottom: 6px;
+     color: #202124; text-decoration: none; }
+.f span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f small { color: #5f6368; }
+.bar { height: 4px; background: #e8eaed; margin-top: 6px; }
+.bar i { display: block; height: 4px; width: 0; background: @ACCENT@; }
+.none { color: #5f6368; }
+</style></head><body>
+<header>Cherrystone</header>
+<main>
+<h2>send to the computer</h2>
+<label class="big" for="pick">Choose photos or files</label>
+<input id="pick" type="file" multiple>
+<div id="up"></div>
+<h2>get from the computer</h2>
+<div id="list"><p class="none">Nothing yet. Add files on the computer and they show up here.</p></div>
+</main>
+<script>
+function size(n) { var u = ["bytes", "KB", "MB", "GB"], i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++; }
+  return (i ? n.toFixed(1) : n) + " " + u[i]; }
+function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+var queue = [], busy = false;
+document.getElementById("pick").onchange = function () {
+  for (var i = 0; i < this.files.length; i++) queue.push(this.files[i]);
+  this.value = ""; next();
+};
+function next() {
+  if (busy || !queue.length) return;
+  busy = true;
+  var f = queue.shift(), row = document.createElement("div");
+  row.className = "f"; row.style.display = "block";
+  row.innerHTML = "<span>" + esc(f.name) + "</span><div class='bar'><i></i></div>";
+  document.getElementById("up").appendChild(row);
+  var x = new XMLHttpRequest();
+  x.open("PUT", "up/" + encodeURIComponent(f.name));
+  x.upload.onprogress = function (e) { if (e.lengthComputable) row.querySelector("i").style.width = (100 * e.loaded / e.total) + "%"; };
+  x.onload = function () { row.querySelector(".bar").outerHTML = "<small>" + (x.status == 200 ? "sent" : "didn't work, try again") + "</small>"; busy = false; next(); };
+  x.onerror = function () { row.querySelector(".bar").outerHTML = "<small>didn't work, is the computer still on the same Wi-Fi?</small>"; busy = false; next(); };
+  x.send(f);
+}
+var shown = "";
+function refresh() {
+  var x = new XMLHttpRequest();
+  x.open("GET", "list");
+  x.onload = function () {
+    if (x.status != 200 || x.responseText == shown) return;
+    shown = x.responseText;
+    var files = JSON.parse(shown), h = "";
+    files.forEach(function (f, i) {
+      h += "<a class='f' href='get/" + i + "/" + encodeURIComponent(f.name) + "' download><span>" + esc(f.name) +
+           "</span><small>" + size(f.size) + "</small></a>";
+    });
+    document.getElementById("list").innerHTML = h || "<p class='none'>Nothing yet. Add files on the computer and they show up here.</p>";
+  };
+  x.send();
+}
+refresh(); setInterval(refresh, 3000);
+</script>
+</body></html>
+"""
+
+
+WRONG_CODE = b"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Phone transfer</title>
+<style>body { font-family: sans-serif; margin: 0; padding: 32px 24px; color: #202124; }
+h1 { font-weight: 300; font-size: 26px; margin: 0 0 12px; } p { color: #5f6368; line-height: 1.5; }</style>
+</head><body><h1>That code doesn't match</h1>
+<p>Check the address on the computer's Phone transfer window and try again. The code at the end
+changes every time Phone transfer opens, so scanning the QR code again is the easiest way.</p>
+</body></html>"""
+
+
+def local_ip():
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))       # nothing is sent; this just picks the Wi-Fi's address
+        ip = s.getsockname()[0]
+    except OSError:
+        ip = ""
+    finally:
+        s.close()
+    return "" if ip.startswith("127.") else ip
+
+
+def safe_name(name):
+    name = os.path.basename(name.replace("\\", "/")).strip().lstrip(".")
+    name = re.sub(r'[\x00-\x1f/:*?"<>|]', "_", name)[:120]
+    return name or "file"
+
+
+def phone():
+    import http.server, mimetypes, secrets, urllib.parse
+    ip = local_ip()
+    if not ip:
+        message("Phone transfer", "Connect to Wi-Fi first",
+                "Your phone and this computer need to be on the same Wi-Fi.",
+                ("Connect to Wi-Fi", "cherrystone-wifi"))
+        return
+    inbox = os.path.join(HOME, "Downloads", "From phone")
+    # the secret part of the address: easy to type on a phone (lowercase, no
+    # look-alikes such as 1/l or 0/o, and capitals don't matter), new each time
+    token = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(6))
+    shared = []                                  # files on the computer for the phone: paths
+    accent = dict(ACCENTS).get(read(CONF + "/accent", "cherry").strip(), "#d81e3c")
+    page = PHONE_PAGE.replace("@ACCENT@", accent).encode()
+
+    win, box = window("Phone transfer", "phone", 520)
+    got_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+
+    def received(name):
+        got_box.pack_start(label("Got " + name, "small"), False, False, 0)
+        got_box.show_all()
+        return False
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def parts(self):
+            path = urllib.parse.urlsplit(self.path).path
+            bits = path.split("/")
+            if len(bits) < 3 or bits[1].lower() != token:
+                return None
+            return bits[2:]
+
+        def reply(self, code, body=b"", kind="text/plain; charset=utf-8"):
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            # typed without the / at the end (or with capitals): send the
+            # phone on to the right address
+            path = urllib.parse.urlsplit(self.path).path
+            if path.strip("/").lower() == token and path != "/%s/" % token:
+                self.send_response(302)
+                self.send_header("Location", "/%s/" % token)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            p = self.parts()
+            if p is None:
+                return self.reply(404, WRONG_CODE, "text/html; charset=utf-8")
+            if p == [""]:
+                return self.reply(200, page, "text/html; charset=utf-8")
+            if p == ["list"]:
+                items = [{"name": os.path.basename(f), "size": os.path.getsize(f)} for f in list(shared)
+                         if os.path.isfile(f)]
+                return self.reply(200, json.dumps(items).encode(), "application/json")
+            if len(p) >= 2 and p[0] == "get" and p[1].isdigit() and int(p[1]) < len(shared):
+                f = shared[int(p[1])]
+                try:
+                    size = os.path.getsize(f)
+                    fh = open(f, "rb")
+                except OSError:
+                    return self.reply(404, b"That file isn't there anymore.")
+                with fh:
+                    self.send_response(200)
+                    self.send_header("Content-Type", mimetypes.guess_type(f)[0] or "application/octet-stream")
+                    self.send_header("Content-Length", str(size))
+                    self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" +
+                                     urllib.parse.quote(os.path.basename(f)))
+                    self.end_headers()
+                    shutil.copyfileobj(fh, self.wfile, 65536)
+                return
+            self.reply(404, b"Not here.")
+
+        def do_PUT(self):
+            p = self.parts()
+            if p is None or len(p) != 2 or p[0] != "up":
+                return self.reply(404, b"Not here.")
+            name = safe_name(urllib.parse.unquote(p[1]))
+            left = int(self.headers.get("Content-Length") or 0)
+            os.makedirs(inbox, exist_ok=True)
+            stem, ext = os.path.splitext(name)
+            target, n = os.path.join(inbox, name), 2
+            while os.path.exists(target):
+                target, n = os.path.join(inbox, "%s (%d)%s" % (stem, n, ext)), n + 1
+            part = target + ".part"
+            try:
+                with open(part, "wb") as out_f:
+                    while left > 0:
+                        chunk = self.rfile.read(min(65536, left))
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        left -= len(chunk)
+                if left:
+                    raise OSError("cut short")
+                os.rename(part, target)
+            except OSError:
+                if os.path.exists(part):
+                    os.remove(part)
+                return self.reply(500, b"Couldn't save it.")
+            GLib.idle_add(received, os.path.basename(target))
+            self.reply(200, b"ok")
+
+    try:
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", 8765), Handler)
+    except OSError:
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://%s:%d/%s/" % (ip, server.server_address[1], token)
+
+    top = Gtk.Box(spacing=18)
+    qr = "/tmp/cherrystone-phone-%d.png" % os.getuid()
+    if ok(["qrencode", "-s", "6", "-m", "2", "-o", qr, url]):
+        top.pack_start(Gtk.Image.new_from_file(qr), False, False, 0)
+    side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    side.pack_start(label("Scan this with your phone's camera", "bold", wrap=True), False, False, 0)
+    side.pack_start(label("Your phone and this computer need to be on the same Wi-Fi. No app needed.",
+                          "sub", wrap=True), False, False, 0)
+    side.pack_start(label("Or type this in your phone's browser:", "small", wrap=True), False, False, 0)
+    addr = label(url, "code")
+    addr.set_line_wrap(True)
+    addr.set_line_wrap_mode(Pango.WrapMode.CHAR)
+    addr.set_selectable(True)
+    side.pack_start(addr, False, False, 0)
+    top.pack_start(side, True, True, 0)
+    box.pack_start(top, False, False, 0)
+
+    box.pack_start(label("From your phone", "bold"), False, False, 0)
+    box.pack_start(label("Files you send go to Downloads > From phone.", "small", wrap=True), False, False, 0)
+    box.pack_start(got_box, False, False, 0)
+
+    box.pack_start(label("To your phone", "bold"), False, False, 0)
+    sent_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    sent_box.pack_start(label("Add files here and they show up on your phone.", "small", wrap=True), False, False, 0)
+    box.pack_start(sent_box, False, False, 0)
+
+    def add_files():
+        d = Gtk.FileChooserDialog(title="Send to your phone", transient_for=win, action=Gtk.FileChooserAction.OPEN)
+        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+        d.set_select_multiple(True)
+        d.set_current_folder(HOME)
+        if d.run() == Gtk.ResponseType.OK:
+            for f in d.get_filenames():
+                if os.path.isfile(f) and f not in shared:
+                    shared.append(f)
+                    sent_box.pack_start(label(os.path.basename(f), "small"), False, False, 0)
+            sent_box.show_all()
+        d.destroy()
+
+    row = buttons(box, button("Done", "main", win.destroy))
+    row.pack_start(button("Add files...", "plain", add_files), False, False, 0)
+    row.pack_start(button("Open the folder", "plain",
+                          lambda: (os.makedirs(inbox, exist_ok=True), run(["pcmanfm", inbox]))), False, False, 0)
+    win.show_all()
+
+
+# ------------------------------------------------------- battery and memory
+
+def battery():
+    win, box = window("Battery and memory", "preferences-system-power", 420)
+    box.pack_start(label("Battery saver", "bold"), False, False, 0)
+    box.pack_start(label("Dims the screen, stops animations and slows the processor a little, so the "
+                         "battery lasts longer. It turns off when you plug in.", "small", wrap=True), False, False, 0)
+    mode = read(CONF + "/battery-saver", "low").strip() or "low"
+    group = None
+    for value, text in (("low", "Turn on when the battery is low (20%)"),
+                        ("always", "Turn on whenever it's unplugged"),
+                        ("off", "Never")):
+        rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
+        group = group or rb
+        rb.set_active(value == mode)
+
+        def picked(b, value=value):
+            if b.get_active():
+                write(CONF + "/battery-saver", value + "\n")
+                if value == "off":
+                    run(["cherrystone-batterysaver", "off"])
+        rb.connect("toggled", picked)
+        box.pack_start(rb, False, False, 0)
+
+    row = Gtk.Box(spacing=12)
+    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    t.pack_start(label("Tab saver", "bold"), False, False, 0)
+    t.pack_start(label("Tabs you haven't looked at for 10 minutes go to sleep to free up memory. Click one "
+                       "and it wakes up where you left it. Tabs playing sound stay awake.", "small", wrap=True),
+                 False, False, 0)
+    row.pack_start(t, True, True, 0)
+    sw = Gtk.Switch()
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.set_active(not os.path.exists(CONF + "/no-tabsaver"))
+
+    def tabs(s, *_):
+        if s.get_active():
+            if os.path.exists(CONF + "/no-tabsaver"):
+                os.remove(CONF + "/no-tabsaver")
+        else:
+            write(CONF + "/no-tabsaver", "")
+    sw.connect("notify::active", tabs)
+    row.pack_end(sw, False, False, 0)
+    box.pack_start(row, False, False, 0)
+    buttons(box, button("Done", "main", win.destroy))
+    win.show_all()
+
+
 # --------------------------------------------------------------------- about
 
 def about():
@@ -1070,7 +1650,7 @@ SHORTCUTS = [
     ("Alt+Tab", "Switch windows"),
     ("Alt+F4", "Close the window"),
     ("Ctrl+Alt+L", "Lock the screen"),
-    ("Print Screen", "Screenshot (Shift: part of the screen)"),
+    ("Print Screen", "Screenshot: part, window or all (Shift: whole screen, Alt: this window)"),
     ("F11", "Full screen"),
     ("Ctrl+Alt+T", "Terminal (with Advanced tools on)"),
     ("Ctrl+Alt+/", "This list"),
@@ -1384,6 +1964,136 @@ def username_from(name):
     return re.sub(r"[^a-z0-9]", "", first)[:20]
 
 
+def installed_copies():
+    """Cherrystone already installed on this computer: [(partition, size)],
+    not counting the disk it's running from."""
+    boot = ""
+    for line in read("/proc/mounts").splitlines():
+        f = line.split()
+        if len(f) > 1 and f[1] == "/media/.boot":
+            boot = f[0]
+    have = []
+    for line in out(["doas", "/usr/local/sbin/cherrystone-recover", "list"], timeout=60).splitlines():
+        f = line.split("|")
+        if len(f) >= 3 and f[1] == "install" and f[0] != boot:
+            have.append((f[0], f[2]))
+    return have
+
+
+def upgrade_or_fresh(have, fresh):
+    """Setup's first question when Cherrystone is already installed."""
+    R = ["doas", "/usr/local/sbin/cherrystone-recover"]
+    win, add, show = flow("Install Cherrystone", "cherrystone", 520)
+    st = {"dev": have[0][0], "pw": "", "busy": False}
+
+    lb = Gtk.ListBox()
+    lb.get_style_context().add_class("cherry")
+    lb.set_activate_on_single_click(True)
+    for action, ic, text, sub in (
+            ("upgrade", "system-software-update software-update-available", "Upgrade",
+             "Puts this Cherrystone on it. Your files, settings, apps and Wi-Fi stay."),
+            ("fresh", "edit-clear-all", "Fresh install",
+             "Erases the disk and sets Cherrystone up from the start.")):
+        row = Gtk.ListBoxRow()
+        row.action = action
+        h = Gtk.Box(spacing=12)
+        h.pack_start(icon(ic, 28), False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t.pack_start(label(text, "bold"), False, False, 0)
+        t.pack_start(label(sub, "small", wrap=True), False, False, 0)
+        h.pack_start(t, True, True, 0)
+        row.add(h)
+        lb.add(row)
+    add("choose", "excited",
+        label("Cherrystone is already on this computer. Do you want to keep your stuff?", "sub", wrap=True),
+        lb, bar(button("Cancel", "plain", win.destroy)))
+
+    pw_entry = Gtk.Entry()
+    pw_entry.set_visibility(False)
+    pw_entry.set_placeholder_text("Password")
+    pw_err = label("", "error")
+    add("password", "thinking", label("Type the password for the Cherrystone on this computer.",
+                                      "sub", wrap=True),
+        pw_entry, pw_err, bar(button("Back", "plain", lambda: show("choose", "Upgrade or fresh install?")),
+                              button("Upgrade", "main", lambda: check_pw())))
+
+    step = label("Getting ready...", "bold", wrap=True)
+    prog = Gtk.ProgressBar()
+    add("working", "happy", step, prog,
+        label("Keep the computer plugged in, and leave the USB stick in.", "small", wrap=True))
+    res_text = label("", "sub", wrap=True)
+    res = add("result", "cool", res_text,
+              bar(button("Close", "plain", win.destroy),
+                  button("Restart", "main", lambda: run(["cherrystone-power", "restart"]))))
+    res_pic = res.get_children()[0]
+
+    def check_pw():
+        p = subprocess.run(R + ["check", st["dev"]], input=pw_entry.get_text() + "\n", text=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if p.returncode == 0:
+            st["pw"] = pw_entry.get_text()
+            upgrade()
+        else:
+            pw_entry.set_text("")
+            pw_err.set_text("That's not the password. Try again.")
+    pw_entry.connect("activate", lambda *_: check_pw())
+
+    def upgrade():
+        st["busy"] = True
+        win.set_deletable(False)
+        show("working", "Upgrading Cherrystone")
+        proc = subprocess.Popen(R + ["repair", st["dev"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+        proc.stdin.write(st["pw"] + "\n")
+        proc.stdin.close()
+
+        def update(line):
+            if line.startswith("#") and not line.startswith("# Error"):
+                step.set_text(line[1:].strip() + "...")
+            elif line.strip().isdigit():
+                prog.set_fraction(int(line) / 100.0)
+            return False
+
+        def work():
+            for line in proc.stdout:
+                GLib.idle_add(update, line.rstrip("\n"))
+            errs = [l[7:] for l in proc.stderr.read().splitlines() if l.startswith("ERROR: ")]
+            return proc.wait() == 0 and not errs, errs
+
+        def done(r):
+            st["busy"] = False
+            win.set_deletable(True)
+            good, errs = r
+            if good:
+                res_text.set_text("Press Restart, and take out the USB stick when the screen goes dark. "
+                                  "Everything you had is still there.")
+                res_pic.set_from_file(STONY % "cool")
+                show("result", "Upgraded")
+            else:
+                res_text.set_text((errs[0] if errs else "Something went wrong.") +
+                                  " Your files weren't touched.")
+                res_pic.set_from_file(STONY % "sad")
+                show("result", "The upgrade didn't finish")
+            return False
+        in_thread(work, done)
+
+    def picked(_lb, row):
+        if row.action == "fresh":
+            win.hide()          # (destroying it would quit: it's the app's window)
+            fresh()
+        elif ok(R + ["haspass", st["dev"]]):
+            pw_entry.set_text("")
+            pw_err.set_text("")
+            show("password", "Password")
+            pw_entry.grab_focus()
+        else:
+            upgrade()
+    lb.connect("row-activated", picked)
+    win.connect("delete-event", lambda *_: st["busy"])
+    win.show_all()
+    show("choose", "Upgrade or fresh install?")
+
+
 def install():
     # One installer at a time (a second click on the shelf button does nothing)
     pidf = "/tmp/cherrystone-install.%d" % os.getuid()
@@ -1396,6 +2106,16 @@ def install():
     atexit.register(lambda: os.path.exists(pidf) and os.remove(pidf))
 
     found = disks()
+    # Already installed? Ask first, like Windows Setup: upgrade it (keeps
+    # everything) or a fresh install (the steps below)
+    have = installed_copies()
+    if have and not os.environ.get("CHERRYSTONE_INSTALL_CMD"):
+        upgrade_or_fresh(have, lambda: install_steps(found))
+        return None
+    return install_steps(found)
+
+
+def install_steps(found):
     if not found:
         return message("Install Cherrystone", "No disk to install on",
                        "Cherrystone couldn't find a disk other than the USB stick it's running from.")
@@ -2120,13 +2840,18 @@ def recovery():
     win.set_deletable(False)                      # it's the only thing running
     state = {"dev": None, "pw": "", "after": None, "busy": False}
 
-    # 1. the list of things to do
-    lb = Gtk.ListBox()
-    lb.get_style_context().add_class("cherry")
-    lb.set_activate_on_single_click(True)
+    # 1. the main page: the one or two things people come here for. The rest
+    # (erasing, other drives, a terminal) is under Advanced options.
     intro = label("", "sub", wrap=True)
 
-    def item(icon_name, text, sub, action, dev=None):
+    def listbox():
+        lb = Gtk.ListBox()
+        lb.get_style_context().add_class("cherry")
+        lb.set_activate_on_single_click(True)
+        lb.connect("row-activated", lambda l, r: picked(l, r))
+        return lb
+
+    def item(lb, icon_name, text, sub, action, dev=None):
         row = Gtk.ListBoxRow()
         row.action, row.dev = action, dev
         h = Gtk.Box(spacing=12)
@@ -2139,45 +2864,82 @@ def recovery():
         row.add(h)
         lb.add(row)
 
+    def booted_from():
+        for line in read("/proc/mounts").splitlines():
+            f = line.split()
+            if len(f) > 1 and f[1] == "/media/.boot":
+                return f[0]
+        return ""
+
     def fill():
-        for r in lb.get_children():
-            lb.remove(r)
-        found = False
+        for lb_ in (main_lb, adv_lb):
+            for r in lb_.get_children():
+                lb_.remove(r)
+        installs, saves = [], []
         for line in out(R + ["list"], timeout=60).splitlines():
             parts = line.split("|")
-            if len(parts) < 3:
-                continue
-            dev, kind, size = parts[0], parts[1], parts[2]
-            name = dev.replace("/dev/", "")
-            found = True
-            if kind == "install":
-                item("system-software-update software-update-available", "Update Cherrystone on %s (%s)" % (name, size),
-                     "Puts the Cherrystone from this USB stick on it. Your settings and files are kept.",
-                     "update", dev)
-                item("system-run applications-system", "Repair Cherrystone on %s" % name,
-                     "Checks it, puts fresh system files on it and fixes how it starts. Your stuff is kept.",
-                     "repair", dev)
-                item("folder", "Get your files from Cherrystone on %s" % name, None, "files", dev)
-                item("edit-clear-all", "Reset Cherrystone on %s" % name, "Erases your stuff on it.", "reset", dev)
+            if len(parts) >= 3:
+                (installs if parts[1] == "install" else saves).append((parts[0], parts[2]))
+        here = booted_from()
+        if installs:
+            dev = installs[0][0]
+            if dev != here:
+                item(main_lb, "system-run applications-system", "Fix Cherrystone",
+                     "Puts fresh system files on it from this USB stick, which also updates it. "
+                     "Your settings and files are kept.", "repair", dev)
+                intro.set_text("Is Cherrystone not working right? Fixing it usually helps, and your "
+                               "stuff is kept.")
             else:
-                item("folder", "Get your files from the Save my stuff drive %s (%s)" % (name, size), None, "files", dev)
-                item("edit-clear-all", "Reset the Save my stuff drive %s" % name, "Erases it.", "reset", dev)
-        sc.set_visible(found)              # no empty box when there's nothing to list
-        intro.set_text("Found Cherrystone on this computer. What do you want to do?" if found else
-                       "No installed Cherrystone and no Save my stuff drive were found. "
-                       "(A disk that's badly broken may not show up at all.)")
-        lb.show_all()
+                intro.set_text("Cherrystone can't fix itself while it's running from this disk. To fix it, "
+                               "start the computer from a Cherrystone USB stick and pick Recovery. "
+                               "You can still get your files off it here.")
+            item(main_lb, "folder", "Get my files", "Open them so you can copy them onto a USB stick.",
+                 "files", dev)
+            item(adv_lb, "edit-clear-all", "Erase everything and start fresh",
+                 "Erases your settings and files on this computer.", "reset", dev)
+        elif saves:
+            intro.set_text("Found your Save my stuff drive.")
+            item(main_lb, "folder", "Get my files", "Open them so you can copy them somewhere else.",
+                 "files", saves[0][0])
+            item(adv_lb, "edit-clear-all", "Erase the Save my stuff drive", "Erases everything on it.",
+                 "reset", saves[0][0])
+            saves = saves[1:]
+        else:
+            intro.set_text("Didn't find Cherrystone on this computer. (A disk that's badly broken may not "
+                           "show up at all.)")
+        # other drives, if there are more than one
+        for dev, size in installs[1:]:
+            name = "%s (%s)" % (dev.replace("/dev/", ""), size)
+            if dev != here:
+                item(adv_lb, "system-run applications-system", "Fix Cherrystone on %s" % name, None, "repair", dev)
+            item(adv_lb, "folder", "Get files from %s" % name, None, "files", dev)
+            item(adv_lb, "edit-clear-all", "Erase %s" % name, None, "reset", dev)
+        for dev, size in saves:
+            name = "%s (%s)" % (dev.replace("/dev/", ""), size)
+            item(adv_lb, "folder", "Get files from the Save my stuff drive %s" % name, None, "files", dev)
+            item(adv_lb, "edit-clear-all", "Erase the Save my stuff drive %s" % name, None, "reset", dev)
+        item(adv_lb, "utilities-terminal", "Open a terminal", "Type commands yourself.", "terminal")
+        main_lb.set_visible(bool(main_lb.get_children()))
+        main_lb.show_all()
+        adv_lb.show_all()
 
+    main_lb = listbox()
+    main_lb.set_no_show_all(True)
+    more = button("Advanced options", "plain", lambda: show("advanced", "Advanced options"))
+    foot = Gtk.Box(spacing=8)
+    foot.pack_start(more, False, False, 0)
+    foot.pack_end(button("Shut down", "plain", lambda: run(["cherrystone-power", "off"])), False, False, 0)
+    foot.pack_end(button("Restart", "plain", lambda: run(["cherrystone-power", "restart"])), False, False, 0)
+    add("list", "thinking", intro, main_lb, foot)
+
+    # 1b. advanced options
+    adv_lb = listbox()
     sc = Gtk.ScrolledWindow()
     sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    sc.set_size_request(-1, 220)
-    sc.set_no_show_all(True)
-    sc.add(lb)
-    lb.show()
-    add("list", "thinking", intro, sc,
-        bar(button("Terminal", "plain", lambda: run(["lxterminal", "-e", "su", "-l", "root"])),
-            button("Restart", "plain", lambda: run(["cherrystone-power", "restart"])),
-            button("Shut down", "plain", lambda: run(["cherrystone-power", "off"]))))
+    sc.set_propagate_natural_height(True)
+    sc.set_max_content_height(300)
+    sc.add(adv_lb)
+    add("advanced", None, sc, bar(button("Back", "plain", lambda: home())))
 
     def home():
         state.update(dev=None, pw="")
@@ -2221,22 +2983,17 @@ def recovery():
 
     # 3a. repair: confirm, then progress
     add("repair", "happy",
-        label("It checks the disk for errors, puts fresh system files on it from this USB stick "
-              "(so it also updates it) and fixes how it starts. Your settings and files are kept.",
-              "sub", wrap=True),
-        bar(button("Back", "plain", home), button("Repair", "main", lambda: repair())))
-    # 3a'. update: the same work as Repair, said the way you think of it
-    add("update", "excited",
-        label("This puts the Cherrystone from this USB stick on the computer. Your settings, files "
-              "and Wi-Fi stay. It takes a few minutes; keep the computer plugged in.", "sub", wrap=True),
-        bar(button("Back", "plain", home), button("Update", "main", lambda: repair(True))))
+        label("It checks the disk, puts fresh system files on it from this USB stick and fixes how "
+              "it starts. Your settings and files are kept. It takes a few minutes; keep the "
+              "computer plugged in.", "sub", wrap=True),
+        bar(button("Back", "plain", lambda: home()), button("Fix it", "main", lambda: repair())))
     step = label("Getting ready...", "bold", wrap=True)
     prog = Gtk.ProgressBar()
     add("working", "happy", step, prog, label("Keep the computer plugged in.", "sub", wrap=True))
 
-    def repair(updating=False):
+    def repair():
         state["busy"] = True
-        show("working", "Updating" if updating else "Repairing")
+        show("working", "Fixing Cherrystone")
         proc = subprocess.Popen(R + ["repair", state["dev"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True)
         proc.stdin.write(state["pw"] + "\n")
@@ -2259,10 +3016,10 @@ def recovery():
             state["busy"] = False
             good, errs = r
             if good:
-                result("cool", "Updated" if updating else "Repaired",
+                result("cool", "Fixed",
                        "Take out the USB stick and restart to start Cherrystone from the disk.")
             else:
-                result("sad", "The update didn't finish" if updating else "The repair didn't finish",
+                result("sad", "It didn't finish",
                        errs[0] if errs else "Something went wrong.")
             return False
         in_thread(work, done)
@@ -2303,16 +3060,16 @@ def recovery():
 
     # 4. how it went
     res_text = label("", "sub", wrap=True)
-    res = add("result", "happy", res_text, bar(button("Back to the list", "main", lambda: (fill(), home()))))
+    res = add("result", "happy", res_text, bar(button("Done", "main", lambda: (fill(), home()))))
     res_pic = res.get_children()[0]
 
     def picked(lb, row):
+        if row.action == "terminal":
+            run(["lxterminal", "-e", "su", "-l", "root"])
+            return
         state["dev"] = row.dev
-        name = row.dev.replace("/dev/", "")
-        if row.action == "update":
-            with_password(lambda: show("update", "Update Cherrystone on %s?" % name))
-        elif row.action == "repair":
-            with_password(lambda: show("repair", "Repair Cherrystone on %s?" % name))
+        if row.action == "repair":
+            with_password(lambda: show("repair", "Fix Cherrystone?"))
         elif row.action == "files":
             with_password(files)
         elif row.action == "reset":
@@ -2321,7 +3078,6 @@ def recovery():
                 show("reset", "Woah there!")
                 erase.grab_focus()
             with_password(ask)
-    lb.connect("row-activated", picked)
 
     win.connect("delete-event", lambda *_: True)
     win.connect("key-press-event", lambda w, e: True if e.keyval == Gdk.KEY_Escape else False)
@@ -2446,7 +3202,8 @@ SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": 
            "profile": profile, "wallpaper": wallpaper, "display": display, "touchpad": touchpad,
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
-           "gallery": gallery}
+           "gallery": gallery, "battery": battery,
+           "screenshot": screenshot, "backup": backup, "phone": phone, "browser": browser}
 
 # Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
 _DARK = [('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]

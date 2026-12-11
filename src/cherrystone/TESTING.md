@@ -52,7 +52,7 @@ Note how long each takes to become usable, roughly.
       USB stick, faster than from USB. Time to sign-in: ____ s
 - [ ] After installing: Wi-Fi password, wallpaper and a file in Downloads are still there after a
       restart.
-- [ ] **Recovery** from the USB stick finds the installed copy; **Repair** works and keeps your
+- [ ] **Recovery** from the USB stick finds the installed copy; **Fix Cherrystone** works and keeps your
       stuff.
 - [ ] **Settings > Password:** set one, restart, the sign-in screen asks for it.
 - [ ] **Guest mode:** browse as guest, sign out, nothing the guest did is left.
