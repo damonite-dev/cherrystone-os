@@ -1,6 +1,5 @@
-diff -ruN a/badwolf.c b/badwolf.c
 --- a/badwolf.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/badwolf.c	2026-11-29 17:23:23.472746330 -0800
++++ b/badwolf.c	2026-12-07 07:23:58.089312122 -0800
 @@ -2,6 +2,9 @@
  // SPDX-FileCopyrightText: 2019-2023 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause
@@ -28,7 +27,14 @@ diff -ruN a/badwolf.c b/badwolf.c
  static gboolean
  WebViewCb_notify__uri(WebKitWebView *webView, GParamSpec *pspec, gpointer user_data);
  static gboolean
-@@ -79,11 +92,16 @@
+@@ -73,17 +86,23 @@
+ static void closeCb_clicked(GtkButton *close, gpointer user_data);
+ static void
+ notebookCb_switch__page(GtkNotebook *notebook, GtkWidget *page, guint page_num, gpointer user_data);
++static void cherry_tab_wake(GtkNotebook *notebook, GtkWidget *page); /* Cherrystone */
+ void content_managerCb_ready(GObject *store, GAsyncResult *result, gpointer user_data);
+ 
+ static gboolean
  WebViewCb_close(WebKitWebView *UNUSED(webView), gpointer user_data)
  {
  	struct Client *browser = (struct Client *)user_data;
@@ -45,7 +51,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	return TRUE;
  }
  
-@@ -127,7 +145,7 @@
+@@ -127,7 +146,7 @@
  		return TRUE;
  	}
  
@@ -54,7 +60,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	if(webkit_uri_for_display(location_uri) != location_uri)
  		gtk_widget_set_tooltip_text(browser->location, webkit_uri_for_display(location_uri));
-@@ -137,6 +155,7 @@
+@@ -137,6 +156,7 @@
  	return TRUE;
  }
  
@@ -62,7 +68,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  GtkWidget *
  badwolf_new_tab_box(const gchar *title, struct Client *browser)
  {
-@@ -159,6 +178,7 @@
+@@ -159,6 +179,7 @@
  	gtk_widget_set_name(context_label, "browser__tabbox__context_label");
  	GtkWidget *context_label_event_box = gtk_event_box_new();
  	gtk_container_add(GTK_CONTAINER(context_label_event_box), context_label);
@@ -70,7 +76,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	GtkWidget *playing =
  	    gtk_image_new_from_icon_name("audio-volume-high-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
  	gtk_widget_set_name(playing, "browser__tabbox__playing");
-@@ -352,6 +372,24 @@
+@@ -352,6 +373,24 @@
  		n                 = WEBKIT_NAVIGATION_POLICY_DECISION(decision);
  		navigation_action = webkit_navigation_policy_decision_get_navigation_action(n);
  
@@ -95,7 +101,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  		if(GDK_CONTROL_MASK == webkit_navigation_action_get_modifiers(navigation_action) ||
  		   2 == webkit_navigation_action_get_mouse_button(navigation_action))
  		{
-@@ -429,6 +467,58 @@
+@@ -429,6 +468,58 @@
  	return g_string_free(errors, FALSE);
  }
  
@@ -154,7 +160,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  static gboolean
  WebViewCb_load_failed_with_tls_errors(WebKitWebView *UNUSED(web_view),
                                        gchar *failing_text,
-@@ -633,6 +723,8 @@
+@@ -633,6 +724,8 @@
  SearchEntryCb_stop__search(GtkSearchEntry *UNUSED(search), gpointer user_data)
  {
  	struct Client *browser               = (struct Client *)user_data;
@@ -163,7 +169,364 @@ diff -ruN a/badwolf.c b/badwolf.c
  	WebKitFindController *findController = webkit_web_view_get_find_controller(browser->webView);
  
  	webkit_find_controller_search_finish(findController);
-@@ -677,11 +769,13 @@
+@@ -647,6 +740,316 @@
+ 	return ((GdkEventButton *)event)->button == 3;
+ }
+ 
++/* Cherrystone: bookmarks. The star in the address bar saves the page in
++ * Badwolf's own bookmarks.xbel (so the address bar suggests it too); the
++ * menu's Bookmarks lists them. */
++#include <glib/gstdio.h>
++#include <libxml/parser.h>
++#include <libxml/tree.h>
++
++static gchar *
++cherry_bookmarks_file(void)
++{
++	return g_build_filename(g_get_user_data_dir(), "badwolf", "bookmarks.xbel", NULL);
++}
++
++static xmlDocPtr
++cherry_bookmarks_load(void)
++{
++	gchar *path   = cherry_bookmarks_file();
++	xmlDocPtr doc = NULL;
++	if(g_file_test(path, G_FILE_TEST_EXISTS))
++		doc = xmlReadFile(path, NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);
++	g_free(path);
++	if(doc != NULL && xmlDocGetRootElement(doc) == NULL)
++	{
++		xmlFreeDoc(doc);
++		doc = NULL;
++	}
++	if(doc == NULL)
++	{
++		doc             = xmlNewDoc(BAD_CAST "1.0");
++		xmlNodePtr root = xmlNewNode(NULL, BAD_CAST "xbel");
++		xmlNewProp(root, BAD_CAST "version", BAD_CAST "1.0");
++		xmlDocSetRootElement(doc, root);
++	}
++	return doc;
++}
++
++static gboolean
++cherry_is_bookmark(xmlNodePtr n)
++{
++	return n->type == XML_ELEMENT_NODE && xmlStrcmp(n->name, BAD_CAST "bookmark") == 0;
++}
++
++/* the <bookmark> for this address, or NULL */
++static xmlNodePtr
++cherry_bookmark_find(xmlDocPtr doc, const gchar *uri)
++{
++	for(xmlNodePtr n = xmlDocGetRootElement(doc)->children; n != NULL; n = n->next)
++	{
++		if(!cherry_is_bookmark(n)) continue;
++		xmlChar *href = xmlGetProp(n, BAD_CAST "href");
++		gboolean same = href != NULL && g_strcmp0((const gchar *)href, uri) == 0;
++		xmlFree(href);
++		if(same) return n;
++	}
++	return NULL;
++}
++
++/* only web pages get a star (not the home page or error pages) */
++static gboolean
++cherry_can_bookmark(const gchar *uri)
++{
++	return uri != NULL && (g_str_has_prefix(uri, "http://") || g_str_has_prefix(uri, "https://"));
++}
++
++static void
++cherry_star_update(struct Client *browser)
++{
++	const gchar *uri = webkit_web_view_get_uri(browser->webView);
++	GtkEntry *entry  = GTK_ENTRY(browser->location);
++	if(!cherry_can_bookmark(uri))
++	{
++		gtk_entry_set_icon_from_icon_name(entry, GTK_ENTRY_ICON_SECONDARY, NULL);
++		return;
++	}
++	xmlDocPtr doc = cherry_bookmarks_load();
++	gboolean on   = cherry_bookmark_find(doc, uri) != NULL;
++	xmlFreeDoc(doc);
++	gtk_entry_set_icon_from_icon_name(
++	    entry, GTK_ENTRY_ICON_SECONDARY, on ? "starred-symbolic" : "non-starred-symbolic");
++	gtk_entry_set_icon_tooltip_text(
++	    entry, GTK_ENTRY_ICON_SECONDARY, on ? "Remove this bookmark" : "Bookmark this page");
++}
++
++static void
++cherryCb_star(GtkEntry *UNUSED(entry),
++              GtkEntryIconPosition UNUSED(pos),
++              GdkEvent *UNUSED(event),
++              gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	const gchar *uri       = webkit_web_view_get_uri(browser->webView);
++	if(!cherry_can_bookmark(uri)) return;
++	xmlDocPtr doc  = cherry_bookmarks_load();
++	xmlNodePtr old = cherry_bookmark_find(doc, uri);
++	if(old != NULL)
++	{
++		xmlUnlinkNode(old);
++		xmlFreeNode(old);
++	}
++	else
++	{
++		const gchar *title = webkit_web_view_get_title(browser->webView);
++		xmlNodePtr b = xmlNewChild(xmlDocGetRootElement(doc), NULL, BAD_CAST "bookmark", NULL);
++		xmlNewProp(b, BAD_CAST "href", BAD_CAST uri);
++		xmlNewTextChild(b, NULL, BAD_CAST "title", BAD_CAST((title != NULL && *title) ? title : uri));
++	}
++	gchar *path = cherry_bookmarks_file();
++	gchar *dir  = g_path_get_dirname(path);
++	g_mkdir_with_parents(dir, 0700);
++	xmlSaveFormatFileEnc(path, doc, "UTF-8", 1);
++	g_free(dir);
++	g_free(path);
++	xmlFreeDoc(doc);
++	cherry_star_update(browser);
++}
++
++static void
++cherryCb_uri_changed(WebKitWebView *UNUSED(view), GParamSpec *UNUSED(pspec), gpointer user_data)
++{
++	cherry_star_update((struct Client *)user_data);
++}
++
++static void
++cherryCb_open_bookmark(GtkWidget *item, gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	const gchar *uri       = g_object_get_data(G_OBJECT(item), "cherry-uri");
++	if(uri != NULL) webkit_web_view_load_uri(browser->webView, uri);
++}
++
++/* the Bookmarks submenu, filled in fresh each time the menu opens */
++static void
++cherryCb_menu_show(GtkWidget *UNUSED(menu), gpointer user_data)
++{
++	GtkWidget *sub         = GTK_WIDGET(user_data);
++	struct Client *browser = g_object_get_data(G_OBJECT(sub), "cherry-browser");
++	GList *old             = gtk_container_get_children(GTK_CONTAINER(sub));
++	for(GList *l = old; l != NULL; l = l->next)
++		gtk_widget_destroy(GTK_WIDGET(l->data));
++	g_list_free(old);
++
++	xmlDocPtr doc = cherry_bookmarks_load();
++	int count     = 0;
++	for(xmlNodePtr n = xmlDocGetRootElement(doc)->children; n != NULL; n = n->next)
++	{
++		if(!cherry_is_bookmark(n)) continue;
++		xmlChar *href = xmlGetProp(n, BAD_CAST "href");
++		if(href == NULL) continue;
++		xmlChar *title = NULL;
++		for(xmlNodePtr c = n->children; c != NULL && title == NULL; c = c->next)
++			if(c->type == XML_ELEMENT_NODE && xmlStrcmp(c->name, BAD_CAST "title") == 0)
++				title = xmlNodeGetContent(c);
++		GtkWidget *item = gtk_menu_item_new_with_label(
++		    (title != NULL && *title) ? (const gchar *)title : (const gchar *)href);
++		GtkLabel *text = GTK_LABEL(gtk_bin_get_child(GTK_BIN(item)));
++		gtk_label_set_ellipsize(text, PANGO_ELLIPSIZE_END);
++		gtk_label_set_max_width_chars(text, 40);
++		gtk_widget_set_tooltip_text(item, (const gchar *)href);
++		g_object_set_data_full(G_OBJECT(item), "cherry-uri", g_strdup((const gchar *)href), g_free);
++		g_signal_connect(item, "activate", G_CALLBACK(cherryCb_open_bookmark), browser);
++		gtk_menu_shell_append(GTK_MENU_SHELL(sub), item);
++		count++;
++		xmlFree(href);
++		if(title != NULL) xmlFree(title);
++	}
++	xmlFreeDoc(doc);
++	if(count == 0)
++	{
++		GtkWidget *none = gtk_menu_item_new_with_label("No bookmarks yet: click the star in the address bar");
++		gtk_widget_set_sensitive(none, FALSE);
++		gtk_menu_shell_append(GTK_MENU_SHELL(sub), none);
++	}
++	gtk_widget_show_all(sub);
++}
++
++/* Reload turns into Stop while a page loads */
++static void
++cherryCb_reload(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	if(webkit_web_view_is_loading(browser->webView))
++		webkit_web_view_stop_loading(browser->webView);
++	else
++		webkit_web_view_reload(browser->webView);
++}
++
++static void
++cherryCb_loading(WebKitWebView *view, GParamSpec *UNUSED(pspec), gpointer user_data)
++{
++	GtkWidget *reload = GTK_WIDGET(user_data);
++	gboolean loading  = webkit_web_view_is_loading(view);
++	gtk_button_set_image(GTK_BUTTON(reload),
++	                     gtk_image_new_from_icon_name(loading ? "process-stop-symbolic" : "view-refresh-symbolic",
++	                                                  GTK_ICON_SIZE_SMALL_TOOLBAR));
++	gtk_widget_set_tooltip_text(reload, loading ? "Stop loading (Esc)" : "Reload this page (F5)");
++}
++
++/* Cherrystone: the toolbar's Reload and Home buttons and its menu */
++static void
++cherry_zoom(struct Client *browser, gdouble factor)
++{
++	WebKitWebView *view = WEBKIT_WEB_VIEW(browser->webView);
++	gdouble level = factor == 0 ? 1 : webkit_web_view_get_zoom_level(view) * factor;
++	webkit_web_view_set_zoom_level(view, CLAMP(level, 0.3, 3.0));
++}
++
++static void
++cherryCb_home(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	const gchar *home      = g_getenv("CHERRYSTONE_HOME");
++	if(home != NULL) webkit_web_view_load_uri(browser->webView, home);
++}
++
++static void
++cherryCb_new_tab(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	badwolf_new_tab(GTK_NOTEBOOK(browser->window->notebook),
++	                new_browser(browser->window, g_getenv("CHERRYSTONE_HOME"), NULL),
++	                TRUE);
++}
++
++static void
++cherryCb_find(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	gtk_widget_show(browser->search);
++	gtk_widget_grab_focus(browser->search);
++}
++
++static void
++cherryCb_zoom_in(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	cherry_zoom((struct Client *)user_data, 1.1);
++}
++
++static void
++cherryCb_zoom_out(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	cherry_zoom((struct Client *)user_data, 1 / 1.1);
++}
++
++static void
++cherryCb_zoom_reset(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	cherry_zoom((struct Client *)user_data, 0);
++}
++
++static void
++cherryCb_add_home(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	const gchar *argv[]    = {"cherrystone-tiles", "add", webkit_web_view_get_uri(browser->webView),
++                           webkit_web_view_get_title(browser->webView), NULL};
++	if(argv[2] != NULL)
++		g_spawn_async(NULL, (gchar **)argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
++}
++
++static void
++cherryCb_history(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	const gchar *history   = g_getenv("CHERRYSTONE_HISTORY");
++	if(history != NULL)
++		badwolf_new_tab(GTK_NOTEBOOK(browser->window->notebook),
++		                new_browser(browser->window, history, NULL),
++		                TRUE);
++}
++
++static void
++cherryCb_downloads(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	GtkNotebook *notebook  = GTK_NOTEBOOK(browser->window->notebook);
++	GtkWidget *page        = browser->window->downloads_tab;
++	while(page != NULL && gtk_widget_get_parent(page) != GTK_WIDGET(notebook))
++		page = gtk_widget_get_parent(page);
++	if(page != NULL) gtk_notebook_set_current_page(notebook, gtk_notebook_page_num(notebook, page));
++}
++
++static void
++cherryCb_print(GtkWidget *UNUSED(widget), gpointer user_data)
++{
++	struct Client *browser = (struct Client *)user_data;
++	webkit_print_operation_run_dialog(webkit_print_operation_new(browser->webView),
++	                                  GTK_WINDOW(browser->window->main_window));
++}
++
++static void
++cherry_menu_item(GtkWidget *menu, const gchar *label, const gchar *keys, GCallback cb, struct Client *browser)
++{
++	GtkWidget *item = gtk_menu_item_new_with_label(label);
++	if(keys != NULL)
++	{
++		guint key;
++		GdkModifierType mods;
++		gtk_accelerator_parse(keys, &key, &mods);
++		gtk_accel_label_set_accel(GTK_ACCEL_LABEL(gtk_bin_get_child(GTK_BIN(item))), key, mods);
++	}
++	g_signal_connect(item, "activate", cb, browser);
++	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
++}
++
++static void
++cherry_menu_line(GtkWidget *menu)
++{
++	gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
++}
++
+ struct Client *
+ new_browser(struct Window *window, const gchar *target_url, struct Client *old_browser)
+ {
+@@ -673,15 +1076,53 @@
+ 	browser->forward = gtk_button_new_from_icon_name("go-next-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
+ 	gtk_widget_set_name(browser->forward, "browser__forward");
+ 
++	/* Cherrystone: Reload and Home, like other browsers, and a menu at the
++	 * right end with the rest (each also has its usual key) */
++	GtkWidget *reload =
++	    gtk_button_new_from_icon_name("view-refresh-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
++	gtk_widget_set_name(reload, "browser__reload");
++	gtk_widget_set_tooltip_text(reload, "Reload this page (F5)");
++	GtkWidget *home = gtk_button_new_from_icon_name("go-home-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
++	gtk_widget_set_name(home, "browser__home");
++	gtk_widget_set_tooltip_text(home, "Home page");
++	GtkWidget *menu = gtk_menu_new();
++	cherry_menu_item(menu, "New tab", "<Control>t", G_CALLBACK(cherryCb_new_tab), browser);
++	cherry_menu_line(menu);
++	cherry_menu_item(menu, "Find on this page", "<Control>f", G_CALLBACK(cherryCb_find), browser);
++	cherry_menu_item(menu, "Zoom in", "<Control>plus", G_CALLBACK(cherryCb_zoom_in), browser);
++	cherry_menu_item(menu, "Zoom out", "<Control>minus", G_CALLBACK(cherryCb_zoom_out), browser);
++	cherry_menu_item(menu, "Normal size", "<Control>0", G_CALLBACK(cherryCb_zoom_reset), browser);
++	cherry_menu_line(menu);
++	cherry_menu_item(menu, "Add to home page", "<Control>d", G_CALLBACK(cherryCb_add_home), browser);
++	GtkWidget *bookmarks_item = gtk_menu_item_new_with_label("Bookmarks");
++	GtkWidget *bookmarks_menu = gtk_menu_new();
++	g_object_set_data(G_OBJECT(bookmarks_menu), "cherry-browser", browser);
++	gtk_menu_item_set_submenu(GTK_MENU_ITEM(bookmarks_item), bookmarks_menu);
++	gtk_menu_shell_append(GTK_MENU_SHELL(menu), bookmarks_item);
++	g_signal_connect(menu, "show", G_CALLBACK(cherryCb_menu_show), bookmarks_menu);
++	cherry_menu_item(menu, "History", "<Control>h", G_CALLBACK(cherryCb_history), browser);
++	cherry_menu_item(menu, "Downloads", NULL, G_CALLBACK(cherryCb_downloads), browser);
++	cherry_menu_item(menu, "Print", "<Control>p", G_CALLBACK(cherryCb_print), browser);
++	gtk_widget_show_all(menu);
++	GtkWidget *menu_button = gtk_menu_button_new();
++	gtk_widget_set_name(menu_button, "browser__menu");
++	gtk_button_set_image(GTK_BUTTON(menu_button),
++	                     gtk_image_new_from_icon_name("open-menu-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR));
++	gtk_widget_set_tooltip_text(menu_button, "More");
++	gtk_menu_button_set_popup(GTK_MENU_BUTTON(menu_button), menu);
++	gtk_widget_set_halign(menu, GTK_ALIGN_END);
++
+ 	GtkWidget *toolbar_separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
  
  	browser->javascript = gtk_toggle_button_new_with_mnemonic(_("_JS"));
  	gtk_widget_set_name(browser->javascript, "browser__javascript");
@@ -177,7 +540,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	gtk_widget_set_tooltip_text(browser->auto_load_images, _("Toggle loading images automatically"));
  	gtk_button_set_relief(GTK_BUTTON(browser->auto_load_images), GTK_RELIEF_NONE);
  
-@@ -691,11 +785,13 @@
+@@ -691,11 +1132,13 @@
  	GtkWidget *print =
  	    gtk_button_new_from_icon_name("document-print-symbolic", GTK_ICON_SIZE_SMALL_TOOLBAR);
  	gtk_widget_set_name(browser->back, "browser__print");
@@ -191,7 +554,24 @@ diff -ruN a/badwolf.c b/badwolf.c
  	browser->statuslabel = gtk_label_new(NULL);
  	gtk_widget_set_name(browser->statuslabel, "browser__statuslabel");
  
-@@ -817,7 +913,8 @@
+@@ -759,6 +1202,8 @@
+ 	                   FALSE,
+ 	                   FALSE,
+ 	                   BADWOLF_TOOLBAR_PADDING);
++	gtk_box_pack_start(GTK_BOX(browser->toolbar), reload, FALSE, FALSE, BADWOLF_TOOLBAR_PADDING); /* Cherrystone */
++	gtk_box_pack_start(GTK_BOX(browser->toolbar), home, FALSE, FALSE, BADWOLF_TOOLBAR_PADDING);
+ 	gtk_box_pack_start(GTK_BOX(browser->toolbar),
+ 	                   toolbar_separator,
+ 	                   FALSE,
+@@ -780,6 +1225,7 @@
+ 	                   TRUE,
+ 	                   BADWOLF_TOOLBAR_PADDING);
+ 	gtk_box_pack_start(GTK_BOX(browser->toolbar), print, FALSE, FALSE, BADWOLF_TOOLBAR_PADDING);
++	gtk_box_pack_start(GTK_BOX(browser->toolbar), menu_button, FALSE, FALSE, BADWOLF_TOOLBAR_PADDING); /* Cherrystone */
+ 
+ 	gtk_container_set_focus_child(GTK_CONTAINER(browser->box), browser->toolbar);
+ 	gtk_container_set_focus_child(GTK_CONTAINER(browser->toolbar), browser->location);
+@@ -817,7 +1263,8 @@
  		gtk_entry_set_completion(GTK_ENTRY(browser->location), location_completion);
  	}
  
@@ -201,7 +581,19 @@ diff -ruN a/badwolf.c b/badwolf.c
  	gtk_entry_set_input_purpose(GTK_ENTRY(browser->location), GTK_INPUT_PURPOSE_URL);
  
  	gtk_entry_set_placeholder_text(GTK_ENTRY(browser->search), _("search in current page"));
-@@ -898,6 +995,8 @@
+@@ -825,6 +1272,11 @@
+ 	/* signals for back/forward buttons */
+ 	g_signal_connect(browser->back, "clicked", G_CALLBACK(backCb_clicked), browser);
+ 	g_signal_connect(browser->forward, "clicked", G_CALLBACK(forwardCb_clicked), browser);
++	g_signal_connect(reload, "clicked", G_CALLBACK(cherryCb_reload), browser); /* Cherrystone */
++	g_signal_connect(browser->webView, "notify::is-loading", G_CALLBACK(cherryCb_loading), reload);
++	g_signal_connect(browser->webView, "notify::uri", G_CALLBACK(cherryCb_uri_changed), browser);
++	g_signal_connect(browser->location, "icon-press", G_CALLBACK(cherryCb_star), browser);
++	g_signal_connect(home, "clicked", G_CALLBACK(cherryCb_home), browser);
+ 	/* prevents GtkNotebook from spawning it's context-menu */
+ 	g_signal_connect(
+ 	    browser->back, "button-press-event", G_CALLBACK(widgetCb_drop_button3_event), NULL);
+@@ -898,6 +1350,8 @@
  	                 G_CALLBACK(WebViewCb_load_failed_with_tls_errors),
  	                 browser);
  	g_signal_connect(browser->webView, "load-changed", G_CALLBACK(WebViewCb_load_changed), browser);
@@ -210,7 +602,15 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	/* signals for search widget */
  	g_signal_connect(browser->search, "next-match", G_CALLBACK(SearchEntryCb_next__match), browser);
-@@ -944,6 +1043,7 @@
+@@ -941,9 +1395,15 @@
+ 
+ 	gtk_widget_queue_draw(GTK_WIDGET(notebook));
+ 
++	/* Cherrystone: for the tab saver */
++	g_object_set_data(G_OBJECT(browser->box), "cherry-client", browser);
++	g_object_set_data(G_OBJECT(browser->box), "cherry-seen",
++	                  GSIZE_TO_POINTER((gsize)(g_get_monotonic_time() / G_USEC_PER_SEC)));
++
  	if(auto_switch)
  	{
  		gtk_notebook_set_current_page(notebook, gtk_notebook_page_num(notebook, browser->box));
@@ -218,7 +618,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	}
  
  	return 0;
-@@ -953,7 +1053,7 @@
+@@ -953,7 +1413,7 @@
  new_tabCb_clicked(GtkButton *UNUSED(new_tab), gpointer user_data)
  {
  	struct Window *window  = (struct Window *)user_data;
@@ -227,7 +627,108 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	badwolf_new_tab(GTK_NOTEBOOK(window->notebook), browser, TRUE);
  }
-@@ -1082,8 +1182,12 @@
+@@ -975,10 +1435,100 @@
+ 	struct Window *window = (struct Window *)user_data;
+ 	GtkWidget *label      = gtk_notebook_get_tab_label(notebook, page);
+ 
++	cherry_tab_wake(notebook, page); /* Cherrystone: tab saver */
++
+ 	// TODO: Maybe find a better way to store the title
+ 	gtk_window_set_title(GTK_WINDOW(window->main_window), gtk_widget_get_tooltip_text(label));
+ }
+ 
++/* Cherrystone: tab saver. A tab you haven't looked at for 10 minutes goes to
++ * sleep: its page is unloaded to free memory (old laptops have 1 GB), and it
++ * comes back, with its back and forward history, when you click the tab.
++ * Tabs playing sound or still loading are left alone, and so is everything
++ * when there's plenty of memory free. ~/.config/cherrystone/no-tabsaver
++ * turns it off (Settings > Battery and memory). */
++#define CHERRY_SLEEP_AFTER (10 * 60)
++
++static gint64
++cherry_mem_available_mb(void)
++{
++	gchar *meminfo = NULL;
++	gint64 kb      = -1;
++	if(g_file_get_contents("/proc/meminfo", &meminfo, NULL, NULL))
++	{
++		const gchar *line = strstr(meminfo, "MemAvailable:");
++		if(line != NULL) kb = g_ascii_strtoll(line + strlen("MemAvailable:"), NULL, 10);
++		g_free(meminfo);
++	}
++	return kb < 0 ? -1 : kb / 1024;
++}
++
++static gboolean
++cherry_tab_saver(gpointer user_data)
++{
++	struct Window *window = (struct Window *)user_data;
++	GtkNotebook *notebook = GTK_NOTEBOOK(window->notebook);
++	gint64 now            = g_get_monotonic_time() / G_USEC_PER_SEC;
++	gint current          = gtk_notebook_get_current_page(notebook);
++
++	/* the tab you're looking at counts as seen */
++	if(current >= 0)
++		g_object_set_data(G_OBJECT(gtk_notebook_get_nth_page(notebook, current)), "cherry-seen",
++		                  GSIZE_TO_POINTER((gsize)now));
++
++	gchar *off       = g_build_filename(g_get_user_config_dir(), "cherrystone", "no-tabsaver", NULL);
++	gboolean enabled = !g_file_test(off, G_FILE_TEST_EXISTS);
++	g_free(off);
++	gint64 free_mb = cherry_mem_available_mb();
++	if(!enabled || free_mb < 0 || free_mb > 1536) return G_SOURCE_CONTINUE;
++
++	for(gint i = 0; i < gtk_notebook_get_n_pages(notebook); i++)
++	{
++		if(i == current) continue;
++		GtkWidget *page        = gtk_notebook_get_nth_page(notebook, i);
++		struct Client *browser = g_object_get_data(G_OBJECT(page), "cherry-client");
++		if(browser == NULL || g_object_get_data(G_OBJECT(page), "cherry-asleep") != NULL) continue;
++		gint64 seen = (gint64)GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(page), "cherry-seen"));
++		if(now - seen < CHERRY_SLEEP_AFTER) continue;
++		const gchar *uri = webkit_web_view_get_uri(browser->webView);
++		if(uri == NULL || !(g_str_has_prefix(uri, "http://") || g_str_has_prefix(uri, "https://")))
++			continue;
++		if(webkit_web_view_is_playing_audio(browser->webView) ||
++		   webkit_web_view_is_loading(browser->webView))
++			continue;
++
++		WebKitWebViewSessionState *state = webkit_web_view_get_session_state(browser->webView);
++		g_object_set_data_full(G_OBJECT(page), "cherry-asleep", state,
++		                       (GDestroyNotify)webkit_web_view_session_state_unref);
++		webkit_web_view_load_uri(browser->webView, "about:blank");
++		GtkWidget *label = gtk_notebook_get_tab_label(notebook, page);
++		if(label != NULL) gtk_widget_set_opacity(label, 0.5); /* asleep: a faded tab */
++	}
++	return G_SOURCE_CONTINUE;
++}
++
++/* Cherrystone: clicking a sleeping tab wakes it up where it was */
++static void
++cherry_tab_wake(GtkNotebook *notebook, GtkWidget *page)
++{
++	g_object_set_data(G_OBJECT(page), "cherry-seen",
++	                  GSIZE_TO_POINTER((gsize)(g_get_monotonic_time() / G_USEC_PER_SEC)));
++	struct Client *browser           = g_object_get_data(G_OBJECT(page), "cherry-client");
++	WebKitWebViewSessionState *state = g_object_steal_data(G_OBJECT(page), "cherry-asleep");
++	if(browser == NULL || state == NULL) return;
++
++	webkit_web_view_restore_session_state(browser->webView, state);
++	webkit_web_view_session_state_unref(state);
++	WebKitBackForwardListItem *item =
++	    webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(browser->webView));
++	if(item != NULL)
++		webkit_web_view_go_to_back_forward_list_item(browser->webView, item);
++	else
++		webkit_web_view_reload(browser->webView);
++	GtkWidget *label = gtk_notebook_get_tab_label(notebook, page);
++	if(label != NULL) gtk_widget_set_opacity(label, 1.0);
++}
++
+ void
+ content_managerCb_ready(GObject *UNUSED(store), GAsyncResult *result, gpointer user_data)
+ {
+@@ -1082,8 +1632,12 @@
  	g_object_ref(bookmarks_completion_model);
  
  	window->main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -241,7 +742,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  	window->downloads_tab   = badwolf_downloads_tab_new();
  	window->content_manager = webkit_user_content_manager_new();
  
-@@ -1107,7 +1211,7 @@
+@@ -1107,7 +1661,7 @@
  	gtk_window_set_default_size(
  	    GTK_WINDOW(window->main_window), BADWOLF_DEFAULT_WIDTH, BADWOLF_DEFAULT_HEIGHT);
  	gtk_window_set_role(GTK_WINDOW(window->main_window), "browser");
@@ -250,7 +751,7 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	gchar *provider_path_app = g_build_filename(DATADIR, "interface.css", NULL);
  	/* flawfinder: ignore, just a presence check */
-@@ -1136,7 +1240,7 @@
+@@ -1136,7 +1690,7 @@
  	}
  	g_free(provider_path_user);
  
@@ -259,9 +760,11 @@ diff -ruN a/badwolf.c b/badwolf.c
  
  	gtk_notebook_set_action_widget(GTK_NOTEBOOK(window->notebook), window->new_tab, GTK_PACK_END);
  	gtk_notebook_set_scrollable(GTK_NOTEBOOK(window->notebook), TRUE);
-@@ -1155,11 +1259,11 @@
+@@ -1154,12 +1708,13 @@
+ 	g_signal_connect(window->main_window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
  	g_signal_connect(window->new_tab, "clicked", G_CALLBACK(new_tabCb_clicked), window);
  	g_signal_connect(window->notebook, "switch-page", G_CALLBACK(notebookCb_switch__page), window);
++	g_timeout_add_seconds(60, cherry_tab_saver, window); /* Cherrystone: tab saver */
  
 -	gtk_widget_show(window->new_tab);
 +	gtk_widget_show(window->new_tab); /* Cherrystone: the "+" for a new tab, at the end of the tabs */
@@ -273,9 +776,8 @@ diff -ruN a/badwolf.c b/badwolf.c
  	else
  		for(int i = 1; i < argc; ++i)
  			badwolf_new_tab(GTK_NOTEBOOK(window->notebook), new_browser(window, argv[i], NULL), FALSE);
-diff -ruN a/downloads.c b/downloads.c
 --- a/downloads.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/downloads.c	2026-11-29 17:23:23.411167116 -0800
++++ b/downloads.c	2026-12-07 07:23:57.957176034 -0800
 @@ -193,6 +193,7 @@
  	gtk_widget_set_name(scrolled_window, "browser__scrollwin_downloads");
  	gtk_container_add(GTK_CONTAINER(scrolled_window), window->downloads_tab);
@@ -306,9 +808,8 @@ diff -ruN a/downloads.c b/downloads.c
  
  	gtk_widget_show_all(tab_box);
  }
-diff -ruN a/keybindings.c b/keybindings.c
 --- a/keybindings.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/keybindings.c	2026-11-29 17:23:23.412033270 -0800
++++ b/keybindings.c	2026-12-07 07:23:58.046087232 -0800
 @@ -84,6 +84,7 @@
  		{
  			switch(((GdkEventKey *)event)->keyval)
@@ -337,10 +838,23 @@ diff -ruN a/keybindings.c b/keybindings.c
  				gtk_widget_grab_focus(browser->search);
  				return TRUE;
  			case GDK_KEY_l:
-@@ -109,6 +122,12 @@
+@@ -109,6 +122,25 @@
  			case GDK_KEY_0:
  				webkit_web_view_set_zoom_level(WEBKIT_WEB_VIEW(browser->webView), 1);
  				return TRUE;
++			case GDK_KEY_plus: /* Cherrystone: zoom, like other browsers */
++			case GDK_KEY_equal:
++			case GDK_KEY_KP_Add:
++				webkit_web_view_set_zoom_level(
++				    WEBKIT_WEB_VIEW(browser->webView),
++				    MIN(3.0, webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(browser->webView)) * 1.1));
++				return TRUE;
++			case GDK_KEY_minus:
++			case GDK_KEY_KP_Subtract:
++				webkit_web_view_set_zoom_level(
++				    WEBKIT_WEB_VIEW(browser->webView),
++				    MAX(0.3, webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(browser->webView)) / 1.1));
++				return TRUE;
 +			case GDK_KEY_Tab: /* Cherrystone: usual browser key */
 +				gtk_notebook_next_page(notebook);
 +				return TRUE;
@@ -350,7 +864,7 @@ diff -ruN a/keybindings.c b/keybindings.c
  			case GDK_KEY_p:
  				webkit_print_operation_run_dialog(webkit_print_operation_new(browser->webView),
  				                                  GTK_WINDOW(browser->window->main_window));
-@@ -126,7 +145,7 @@
+@@ -126,7 +158,7 @@
  				gtk_notebook_prev_page(notebook);
  				return TRUE;
  			case GDK_KEY_t:
@@ -359,7 +873,7 @@ diff -ruN a/keybindings.c b/keybindings.c
  				return TRUE;
  			}
  		}
-@@ -142,11 +161,13 @@
+@@ -142,11 +174,13 @@
  
  		switch(((GdkEventKey *)event)->keyval)
  		{
@@ -377,9 +891,8 @@ diff -ruN a/keybindings.c b/keybindings.c
  			return TRUE;
  		}
  		if((((GdkEventKey *)event)->keyval >= GDK_KEY_0) &&
-diff -ruN a/uri.c b/uri.c
 --- a/uri.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/uri.c	2026-11-29 17:23:23.413955438 -0800
++++ b/uri.c	2026-12-07 07:23:57.957878742 -0800
 @@ -2,6 +2,7 @@
  // SPDX-FileCopyrightText: 2019-2022 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause

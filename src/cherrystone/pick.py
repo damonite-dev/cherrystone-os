@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-# Photos and Media Player, opened without a file: pick one first.
+# Photos, opened without a file: pick one first.
 #   cherrystone-photos [FILE]   picture viewer (gpicview); no FILE: pick a picture
-#   cherrystone-media [FILE]    media player (mpv); no FILE: pick a video or song
-#   cherrystone-media --add     (O in the player) pick another file and play it
-# Installed twice (as cherrystone-photos and cherrystone-media); the name
-# says which one it is.
+# (The media code below is from before 0.5; Media Player is media.py now.)
 import json
 import os
 import socket

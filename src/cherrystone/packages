@@ -44,6 +44,9 @@ pcmanfm        # files
 lxterminal     # terminal
 mousepad       # text editor
 xclip          # copy screenshots
+xprop          # the snipping tool finds windows
+rsync          # Backup to USB: only copies what's new
+libqrencode-tools  # Phone transfer: the QR code
 gpicview       # image viewer
 mpv            # media player
 htop           # task manager (in the terminal)
@@ -59,9 +62,11 @@ xinput                   # touchpad settings
 bluez bluez-openrc blueman
 linux-firmware-rtl_bt linux-firmware-qca
 
-# The browser: Badwolf, a small WebKit browser (Safari's engine), with
-# GStreamer for video. Cherrystone builds its own Badwolf with JavaScript on
-# (see mkiso.sh).
+# The browsers: Firefox (ESR, the long-lived version) on computers with
+# 1.5 GB of memory or more, so every site works; Badwolf, a small WebKit
+# browser (Safari's engine), on smaller ones. GStreamer plays Badwolf's
+# videos. Cherrystone builds its own Badwolf with JavaScript on (mkiso.sh).
+firefox-esr
 badwolf
 ca-certificates glib-networking # secure (https) websites
 gst-plugins-good gst-libav

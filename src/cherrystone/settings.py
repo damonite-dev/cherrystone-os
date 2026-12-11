@@ -3,7 +3,7 @@
 #   cherrystone-settings            Settings
 #   cherrystone-settings advanced   the rarely needed things
 #   cherrystone-settings quick      quick settings, above the clock (click the clock)
-import os, re, sys, signal, subprocess, time
+import os, re, sys, json, signal, subprocess, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
@@ -13,18 +13,18 @@ GUEST = os.environ.get("USER") == "guest"
 CSS = b"""
 window.cherry { background: #ffffff; }
 window.pop { border-top: 3px solid #d81e3c; }
-.title { font-size: 24px; font-weight: 300; color: #202124; }
-.clock { font-size: 34px; font-weight: 300; color: #202124; }
+.title { font-size: 18pt; font-weight: 300; color: #202124; }
+.clock { font-size: 25.5pt; font-weight: 300; color: #202124; }
 .sub { color: #5f6368; }
-.small { font-size: 9px; color: #3c4043; }
+.small { font-size: 8.5pt; color: #3c4043; }
 button.tile { background: none; background-image: none; border: none; border-radius: 0;
               padding: 6px 10px; box-shadow: none; }
 /* the same size in every state, and only the background fades (no growing text) */
 button.tile, button.tile:hover, button.tile:active, button.tile:focus {
               transition: background-color 150ms ease-out; -gtk-icon-transform: none; }
 button.tile label, button.tile:hover label, button.tile:active label, button.tile:focus label {
-              font-size: 15px; font-weight: 300; transition: none; }
-.title { font-size: 34px; }
+              font-size: 11pt; font-weight: 300; transition: none; }
+.title { font-size: 25.5pt; }
 button.tile:hover { background: #fde4e8; }
 button.tile label { color: #202124; }
 button.round { background: #f1f3f4; background-image: none; border: none; border-radius: 24px;
@@ -39,6 +39,11 @@ scale slider { background: #ffffff; border: 2px solid #d81e3c; }
 button { transition: background-color 150ms ease-out, color 150ms ease-out; }
 button.tile:active, button.round:active { background: #f9c9d2; }
 button.round.on:active { background: #b3122f; }
+.note { background: #f1f3f4; border-left: 3px solid #d81e3c; padding: 8px 12px; }
+.note .app { font-size: 8.5pt; color: #5f6368; }
+.note .what { font-weight: bold; color: #202124; }
+.note .body { color: #3c4043; }
+.head { font-weight: bold; color: #202124; }
 """
 
 
@@ -100,15 +105,18 @@ EVERYDAY = [
     ("Bluetooth", "preferences-system-bluetooth bluetooth", "cherrystone-bluetooth"),
     ("Sound", "preferences-desktop-sound multimedia-volume-control audio-volume-high", "cherrystone-slider volume"),
     ("Display", "preferences-desktop-display video-display", "cherrystone-display"),
+    ("Battery and memory", "preferences-system-power battery", "cherrystone-battery"),
     ("Personalize", "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", "cherrystone-wallpaper"),
     ("Name and picture", "preferences-desktop-user user-info avatar-default", "cherrystone-profile"),
     ("Password", "preferences-desktop-user-password dialog-password system-lock-screen", "cherrystone-lockpass"),
     ("Keyboard and time", "preferences-desktop-keyboard input-keyboard", "cherrystone-welcome --settings"),
     ("Touchpad", "input-touchpad preferences-desktop-peripherals", "cherrystone-touchpad"),
     ("Home page", "user-home web-browser", "cherrystone-tiles"),
+    ("Browser", "web-browser firefox", "cherrystone-ui browser"),
     ("About", "help-about dialog-information", "cherrystone-about"),
 ]
 ADVANCED = [
+    ("Backup", "drive-removable-media", "cherrystone-backup-app"),
     ("Save my stuff", "drive-removable-media", "cherrystone-save"),
     ("Reset", "edit-clear-all edit-clear", "cherrystone-reset"),
     ("Shortcuts", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
@@ -119,7 +127,7 @@ ADVANCED = [
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
 if LIVE:
     EVERYDAY.insert(0, ("Install", "system-software-install drive-harddisk", "cherrystone-installer"))
-GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Touchpad", "About")]
+GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "About")]
 
 
 def settings(start):
@@ -234,7 +242,8 @@ def round_button(label, icons, action, on=False, close=None):
     box.pack_start(b, False, False, 0)
     lab = Gtk.Label(label=label)
     lab.get_style_context().add_class("small")
-    lab.set_ellipsize(3)  # end
+    lab.set_line_wrap(True)   # "Battery saver" on two lines rather than cut off
+    lab.set_justify(Gtk.Justification.CENTER)
     lab.set_max_width_chars(10)
     box.pack_start(lab, False, False, 0)
     return box
@@ -290,12 +299,71 @@ def quick():
         top.pack_end(icon("battery-good-symbolic battery-full-symbolic", 18), False, False, 0)
     box.pack_start(top, False, False, 0)
 
+    # Notifications: the latest three, newest first (the rest: See all)
+    try:
+        notes = json.loads(out("dunstctl history"))["data"][0]
+    except Exception:
+        notes = []
+    notes = [n for n in notes if n.get("appname", {}).get("data") != "osd"]
+    nbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    head = Gtk.Box(spacing=4)
+    hl = Gtk.Label(label="Notifications", xalign=0)
+    hl.get_style_context().add_class("head")
+    head.pack_start(hl, True, True, 0)
+    if len(notes) > 3:
+        more = Gtk.Button(label="See all %d" % len(notes))
+        more.get_style_context().add_class("link")
+        more.connect("clicked", lambda *_: (run("cherrystone-notifications"), shut()))
+        head.pack_end(more, False, False, 0)
+    if notes:
+        clear = Gtk.Button(label="Clear all")
+        clear.get_style_context().add_class("link")
+
+        def clear_all(*_):
+            run("dunstctl history-clear")
+            for c in nbox.get_children()[1:]:
+                nbox.remove(c)
+            nothing = Gtk.Label(label="No notifications", xalign=0)
+            nothing.get_style_context().add_class("sub")
+            nbox.pack_start(nothing, False, False, 0)
+            nothing.show()
+            clear.hide()
+            if len(notes) > 3:
+                more.hide()
+            win.resize(1, 1)                   # shrink, then stay sitting on the shelf
+            GLib.idle_add(place)
+        clear.connect("clicked", clear_all)
+        head.pack_end(clear, False, False, 0)
+    nbox.pack_start(head, False, False, 0)
+    if not notes:
+        nothing = Gtk.Label(label="No notifications", xalign=0)
+        nothing.get_style_context().add_class("sub")
+        nbox.pack_start(nothing, False, False, 0)
+    for n in notes[:3]:
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        card.get_style_context().add_class("note")
+        for text, cls in ((n.get("appname", {}).get("data", ""), "app"),
+                          (n.get("summary", {}).get("data", ""), "what"),
+                          (re.sub(r"<[^>]*>", "", n.get("body", {}).get("data", "")).strip(), "body")):
+            if text:
+                lab = Gtk.Label(label=text, xalign=0)
+                lab.set_line_wrap(True)
+                lab.set_max_width_chars(40)
+                lab.set_lines(2)
+                lab.set_ellipsize(3)           # Pango.EllipsizeMode.END
+                lab.get_style_context().add_class(cls)
+                card.pack_start(lab, False, False, 0)
+        nbox.pack_start(card, False, False, 0)
+    box.pack_start(nbox, False, False, 0)
+    box.pack_start(Gtk.Separator(), False, False, 0)
+
     net, connected = network()
     paused = out("dunstctl is-paused") == "true"
 
     def toggle_dnd():
         run("dunstctl set-paused toggle")
     row = Gtk.Grid(column_spacing=8, column_homogeneous=True)
+    saver = out("cherrystone-batterysaver status") == "on"
     for i, w in enumerate([
         round_button(net, "network-wired-symbolic" if net == "Wired" else "network-wireless-signal-excellent-symbolic" if connected
                      else "network-wireless-offline-symbolic", "cherrystone-wifi", connected, shut),
@@ -303,6 +371,8 @@ def quick():
         round_button("Do not disturb" if paused else "Notifications",
                      "notifications-disabled-symbolic" if paused else "preferences-system-notifications-symbolic",
                      "cherrystone-notifications", paused, shut),
+    ] + ([round_button("Battery saver", "battery-caution-symbolic battery-low-symbolic",
+                       "cherrystone-batterysaver toggle", saver, shut)] if bat else []) + [
         round_button("Settings", "emblem-system-symbolic", "cherrystone-settings", False, shut),
     ]):
         row.attach(w, i, 0, 1, 1)
@@ -311,7 +381,6 @@ def quick():
     ctl = mixer()
     if ctl:
         info = out("amixer sget %s" % ctl)
-        import re
         m = re.search(r"\[(\d+)%\]", info)
         vol = int(m.group(1)) if m else 50
         box.pack_start(slider("audio-volume-high-symbolic", vol,
@@ -337,13 +406,21 @@ def quick():
         bottom.attach(w, i, 0, 1, 1)
     box.pack_start(bottom, False, False, 0)
 
+    def place():
+        w, h = win.get_size()
+        disp = Gdk.Display.get_default()
+        mon = disp.get_primary_monitor() or disp.get_monitor(0)
+        g = mon.get_geometry()
+        try:
+            shelf = int(40 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
+        except ValueError:
+            shelf = 40
+        win.move(g.x + g.width - w, g.y + g.height - h - shelf)   # sits on the shelf
+        return False
+
     win.add(box)
     win.show_all()
-    w, h = win.get_size()
-    disp = Gdk.Display.get_default()
-    mon = disp.get_primary_monitor() or disp.get_monitor(0)
-    g = mon.get_geometry()
-    win.move(g.x + g.width - w, g.y + g.height - h - 40)   # sits on the shelf
+    place()
     win.present()
     return True
 

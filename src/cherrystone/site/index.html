@@ -57,14 +57,42 @@
   .me img { width: 72px; image-rendering: pixelated; flex: none; margin-top: 6px; }
   .me p { font-size: 20px; font-weight: 300; margin: 0 0 12px; }
 
-  /* the tour: a screenshot and a few sentences, swapping sides */
-  .row { display: grid; grid-template-columns: 1.5fr 1fr; gap: 40px; align-items: center; margin-top: 44px; }
-  .row.flip { grid-template-columns: 1fr 1.5fr; }
-  .row.flip img { order: 2; }
-  .row img { width: 100%; display: block; border: 1px solid var(--line); }
-  .row h3 { font-size: 24px; font-weight: 400; margin: 0 0 8px; }
-  .row p { margin: 0; color: #444; }
-  .also { margin-top: 44px; color: #444; }
+  /* the tour: live tiles, like a Windows 8 start screen. Each tile has a few
+     faces and slides to the next one every few seconds. */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 160px; gap: 8px; margin-top: 30px; }
+  .tile { position: relative; overflow: hidden; color: #ffffff; background: var(--cherry);
+          box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: transform 150ms ease-out, background-color 900ms; }
+  .tile:hover { transform: translateY(-3px); }
+  .tile.wide { grid-column: span 2; }
+  .tile.big { grid-column: span 2; grid-row: span 2; }
+  .face { position: absolute; inset: 0; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end;
+          transform: translateY(100%); transition: transform 700ms cubic-bezier(.1, .9, .2, 1); }
+  .face.on { transform: none; }
+  .face.off { transform: translateY(-100%); }
+  .face b { display: block; font-size: 52px; font-weight: 200; letter-spacing: -1.5px; line-height: 1; }
+  .face span { font-size: 15px; margin-top: 6px; opacity: .92; }
+  .face.pic { padding: 0; }
+  .face.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+  .face.pic span { position: absolute; left: 0; bottom: 0; margin: 0; padding: 6px 12px; background: rgba(0,0,0,.6); }
+  .face .st { width: 48px; height: 52px; image-rendering: pixelated; margin-bottom: auto; }
+  .dark { background: #1a1a1a; }
+  .green { background: #2e9b4f; }
+  .blue { background: #2b6fd6; }
+  .purple { background: #6b4bc9; }
+  .orange { background: #e0701c; }
+  .teal { background: #0f8f8a; }
+  .light { background: #f1f3f4; color: var(--ink); cursor: pointer; }
+  .light .face { align-items: center; justify-content: center; }
+  .light .face img { width: 96px; height: 104px; image-rendering: pixelated; }
+  .light .face span { margin-top: 8px; }
+
+  /* Stony pops up by the headings as you scroll to them */
+  h2 .pop { width: 48px; height: 52px; image-rendering: pixelated; vertical-align: -10px; margin-right: 12px;
+            opacity: 0; transform: translateY(18px) scale(.5); }
+  h2 .pop.in { opacity: 1; transform: none;
+               transition: opacity 300ms, transform 500ms cubic-bezier(.2, .9, .3, 1.5); }
+  h2:hover .pop.in { animation: hop 400ms ease-out; }
+  @keyframes hop { 40% { transform: translateY(-10px); } }
 
   ul { padding-left: 20px; margin: 0; }
   li { margin-bottom: 8px; }
@@ -96,11 +124,16 @@
     h2 { font-size: 28px; }
     .me p { font-size: 18px; }
     .me img { width: 48px; }
-    .row, .row.flip { grid-template-columns: 1fr; gap: 14px; margin-top: 34px; }
-    .row.flip img { order: 0; }
+    .tiles { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 130px; }
+    .face { padding: 12px 14px; }
+    .face b { font-size: 32px; letter-spacing: -1px; }
+    .face span { font-size: 13px; line-height: 1.35; }
     .two { grid-template-columns: 1fr; gap: 40px; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .face, .tile, h2 .pop.in { transition: none; animation: none; }
+  }
 </style>
 </head>
 <body>
@@ -118,7 +151,7 @@
     <div class="hero">
       <div>
         <h1>Cherrystone</h1>
-        <p class="lead">Cherrystone is an OS meant for older computers.</p>
+        <p class="lead">Cherrystone is an OS for computers that got left behind by modern companys. It comes with a browser and some other extras. And its FREE! Its suprisingly easy to use, and cant really break. No account needed.</p>
       </div>
       <div class="get" id="download">
         <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.4-beta/cherrystone-x86.iso">Download 0.4 beta</a>
@@ -146,42 +179,56 @@
   </section>
 
   <section id="tour">
-    <h2>What's in it</h2>
+    <h2><img class="pop" src="img/stony/excited.png" alt="">What's in it</h2>
 
-    <div class="row">
-      <img src="img/launcher.png" alt="The launcher, in dark mode">
-      <div>
-        <h3>Apps</h3>
-        <p>The browser comes with an ad blocker, which helps a lot on slow machines. Spotify, Discord, WhatsApp, Office,
-          Canva and Scratch are one click to add.</p>
+    <div class="tiles">
+      <div class="tile big dark">
+        <div class="face pic"><img src="img/home.png" alt="The home page"><span>the home page</span></div>
+        <div class="face pic"><img src="img/launcher.png" alt="The launcher"><span>the launcher</span></div>
+        <div class="face pic"><img src="img/settings.png" alt="Settings"><span>settings</span></div>
+        <div class="face pic"><img src="img/welcome.png" alt="The first start"><span>first start</span></div>
+        <div class="face pic"><img src="img/sign-in.png" alt="The sign-in screen"><span>sign in</span></div>
+      </div>
+      <div class="tile dark">
+        <div class="face"><b>1 GB</b><span>of RAM is enough</span></div>
+        <div class="face"><b>2008</b><span>PCs from about 2008 or newer</span></div>
+        <div class="face"><b>32 or 64</b><span>bit, both work</span></div>
+      </div>
+      <div class="tile green">
+        <div class="face"><b>$0</b><span>it's free</span></div>
+        <div class="face"><b>no account</b><span>nothing to sign up for</span></div>
+      </div>
+      <div class="tile wide" id="accent">
+        <div class="face"><b>7 colours</b><span>pick your accent colour, light or dark mode</span></div>
+      </div>
+      <div class="tile wide blue">
+        <div class="face"><b>Notes</b><span>apps</span></div>
+        <div class="face"><b>Paint</b><span>apps</span></div>
+        <div class="face"><b>Calculator</b><span>apps</span></div>
+        <div class="face"><b>Photos</b><span>apps</span></div>
+        <div class="face"><span>Spotify, Discord, WhatsApp, Office, Canva and Scratch are one click to add</span></div>
+      </div>
+      <div class="tile light" id="stony" title="click him">
+        <div class="face on"><img src="img/stony/happy.png" alt="Stony"><span>Stony</span></div>
+      </div>
+      <div class="tile purple">
+        <div class="face"><b>Firefox</b><span>with an ad blocker</span></div>
+        <div class="face"><b>Cherry Run</b><span>a game for when there's no wifi</span></div>
+      </div>
+      <div class="tile wide orange">
+        <div class="face"><b>can't really break</b><span>a password, guest mode and a reset button</span></div>
+        <div class="face"><img class="st" src="img/stony/sad.png" alt=""><b>Recovery</b><span>for when it won't start</span></div>
+      </div>
+      <div class="tile wide teal">
+        <div class="face"><b>first start</b><span>it asks a few things the first time and that's it</span></div>
+        <div class="face"><b>USB stick</b><span>run it off a stick, and it can save your files on there</span></div>
       </div>
     </div>
-
-    <div class="row flip">
-      <img src="img/settings.png" alt="Settings, in dark mode">
-      <div>
-        <h3>Settings</h3>
-        <p>Light or dark mode, seven accent colours, a password, and a guest mode for when someone borrows it.
-          If you break something, you can reset it here.</p>
-      </div>
-    </div>
-
-    <div class="row">
-      <img src="img/welcome.png" alt="The setup screen you see the first time">
-      <div>
-        <h3>First start</h3>
-        <p>It asks a few things the first time and that's it. If you run it off a USB stick, it remembers
-          your answers and can save your files on the stick.</p>
-      </div>
-    </div>
-
-    <p class="also narrow">There's also Notes, a calculator, Paint, Photos, a media player, a game called
-      Cherry Run that you play in the browser when you have no wifi, and Recovery for when it won't boot.</p>
   </section>
 
   <section class="two">
     <div>
-      <h2>New in 0.4</h2>
+      <h2><img class="pop" src="img/stony/happy.png" alt="">New in 0.4</h2>
       <ul>
         <li>A real installer: language, keyboard, time zone, account, then the disk, with Stony showing the way</li>
         <li>Try your keyboard and search for your time zone before you pick</li>
@@ -191,7 +238,7 @@
       </ul>
     </div>
     <div class="known">
-      <h2>Known problems</h2>
+      <h2><img class="pop" src="img/stony/sad.png" alt="">Known problems</h2>
       <ul>
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
         <li>If you are running 0.2 or below (very unlikely), it can't find this update by itself. Start from a 0.4 stick, choose Recovery, then Repair.</li>
@@ -202,7 +249,7 @@
   </section>
 
   <section id="install" class="narrow">
-    <h2>Install</h2>
+    <h2><img class="pop" src="img/stony/thinking.png" alt="">Install</h2>
     <ol>
       <li>Write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
@@ -214,7 +261,7 @@
   </section>
 
   <section id="faq" class="narrow">
-    <h2>Questions</h2>
+    <h2><img class="pop" src="img/stony/surprised.png" alt="">Questions</h2>
     <dl>
       <dt>What do I need?</dt>
       <dd>A PC from about 2008 or newer (i recommend newer than that) with 1 GB of RAM, and a USB stick of 1 GB or more.</dd>
@@ -241,6 +288,50 @@
   </footer>
 
 </div>
+
+<script>
+(function () {
+  var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // live tiles: each one slides to its next face every few seconds, at its own pace
+  Array.prototype.forEach.call(document.querySelectorAll(".tile"), function (tile) {
+    var faces = tile.querySelectorAll(".face"), i = 0;
+    faces[0].classList.add("on");
+    if (faces.length < 2 || still) return;
+    setTimeout(function next() {
+      var a = faces[i], b = faces[i = (i + 1) % faces.length];
+      b.style.transition = "none"; b.classList.remove("off", "on"); void b.offsetWidth; b.style.transition = "";
+      a.classList.remove("on"); a.classList.add("off");
+      b.classList.add("on");
+      setTimeout(next, 3500 + Math.random() * 3000);
+    }, 1500 + Math.random() * 4000);
+  });
+
+  // the colour tile goes through the real accent colours
+  var ACCENTS = ["#d81e3c", "#2b6fd6", "#2e9b4f", "#e0701c", "#6b4bc9", "#0f8f8a", "#c43e8a"], c = 0;
+  if (!still) setInterval(function () { document.getElementById("accent").style.backgroundColor = ACCENTS[c = (c + 1) % 7]; }, 2200);
+
+  // Stony's tile: click him and he changes mood
+  var MOODS = ["happy", "excited", "wink", "laughing", "cool", "love", "surprised", "thinking", "sleepy"], m = 0;
+  var face = document.querySelector("#stony img");
+  document.getElementById("stony").addEventListener("click", function () {
+    face.src = "img/stony/" + MOODS[m = (m + 1) % MOODS.length] + ".png";
+  });
+
+  // Stony pops up by each heading the first time you scroll to it
+  var pops = document.querySelectorAll("h2 .pop");
+  if (!("IntersectionObserver" in window) || still) {
+    Array.prototype.forEach.call(pops, function (el) { el.classList.add("in"); });
+    return;
+  }
+  var seen = new IntersectionObserver(function (list) {
+    list.forEach(function (e) {
+      if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+    });
+  }, { rootMargin: "0px 0px -15% 0px" });
+  Array.prototype.forEach.call(pops, function (el) { seen.observe(el); });
+})();
+</script>
 
 </body>
 </html>

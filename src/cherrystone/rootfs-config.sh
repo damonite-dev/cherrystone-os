@@ -109,14 +109,20 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-browser <<'EOF'
 #!/bin/sh
-# Opens a browser window (Badwolf).
-# NetSurf; each falls back to the other if its browser is missing.
+# Opens a browser window: Firefox on computers with 1.5 GB of memory or
+# more, Badwolf (much lighter) on smaller ones. ~/.config/cherrystone/browser
+# ("firefox" or "badwolf") picks one by hand. Each falls back to the other.
 # With --keep it reopens the browser whenever it is closed (kiosk style).
-if [ "$(cherrystone-mode)" = lite ]; then
-	browsers="badwolf"
-else
-	browsers="badwolf"
-fi
+mem="$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)"
+case "$(cat ~/.config/cherrystone/browser 2>/dev/null)" in
+	firefox) browsers="firefox-esr badwolf" ;;
+	badwolf) browsers="badwolf firefox-esr" ;;
+	*)	if [ "$(cherrystone-mode)" != lite ] && [ "${mem:-0}" -ge 1400 ]; then
+			browsers="firefox-esr badwolf"
+		else
+			browsers="badwolf firefox-esr"
+		fi ;;
+esac
 home="file://$HOME/.local/share/cherrystone/home.html"
 [ -f "$HOME/.local/share/cherrystone/home.html" ] || cherrystone-home
 # New tabs open the Cherrystone home page (Cherrystone's Badwolf reads this);
@@ -141,9 +147,52 @@ open_browser() {
 		fi
 	done
 }
+# --preload (while the sign-in screen is up): read the browser's biggest
+# files into memory, so it opens fast after signing in. Reading only, nothing
+# runs, so nothing can show before you've signed in. (Memory used this way is
+# given back whenever something else needs it.)
+if [ "$1" = --preload ]; then
+	for b in $browsers; do
+		case "$b" in
+			firefox-esr) set -- /usr/lib/firefox-esr/firefox-esr* /usr/lib/firefox-esr/libxul.so \
+				/usr/lib/firefox-esr/omni.ja /usr/lib/firefox-esr/browser/omni.ja ;;
+			badwolf) set -- /usr/bin/badwolf /usr/lib/libwebkit2gtk-4.1.so.0* \
+				/usr/lib/libjavascriptcoregtk-4.1.so.0* /usr/libexec/webkit2gtk-4.1/WebKit* ;;
+		esac
+		[ -e "$1" ] || continue
+		cat "$@" > /dev/null 2>&1
+		exit 0
+	done
+	exit 0
+fi
+# Is a browser window up yet?
+browser_window() {
+	for w in $(xprop -root _NET_CLIENT_LIST 2>/dev/null | sed 's/.*#//; s/,/ /g'); do
+		xprop -id "$w" WM_CLASS 2>/dev/null | grep -qi 'firefox\|badwolf' && return 0
+	done
+	return 1
+}
 if [ "$1" = --keep ]; then shift
 	open_browser "$@"
 	while sleep 1; do open_browser; done
+elif [ $# -eq 0 ]; then
+	# Opening the browser (shelf, launcher, after signing in): it can take a
+	# while on an old computer, so say it's coming, and don't open a second
+	# one if it's clicked again meanwhile
+	lock="/tmp/cherrystone-browser-starting.$(id -u)"
+	if [ -f "$lock" ] && [ -n "$(find "$lock" -mmin -1 2>/dev/null)" ] && ! browser_window; then
+		notify-send -i web-browser -t 3000 -h string:x-dunst-stack-tag:browser \
+			"Opening the browser..." "It's on its way." 2>/dev/null
+		exit 0
+	fi
+	if ! browser_window; then
+		touch "$lock"
+		notify-send -i web-browser -t 4000 -h string:x-dunst-stack-tag:browser \
+			"Opening the browser..." 2>/dev/null
+		( i=0; while [ "$i" -lt 60 ] && ! browser_window; do sleep 1; i=$((i + 1)); done
+		  rm -f "$lock" ) &
+	fi
+	open_browser
 else
 	open_browser "$@"
 fi
@@ -176,12 +225,17 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/openbox/menu.xml <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
 <menu id="root-menu" label="Cherrystone">
-  <item label="Personalize"><action name="Execute"><command>cherrystone-wallpaper</command></action></item>
+  <item label="Web browser"><action name="Execute"><command>cherrystone-browser</command></action></item>
+  <item label="Files"><action name="Execute"><command>pcmanfm</command></action></item>
+  <item label="Settings"><action name="Execute"><command>cherrystone-settings</command></action></item>
+  <separator />
+  <item label="Change wallpaper"><action name="Execute"><command>cherrystone-wallpaper</command></action></item>
   <item label="Display settings"><action name="Execute"><command>cherrystone-display</command></action></item>
+  <item label="Notifications"><action name="Execute"><command>cherrystone-notifications</command></action></item>
   <item label="Widgets on/off"><action name="Execute"><command>cherrystone-widgets toggle</command></action></item>
   <item label="Add a widget"><action name="Execute"><command>cherrystone-widgets add</command></action></item>
   <separator />
-  <item label="Take a screenshot"><action name="Execute"><command>cherrystone-screenshot</command></action></item>
+  <item label="Take a screenshot"><action name="Execute"><command>cherrystone-snip</command></action></item>
   <separator />
   <item label="Lock"><action name="Execute"><command>cherrystone-lock</command></action></item>
   <item label="Sign out"><action name="Exit"><prompt>no</prompt></action></item>
@@ -327,9 +381,13 @@ button:hover { background-color: #e8eaed; }
 button:active, button:checked { background-color: #dadce0; }
 button.flat, button.image-button.flat { background-color: transparent; }
 button.suggested-action, button.suggested-action:hover { color: #ffffff; border-color: transparent; }
+/* Text boxes: filled, with a line underneath that turns cherry while you type */
 entry, spinbutton, combobox entry { background-image: none; background-color: #f1f3f4; border-radius: 0;
-	border: 1px solid transparent; }
-entry:focus, spinbutton:focus { background-color: #ffffff; border-color: #d81e3c; }
+	border: none; border-bottom: 2px solid #dadce0; }
+entry:focus, spinbutton:focus { background-color: #f1f3f4; border-bottom-color: #d81e3c; }
+/* A little more room in buttons with words; lists light up under the mouse */
+button.text-button { padding: 6px 16px; }
+list row:hover:not(:selected) { background-color: #f1f3f4; }
 check, radio { background-image: none; background-color: #ffffff; border: 2px solid #5f6368; border-radius: 0; }
 radio { border-radius: 100px; }
 check:checked, radio:checked { border-color: #d81e3c; color: #ffffff; }
@@ -398,7 +456,7 @@ rules = (
         offset-y = { duration = 0.3; start = 40; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; }
     ); },
   # Big windows (the browser, videos) and the lock screen just appear: fast
-  { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'i3lock' || window_type = 'desktop'";
+  { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'i3lock' || class_g = 'CherrySnip' || window_type = 'desktop'";
     animations = (); fade = false; }
 );
 EOF
@@ -414,8 +472,10 @@ EOF
 # background switches to an empty one and it looks like everything vanished.
 cat > "$tmp"/tmp/cs-keys.xml <<'EOF'
     <keybind key="Super_L"><action name="Execute"><command>cherrystone-launcher</command></action></keybind>
-    <keybind key="Print"><action name="Execute"><command>cherrystone-screenshot</command></action></keybind>
-    <keybind key="S-Print"><action name="Execute"><command>cherrystone-screenshot area</command></action></keybind>
+    <keybind key="Print"><action name="Execute"><command>cherrystone-snip</command></action></keybind>
+    <keybind key="W-S-s"><action name="Execute"><command>cherrystone-snip</command></action></keybind>
+    <keybind key="S-Print"><action name="Execute"><command>cherrystone-screenshot</command></action></keybind>
+    <keybind key="A-Print"><action name="Execute"><command>cherrystone-screenshot window</command></action></keybind>
     <keybind key="C-A-t"><action name="Execute"><command>cherrystone-terminal</command></action></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>cherrystone-volume up</command></action></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>cherrystone-volume down</command></action></keybind>
@@ -447,7 +507,7 @@ if [ -f "$tmp"/etc/xdg/openbox/rc.xml ]; then
 fi
 rm -f "$tmp"/tmp/cs-keys.xml "$tmp"/tmp/cs-apps.xml
 
-# App launcher: a grid of apps with a search box, opened from the cherry
+# Start menu: a grid of app tiles with a search box, opened from the cherry
 # button or the Super key. Typing something that isn't an app searches the web.
 mkdir -p "$tmp"/usr/share/cherrystone
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/apps <<'EOF'
@@ -458,6 +518,9 @@ Calculator|accessories-calculator|cherrystone-calculator
 Photos|gpicview|cherrystone-photos
 Media Player|mpv|cherrystone-media
 Paint|applications-graphics|cherrystone-paint
+Screenshot|accessories-screenshot|cherrystone-screenshot-app
+Phone transfer|phone|cherrystone-phone
+Backup|drive-removable-media|cherrystone-backup-app
 Settings|preferences-system|cherrystone-settings
 Add apps|system-software-install|cherrystone-gallery
 EOF
@@ -485,49 +548,49 @@ EOF
 
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/launcher.rasi <<'EOF'
 configuration { icon-theme: "Papirus"; show-icons: true; }
-/* Sits right on top of the shelf, above the cherry button, in the same
-   white-and-cherry look as quick settings and Settings */
+/* Start menu: Metro tiles with a Material search box. A cherry header with
+   your greeting, then square app tiles that fill with cherry when picked.
+   Sits right on top of the shelf, above the cherry button. */
 * {
     bg: #ffffff; field: #f1f3f4; fg: #202124; dim: #5f6368; hover: #fde4e8; cherry: #d81e3c;
     background-color: transparent; text-color: @fg; font: "Cantarell 10";
 }
 window {
     location: south west; anchor: south west; x-offset: 0; y-offset: -40px;
-    width: 420px; height: 520px; background-color: @bg;
-    border: 3px 0 0 0; border-color: @cherry; padding: 18px 20px 14px;
+    width: 500px; height: 520px; background-color: @bg; border: 0; padding: 0;
 }
-mainbox { children: [ message, inputbar, textbox-apps, listview, textbox-hint ]; spacing: 12px; }
-message { padding: 0 2px; }
-textbox { text-color: @fg; font: "Cantarell Light 22"; }
+mainbox { children: [ message, inputbar, listview, textbox-hint ]; spacing: 0; }
+message { background-color: @cherry; padding: 20px 22px 18px; }
+textbox { text-color: #ffffff; font: "Cantarell Light 20"; }
+/* Material-style search: filled box, cherry line underneath */
 inputbar {
-    children: [ icon-search, entry ]; spacing: 10px;
-    background-color: @field; padding: 10px 16px; border-radius: 0;
+    children: [ icon-search, entry ]; spacing: 10px; margin: 16px 20px 12px;
+    background-color: @field; padding: 10px 14px 8px; border: 0 0 2px 0; border-color: @cherry;
 }
 icon-search { expand: false; filename: "system-search-symbolic"; size: 16px; vertical-align: 0.5; }
 entry { placeholder: "Search apps or the web"; placeholder-color: @dim; vertical-align: 0.5; }
-textbox-apps {
-    expand: false;
-    content: "apps";
-    font: "Cantarell Light 16";
-    text-color: @cherry;
-    padding: 4px 2px 0;
-}
-/* One app per row, big text: easy to hit on a small screen */
+/* The tiles: four across, square corners, big enough to hit on a touchpad */
 listview {
-    columns: 1; lines: 10; fixed-height: false;
-    spacing: 0; scrollbar: false;
+    columns: 4; lines: 4; fixed-columns: true; fixed-height: false; dynamic: true;
+    spacing: 6px; padding: 0 20px; scrollbar: false; flow: horizontal;
 }
-element { orientation: horizontal; padding: 6px 4px; spacing: 14px; border-radius: 0; }
-element selected, element selected.normal, element selected.active { background-color: @hover; }
-element-icon { size: 28px; vertical-align: 0.5; }
-element-text { font: "Cantarell Light 15"; vertical-align: 0.5; text-color: inherit; }
-element selected.normal { text-color: @cherry; }
+element {
+    orientation: vertical; padding: 12px 4px 10px; spacing: 7px;
+    background-color: @field; border-radius: 0;
+}
+element normal.normal, element alternate.normal, element normal.active, element alternate.active {
+    background-color: @field; text-color: @fg;
+}
+element selected.normal, element selected.active { background-color: @cherry; text-color: #ffffff; }
+element-icon { size: 34px; horizontal-align: 0.5; }
+element-text { horizontal-align: 0.5; text-color: inherit; font: "Cantarell 9.5"; }
 textbox-hint {
     expand: false;
     content: "Not an app? Press Enter to search the web.";
     font: "Cantarell 8";
     text-color: @dim;
     horizontal-align: 0.5;
+    padding: 10px 0 12px;
 }
 EOF
 
@@ -553,6 +616,29 @@ dark=""
 rasi=/usr/share/cherrystone/launcher.rasi
 [ -s ~/.config/cherrystone/launcher.rasi ] && rasi=~/.config/cherrystone/launcher.rasi
 [ -n "$dark" ] && [ -s ~/.config/cherrystone/accent.sed ] && dark="$(echo "$dark" | sed -f ~/.config/cherrystone/accent.sed)"
+# Settings > Display > Size (and big screens): every size times the scale
+s="${CHERRYSTONE_SCALE:-1.00}"
+if [ "$s" != 1.00 ]; then
+	scaled="/tmp/cherrystone-launcher.$(id -u).rasi"
+	awk -v s="$s" -v sh="${CHERRYSTONE_SCREEN_H:-768}" '
+		function r(x) { return int(x * s + 0.5) }
+		{
+			out = ""
+			while (match($0, /[0-9.]+px/)) {
+				n = substr($0, RSTART, RLENGTH - 2)
+				if (/height:/ && n == 520 && r(n) > sh - r(40) - 10) v = sh - r(40) - 10; else v = r(n)
+				out = out substr($0, 1, RSTART - 1) v "px"
+				$0 = substr($0, RSTART + RLENGTH)
+			}
+			$0 = out $0
+			if (match($0, /font: "[^"]* [0-9.]+"/)) {
+				f = substr($0, RSTART, RLENGTH - 1); k = f
+				sub(/ [0-9.]+$/, "", k); sub(/^.* /, "", f)
+				$0 = substr($0, 1, RSTART - 1) k " " sprintf("%g", f * s) "\"" substr($0, RSTART + RLENGTH)
+			}
+			print
+		}' "$rasi" > "$scaled" && rasi="$scaled"
+fi
 choice="$(while IFS='|' read -r name icon cmd; do
 		printf '%s\0icon\037%s\n' "$name" "$icon"
 	done < "$apps" |
@@ -588,7 +674,7 @@ EOF
 # Hide menu entries that only confuse: the raw browser entries (the
 # "Web Browser" entry picks the right one) and settings tools for the panel/WM
 mkdir -p "$tmp"/usr/local/share/applications
-for app in firefox badwolf netsurf tint2 tint2conf openbox feh rofi rofi-theme-selector gcr-prompter gcr-viewer \
+for app in mpv firefox firefox-esr badwolf netsurf tint2 tint2conf openbox feh rofi rofi-theme-selector gcr-prompter gcr-viewer \
 		libfm-pref-apps lxshortcut pcmanfm-desktop-pref org.xfce.mousepad-settings \
 		xfce4-about nm-applet nm-connection-editor arandr yad-icon-browser yad-settings \
 		dunst lxterminal-preferences; do
@@ -625,9 +711,20 @@ scale=100
 [ "${h:-768}" -ge 2000 ] && scale=200
 size="$(cat ~/.config/cherrystone/textsize 2>/dev/null)"
 case "$size" in [5-9][0-9]|1[0-9][0-9]|200) scale=$(( scale * size / 100 )) ;; esac
-if [ "$scale" != 100 ]; then
-	CHERRYSTONE_SCALE="$(awk -v s="$scale" 'BEGIN { printf "%.2f", s / 100 }')"
-	export CHERRYSTONE_SCALE GDK_DPI_SCALE="$CHERRYSTONE_SCALE"
+# CHERRYSTONE_SCALE sizes everything: GTK text (GDK_DPI_SCALE), and the
+# shelf, Start menu, window titles and Firefox (each reads it at start)
+CHERRYSTONE_SCALE="$(awk -v s="$scale" 'BEGIN { printf "%.2f", s / 100 }')"
+CHERRYSTONE_SCREEN_H="${h:-768}"
+export CHERRYSTONE_SCALE CHERRYSTONE_SCREEN_H
+[ "$scale" != 100 ] && export GDK_DPI_SCALE="$CHERRYSTONE_SCALE"
+# Window titles and the right-click menu: Openbox's font sizes, scaled
+if [ -f ~/.config/openbox/rc.xml ]; then
+	awk -v s="$CHERRYSTONE_SCALE" '
+		/<font place="(Active|Inactive)Window">/ { base = 8 }
+		/<font place="(MenuHeader|MenuItem|ActiveOnScreenDisplay|InactiveOnScreenDisplay)">/ { base = 9 }
+		base && /<size>/ { sub(/<size>[0-9.]*<\/size>/, "<size>" int(base * s + 0.5) "</size>"); base = 0 }
+		{ print }' ~/.config/openbox/rc.xml > ~/.config/openbox/rc.xml.new &&
+		mv ~/.config/openbox/rc.xml.new ~/.config/openbox/rc.xml
 fi
 # The cursor grows with everything else (it comes in 24, 32, 48 and 64)
 XCURSOR_SIZE=24
@@ -691,20 +788,25 @@ anim="$(cat ~/.config/cherrystone/animations 2>/dev/null)"
 [ -f ~/.config/cherrystone/no-animations ] && anim=off
 [ -n "$anim" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && anim=off || anim=on; }
 [ "$anim" = on ] && picom -b
+# Get the browser ready while you sign in (just its files read into memory:
+# nothing opens yet), so it's quick to come up afterwards
+nice -n 19 cherrystone-browser --preload >/dev/null 2>&1 &
 # Sign-in screen with a big clock, on your wallpaper or a plain background
 # (guests skip it)
 if [ "$USER" != guest ]; then
 	wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
-	[ -f "$wall" ] || wall=/usr/share/backgrounds/cherrystone/blossom-light.png
+	[ -f "$wall" ] || wall=/usr/share/backgrounds/cherrystone/arc.png
 	feh --no-fehbg --bg-fill "$wall"
-	# Skipped with auto-login (installer), and from the USB stick unless a
-	# password guards saved stuff (no point signing in as "Cherrystone")
-	if [ -z "$CHERRYSTONE_AUTOLOGIN" ] && ! { grep -qw cherrystone.live /proc/cmdline &&
-		echo | doas /usr/local/sbin/cherrystone-checkpass >/dev/null 2>&1; }; then
+	# Skipped with auto-login (installer) and from the USB stick: there's no
+	# account to protect there, so no password
+	if [ -z "$CHERRYSTONE_AUTOLOGIN" ] && ! grep -qw cherrystone.live /proc/cmdline; then
 		until cherrystone-signin; do sleep 1; done
 	fi
 fi
-if [ -x ~/.fehbg ]; then ~/.fehbg; else feh --bg-fill /usr/share/backgrounds/cherrystone/blossom-light.png; fi
+# your wallpaper, or Arc (also if the one you picked isn't there anymore,
+# like the gradients from before 0.5)
+wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
+if [ -f "$wall" ] && [ -x ~/.fehbg ]; then ~/.fehbg; else feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone/arc.png; fi
 cherrystone-shelf &
 dunst &
 cherrystone-home
@@ -713,10 +815,11 @@ cherrystone-home
 wg="$(cat ~/.config/cherrystone/widgets 2>/dev/null)"
 [ -n "$wg" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && wg=off || wg=on; }
 [ "$wg" = on ] && cherrystone-widgets &
-# Nothing opens by itself after signing in: the browser is on the shelf
-# and in the launcher. The welcome screen only shows until it has been
-# answered once (which is every boot unless your stuff is being saved).
-# The tour is linked from the home page (no pop-up).
+# The browser opens after signing in (after the welcome screen, the first
+# time). ~/.config/cherrystone/open-browser saying "off" stops that. The
+# welcome screen only shows until it has been answered once (which is every
+# boot unless your stuff is being saved). The tour is linked from the home
+# page (no pop-up).
 # From the USB stick: setup's answers from last time (kept on the stick by
 # cherrystone-livesetup), so setup doesn't come back every start
 if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ]; then
@@ -732,7 +835,8 @@ if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ] && [ ! -f ~/.
 		touch ~/.config/cherrystone/welcomed
 	fi
 fi
-(if [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ]; then cherrystone-welcome; fi) &
+(if [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ]; then cherrystone-welcome; fi
+ [ "$(cat ~/.config/cherrystone/open-browser 2>/dev/null)" = off ] || cherrystone-browser) &
 # The rest can wait: on a single-core netbook the desktop gets the
 # processor to itself while it starts
 (sleep 10
@@ -762,9 +866,10 @@ makefile root:root 0644 "$tmp"/usr/share/applications/cherrystone-browser.deskto
 [Desktop Entry]
 Type=Application
 Name=Web Browser
-Exec=cherrystone-browser
+Exec=cherrystone-browser %u
 Icon=web-browser
 Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
 EOF
 
 # Files on the shelf, with an icon the icon theme has
@@ -979,6 +1084,23 @@ else
 fi
 sed -e "s#@AVATAR@#$face#" -e "$edit" /usr/share/cherrystone/shelf.tint2rc > "$d/shelf.tint2rc"
 [ -s ~/.config/cherrystone/accent.sed ] && sed -i -f ~/.config/cherrystone/accent.sed "$d/shelf.tint2rc"
+# Settings > Display > Size (and big screens): sizes, gaps and text times the scale
+s="${CHERRYSTONE_SCALE:-1.00}"
+if [ "$s" != 1.00 ]; then
+	awk -v s="$s" '
+		function r(x) { return int(x * s + 0.5) }
+		/^(panel_size|[a-z0-9_]*padding|[a-z0-9_]*icon_size|execp_icon_[wh]) = / {
+			n = split($0, a, " "); out = a[1] " ="
+			for (i = 3; i <= n; i++) out = out " " (a[i] ~ /%$/ ? a[i] : r(a[i]))
+			print out; next
+		}
+		/^[a-z0-9_]*font = / {
+			n = split($0, a, " "); a[n] = sprintf("%g", a[n] * s); out = a[1]
+			for (i = 2; i <= n; i++) out = out " " a[i]
+			print out; next
+		}
+		{ print }' "$d/shelf.tint2rc" > "$d/shelf.tint2rc.new" && mv "$d/shelf.tint2rc.new" "$d/shelf.tint2rc"
+fi
 pkill -x tint2
 exec tint2 -c "$d/shelf.tint2rc"
 EOF
@@ -1222,20 +1344,28 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-screenshot <<'EOF'
 #!/bin/sh
-# Print Screen: the whole screen. Shift+Print Screen (cherrystone-screenshot
-# area): drag a box. Saved to ~/Pictures, with Open and Copy buttons.
-mkdir -p "$HOME/Pictures"
-f="$HOME/Pictures/Screenshot $(date '+%Y-%m-%d %H.%M.%S').png"
-if [ "$1" = area ]; then
-	scrot -s -f "$f" || exit 0
-else
-	scrot "$f" || exit 0
-fi
-a="$(notify-send -i "$f" -t 15000 "Screenshot saved" "In Pictures" -A open=Open -A copy=Copy)"
+# cherrystone-screenshot [screen|area|window] [seconds]
+# cherrystone-screenshot done FILE   (a picture from the snipping tool)
+# Print Screen (or Super+Shift+S) opens the snipping tool (snip.py): part of
+# the screen, a window or all of it. Shift+Print Screen: the whole screen at
+# once. Alt+Print Screen: the window you're using. The Screenshot app
+# (cherrystone-ui screenshot) picks these with a timer. Saved to Pictures
+# and copied, so Ctrl+V pastes it right away.
+mkdir -p "$HOME/Pictures/Screenshots"
+f="$HOME/Pictures/Screenshots/Screenshot $(date '+%Y-%m-%d %H.%M.%S').png"
+[ -n "$2" ] && [ "$2" -gt 0 ] 2>/dev/null && sleep "$2"
+case "$1" in
+	done)   mv "$2" "$f" || exit 0 ;;
+	area)   exec cherrystone-snip area ;;
+	window) scrot -u "$f" || exit 0 ;;
+	*)      scrot "$f" || exit 0 ;;
+esac
+xclip -selection clipboard -t image/png -i "$f" 2>/dev/null
+a="$(notify-send -i "$f" -t 15000 "Screenshot saved and copied" "Paste it with Ctrl+V, or find it in Pictures." \
+	-A open=Open -A folder="Show in Files")"
 case "$a" in
 	open) xdg-open "$f" ;;
-	copy) xclip -selection clipboard -t image/png -i "$f" &&
-		notify-send -i edit-copy "Screenshot copied" "Paste it with Ctrl+V." ;;
+	folder) pcmanfm "$HOME/Pictures/Screenshots" ;;
 esac
 EOF
 
@@ -1324,18 +1454,59 @@ install -m 0755 "$BRAND"/../welcome.py "$tmp"/usr/local/bin/cherrystone-welcome
 # accent.py: Cherrystone's apps recolour themselves with it (Personalize > Accent colour)
 mkdir -p "$tmp"/usr/lib/cherrystone
 install -m 0644 "$BRAND"/../accent.py "$tmp"/usr/lib/cherrystone/accent.py
-# Photos and Media Player: pick a file when opened without one (pick.py,
-# installed under both names); Paint, a small drawing app
+# Photos: pick a picture when opened without one (pick.py). Media Player:
+# a simple window with big controls around mpv (media.py). Paint, a small
+# drawing app
 install -m 0755 "$BRAND"/../pick.py "$tmp"/usr/local/bin/cherrystone-photos
-install -m 0755 "$BRAND"/../pick.py "$tmp"/usr/local/bin/cherrystone-media
+install -m 0755 "$BRAND"/../media.py "$tmp"/usr/local/bin/cherrystone-media
+# Videos and songs opened from Files play in it too
+makefile root:root 0644 "$tmp"/usr/share/applications/cherrystone-media.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Media Player
+Comment=Watch videos and listen to music
+Exec=cherrystone-media %f
+Icon=mpv
+NoDisplay=true
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;video/3gpp;audio/mpeg;audio/mp4;audio/x-m4a;audio/ogg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/aac;audio/opus;audio/webm;
+EOF
 install -m 0755 "$BRAND"/../paint.py "$tmp"/usr/local/bin/cherrystone-paint
 # Desktop widgets: clock, weather, sticky note
 install -m 0755 "$BRAND"/../widgets.py "$tmp"/usr/local/bin/cherrystone-widgets
-# In the media player, O opens another file
-mkdir -p "$tmp"/etc/mpv
+# Media Player (mpv), made simple like the Windows one: click the video (or
+# press Space) to pause and play, double-click for full screen, and a big
+# control bar along the bottom (play, the time bar, volume) that shows when
+# you move the mouse anywhere and hides after a few seconds. It stays open
+# at the end instead of vanishing, and music gets a window too.
+# O opens another file.
+mkdir -p "$tmp"/etc/mpv/script-opts
 cat >> "$tmp"/etc/mpv/input.conf <<'EOF'
 o run "cherrystone-media" "--add"
 O run "cherrystone-media" "--add"
+MBTN_LEFT cycle pause
+MBTN_LEFT_DBL cycle fullscreen
+EOF
+makefile root:root 0644 "$tmp"/etc/mpv/mpv.conf <<'EOF'
+keep-open=yes
+force-window=yes
+title=${media-title} - Media Player
+osd-font=Cantarell
+osd-font-size=40
+osd-bar-h=2
+osd-border-size=1
+EOF
+makefile root:root 0644 "$tmp"/etc/mpv/script-opts/osc.conf <<'EOF'
+layout=bottombar
+seekbarstyle=bar
+deadzonesize=0
+hidetimeout=2500
+fadeduration=150
+scalewindowed=1.4
+scalefullscreen=1.4
+boxalpha=40
+title=${media-title}
+windowcontrols=no
+timecode_color=#E8334F
 EOF
 makefile root:root 0644 "$tmp"/usr/share/applications/cherrystone-paint.desktop <<'EOF'
 [Desktop Entry]
@@ -1437,26 +1608,82 @@ EOF
 
 makefile root:root 0755 "$tmp"/etc/acpi/handler.sh <<'EOF'
 #!/bin/sh
-# acpid calls this with the event, e.g. "button/lid LID close"
+# acpid calls this with the event, e.g. "button/lid LID close" (and so does
+# cherrystone-lidwatch, for laptops that don't tell acpid). What happened goes
+# in /run/cherrystone-power.log (the last 50 lines), for when it doesn't work.
+log() {
+	echo "$(date '+%H:%M:%S') $*" >> /run/cherrystone-power.log
+	tail -n 50 /run/cherrystone-power.log > /run/cherrystone-power.log.new &&
+		mv /run/cherrystone-power.log.new /run/cherrystone-power.log
+}
+case "$1" in button/*) log "event: $*" ;; esac
 case "$1" in
 	button/power)
-		poweroff ;;
+		# a press shows the power menu (on Chromebooks the power button is a
+		# key, easy to hit by accident); a second press while it's open, or
+		# a press with nobody signed in, shuts down
+		user="$(stat -c %U /dev/tty1 2>/dev/null)"
+		if [ -z "$user" ] || [ "$user" = root ] || [ ! -S /tmp/.X11-unix/X0 ]; then
+			poweroff
+		elif pgrep -f 'cherrystone-ui power' >/dev/null; then
+			poweroff
+		else
+			su -l "$user" -s /bin/sh -c 'DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority cherrystone-ui power' >/dev/null 2>&1 &
+		fi ;;
 	button/lid)
 		if [ "$3" = close ]; then
-			# some laptops send "close" twice: only sleep once
-			mkdir /run/cherrystone-lid 2>/dev/null || exit 0
+			# some laptops send "close" twice: only sleep once. (A lock left
+			# behind by a sleep that got interrupted doesn't count after a
+			# minute, or the lid would never work again.)
+			find /run/cherrystone-lid -maxdepth 0 -mmin +1 -exec rmdir {} \; 2>/dev/null
+			mkdir /run/cherrystone-lid 2>/dev/null || { log "already going to sleep"; exit 0; }
 			trap 'rmdir /run/cherrystone-lid' EXIT
 			# don't sleep halfway through installing or saving
-			pgrep -f 'cherrystone-ui install' >/dev/null && exit 0
-			pgrep -f 'cherrystone-ui save' >/dev/null && exit 0
+			pgrep -f 'cherrystone-ui install' >/dev/null && { log "installing: not sleeping"; exit 0; }
+			pgrep -f 'cherrystone-ui save' >/dev/null && { log "saving: not sleeping"; exit 0; }
 			# lock the screen first, so it's locked when the lid opens
-			su -l "$(stat -c %U /dev/tty1)" -s /bin/sh -c \
-				'DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority cherrystone-lock' >/dev/null 2>&1 &
+			user="$(stat -c %U /dev/tty1 2>/dev/null)"
+			[ -n "$user" ] && [ "$user" != root ] &&
+				su -l "$user" -s /bin/sh -c \
+					'DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority cherrystone-lock' >/dev/null 2>&1 &
 			sleep 1
 			sync
-			echo mem > /sys/power/state
+			# "mem" is real sleep; computers that can't do it get "freeze"
+			# (lighter, but the screen and most things still switch off)
+			how=freeze
+			grep -qw mem /sys/power/state && how=mem
+			log "sleeping ($how; can do: $(cat /sys/power/state), mem_sleep: $(cat /sys/power/mem_sleep 2>/dev/null))"
+			if echo "$how" > /sys/power/state 2>/dev/null; then
+				log "woke up"
+			else
+				log "sleep ($how) failed, trying freeze"
+				echo freeze > /sys/power/state 2>/dev/null && log "woke up" || log "freeze failed too"
+			fi
 		fi ;;
 esac
+EOF
+
+# Some laptops (Chromebooks with new firmware among them) never tell acpid
+# the lid closed. This checks the lid every 2 seconds instead, with no extra
+# programs (just the shell reading a file), and runs the same handler; the
+# handler's lock stops it sleeping twice when acpid does hear it.
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-lidwatch <<'EOF'
+#!/bin/sh
+for f in /proc/acpi/button/lid/*/state; do break; done
+[ -f "$f" ] || exit 0
+last=open
+while sleep 2; do
+	read -r _ now < "$f" || continue
+	if [ "$now" = closed ] && [ "$last" = open ]; then
+		/etc/acpi/handler.sh button/lid LID close
+		read -r _ now < "$f" || now=open
+	fi
+	last="$now"
+done
+EOF
+makefile root:root 0755 "$tmp"/etc/local.d/lidwatch.start <<'EOF'
+#!/bin/sh
+start-stop-daemon -S -b -x /usr/local/sbin/cherrystone-lidwatch
 EOF
 
 # ------------------------------------------------- zram: compressed swap in RAM
@@ -1703,6 +1930,8 @@ EOF
 # shutdown sound
 . "$(dirname "$0")/extras2.sh"
 . "$(dirname "$0")/extras3.sh"
+# New in 0.5: battery saver, Screenshot, Backup, Phone transfer, wallpapers
+. "$(dirname "$0")/extras4.sh"
 
 # doas reads /etc/doas.d in name order and the last rule that matches wins.
 # The no-password rules (the password check, power off, time zone...) go

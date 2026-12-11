@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cherrystone couldn't start - cherrystone</title>
+<link rel="icon" href="/img/favicon.png">
+<style>
+  /* The page the QR code on the "couldn't start" screen opens: read on a
+     phone, next to the computer. Short and plain. */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; color: #202124;
+         font-family: "Segoe UI", "Selawik", Cantarell, "Helvetica Neue", Arial, sans-serif; font-size: 17px; line-height: 1.5; }
+  a { color: #b3122f; }
+  header { background: #d81e3c; color: #ffffff; }
+  header .in, main { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+  header .in { display: flex; align-items: center; gap: 10px; padding-top: 18px; padding-bottom: 18px; }
+  header a { color: #ffffff; text-decoration: none; font-weight: 600; font-size: 19px; display: flex; align-items: center; gap: 10px; }
+  header img { width: 30px; height: 30px; background: #fff; padding: 3px; }
+  .hero { background: #d81e3c; color: #ffffff; padding: 8px 0 30px; }
+  .hero .in { max-width: 680px; margin: 0 auto; padding: 0 20px; display: flex; gap: 18px; align-items: center; }
+  .hero img { width: 72px; height: auto; image-rendering: pixelated; flex: none; }
+  h1 { font-weight: 300; font-size: 32px; line-height: 1.15; margin: 0 0 6px; }
+  .hero p { margin: 0; opacity: .92; }
+  main { padding-top: 24px; padding-bottom: 40px; }
+  .card { border-left: 4px solid #d81e3c; background: #f8f9fa; padding: 14px 18px; margin: 0 0 14px; }
+  .card h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; color: #5f6368; }
+  .card h2 q { color: #202124; quotes: none; }
+  .card ol { margin: 0; padding-left: 20px; }
+  .card li + li { margin-top: 6px; }
+  kbd { background: #ffffff; border: 1px solid #dadce0; padding: 0 6px; font-family: inherit; font-size: 15px; }
+  code { background: #ffffff; border: 1px solid #dadce0; padding: 0 5px; font-size: 15px; }
+  .last { color: #5f6368; font-size: 15px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<header><div class="in"><a href="/"><img src="/img/cherrystone.png" alt="">Cherrystone</a></div></header>
+<div class="hero"><div class="in">
+  <img src="/img/stony-sad.png" alt="">
+  <div>
+    <h1>Cherrystone couldn't start</h1>
+    <p>Don't worry, your computer and your files are safe. Find what the screen says went wrong (after
+      &ldquo;What happened&rdquo; or &ldquo;Problem&rdquo;) and look for it below.</p>
+  </div>
+</div></div>
+<main>
+  <div class="card">
+    <h2>What happened: <q>couldn't find or read the USB stick or CD</q></h2>
+    <ol>
+      <li>Restart (press <kbd>R</kbd>) with the stick in a different USB port. On a desktop, try a port on
+        the back.</li>
+      <li>Using Ventoy? Pick Cherrystone, press <kbd>Ctrl</kbd>+<kbd>R</kbd>, then <kbd>Enter</kbd>.</li>
+      <li>Slow or old stick? At the boot menu press <kbd>Tab</kbd>, add <code>usbdelay=10</code> to the end
+        of the line and press <kbd>Enter</kbd>.</li>
+      <li>Still nothing? Write the stick again with <a href="https://etcher.balena.io/">balenaEtcher</a>
+        (<a href="/#install">how</a>).</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>What happened: <q>the system image is damaged</q></h2>
+    <ol>
+      <li>The stick probably wasn't written all the way. Write it again with
+        <a href="https://etcher.balena.io/">balenaEtcher</a> (<a href="/#install">how</a>).</li>
+      <li>If that doesn't help, try another stick. Old ones wear out.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>What happened: <q>couldn't load your saved stuff</q></h2>
+    <ol>
+      <li>Something in your saved settings is stopping it. Restart and pick <b>Recovery</b> in the menu
+        that comes up first. From there you can get your files off, fix Cherrystone, or start fresh.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>What happened: <q>couldn't set up memory for this session</q></h2>
+    <ol>
+      <li>Restart (press <kbd>R</kbd>). If it keeps happening, the computer may not have enough memory:
+        Cherrystone needs 1 GB.</li>
+    </ol>
+  </div>
+  <p class="last">None of that helped? Tell me what the screen says on
+    <a href="https://github.com/damonite-dev/cherrystone-os/issues">GitHub</a>, and which computer it is.</p>
+</main>
+</body>
+</html>
