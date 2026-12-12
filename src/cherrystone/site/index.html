@@ -154,10 +154,10 @@
         <p class="lead">Cherrystone is an OS for computers that got left behind by modern companys. It comes with a browser and some other extras. And its FREE! Its suprisingly easy to use, and cant really break. No account needed.</p>
       </div>
       <div class="get" id="download">
-        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/cherrystone-x86.iso">Download 0.5 beta</a>
-        <p>607 MB, works on almost any PC. Newer PC?
-          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/cherrystone-x86_64.iso">Get the 64-bit one</a> (703 MB).</p>
-        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads it and puts it on a USB stick for you.</p>
+        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/cherrystone-x86.iso">Download 0.5.1 beta</a>
+        <p>588 MB, works on almost any PC. Newer PC?
+          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/cherrystone-x86_64.iso">Get the 64-bit one</a> (683 MB).</p>
+        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads it and puts it on a USB stick for you.</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
         <p><a href="https://github.com/damonite-dev/cherrystone-os/releases">All releases</a> &middot;
           <a href="https://github.com/damonite-dev/cherrystone-os">Source code</a> &middot;
@@ -244,13 +244,14 @@
         <li>A new crash screen, with a QR code to the help page</li>
         <li>Setup asks "Upgrade or fresh install?" if Cherrystone is already on the computer</li>
         <li>Closing the lid works on more laptops</li>
+        <li>0.5.1: the lock screen is now the sign-in screen, and the download is about 20 MB smaller</li>
       </ul>
     </div>
     <div class="known">
       <h2><img class="pop" src="img/stony/sad.png" alt="">Known problems</h2>
       <ul>
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
-        <li>Updating from 0.4: start from a 0.5 stick and pick Upgrade, or choose Recovery, then Fix Cherrystone.</li>
+        <li>Updating from 0.4 or 0.5: start from a 0.5.1 stick and pick Upgrade, or choose Recovery, then Fix Cherrystone.</li>
         <li>It's a beta. If you find a bug,
           <a href="https://github.com/damonite-dev/cherrystone-os/issues">tell me on GitHub</a>.</li>
       </ul>
@@ -260,7 +261,7 @@
   <section id="install" class="narrow">
     <h2><img class="pop" src="img/stony/thinking.png" alt="">Install</h2>
     <ol>
-      <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
+      <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
         Otherwise, write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
         normal ISO mode when it asks.</li>
@@ -284,8 +285,8 @@
         <span class="sum">Get-FileHash cherrystone-x86.iso</span> (or the 64-bit file name). On Linux or a Mac, run
         <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
         If they don't match, download it again.<br>
-        32-bit: <span class="sum">0ebdd3b2041cc8749d2908f4d83e5014ec1c2eb70c80035fcad6fba82f0903dd</span><br>
-        64-bit: <span class="sum">2f00874f0126f683111ec486f12a2e182cc6f1cfefe681f9f854edae36b1d888</span></dd>
+        32-bit: <span class="sum">7682e20d9ba75702080677a994815b55397c08b1dbfb4504b15b8c01fe6e8abb</span><br>
+        64-bit: <span class="sum">578473cce656e46cd2dcb988b6728d928596b5b4dd1b31481a33bba81176e2c2</span></dd>
       <dt>Where do I report bugs?</dt>
       <dd>Open an issue on <a href="https://github.com/damonite-dev/cherrystone-os/issues">GitHub</a>.
         Say which computer, which download and what happened.</dd>
