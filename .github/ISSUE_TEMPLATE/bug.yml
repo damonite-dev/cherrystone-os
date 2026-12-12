@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in Cherrystone doesn't work right
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Cherrystone! The more you fill in, the easier it is to fix.
+  - type: input
+    id: version
+    attributes:
+      label: Cherrystone version
+      description: Settings > About shows it.
+      placeholder: 0.5.1 beta
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: The make and model, and roughly what year it's from.
+      placeholder: Acer Aspire One, 2009
+    validations:
+      required: true
+  - type: dropdown
+    id: ram
+    attributes:
+      label: Memory (RAM)
+      options:
+        - Under 1 GB
+        - 1 GB
+        - 2 GB
+        - 4 GB
+        - 8 GB or more
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: iso
+    attributes:
+      label: Which download
+      options:
+        - 32-bit (cherrystone-x86.iso)
+        - 64-bit (cherrystone-x86_64.iso)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: Running from
+      options:
+        - The USB stick
+        - Installed on the computer
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: pics
+    attributes:
+      label: Screenshots or photos
+      description: Optional. Print Screen saves one to Pictures. A phone photo of the screen works too.
