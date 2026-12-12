@@ -107,6 +107,43 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-mode <<'EOF'
 echo normal
 EOF
 
+# Cherrystone or Cherrystone Bloom, picked in setup. Plain hides the Bloom apps
+# (bloom-apps) unless you added them in Add apps (~/.config/cherrystone/extras).
+#   cherrystone-edition            plain or bloom
+#   cherrystone-edition has CMD    exit 0 if that app is on for you
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-edition <<'EOF'
+#!/bin/sh
+e="$(cat /etc/cherrystone-edition 2>/dev/null)"
+[ "$e" = plain ] || e=bloom            # the USB stick and installs from before 1.0 are Bloom
+case "$1" in
+has)
+	[ "$e" = bloom ] && exit 0
+	grep -qxF "$2" /usr/share/cherrystone/bloom-apps 2>/dev/null || exit 0
+	grep -qxF "$2" ~/.config/cherrystone/extras 2>/dev/null
+	exit ;;
+menu)	# plain: the desktop's right-click menu without the widget items, unless you added widgets
+	[ "$e" = plain ] || exit 0
+	m=~/.config/openbox/menu.xml
+	mkdir -p ~/.config/openbox
+	if cherrystone-edition has cherrystone-widgets; then cat /etc/skel/.config/openbox/menu.xml
+	else grep -v cherrystone-widgets /etc/skel/.config/openbox/menu.xml; fi > "$m.new"
+	if cmp -s "$m.new" "$m"; then rm -f "$m.new"
+	else mv "$m.new" "$m"; [ -n "$DISPLAY" ] && openbox --reconfigure 2>/dev/null; fi
+	exit 0 ;;
+esac
+echo "$e"
+EOF
+# the Bloom apps, by their command (the launcher, Add apps and the rest check it)
+mkdir -p "$tmp"/usr/share/cherrystone
+makefile root:root 0644 "$tmp"/usr/share/cherrystone/bloom-apps <<'EOF'
+cherrystone-paint
+cherrystone-media
+cherrystone-screenshot-app
+cherrystone-phone
+cherrystone-backup-app
+cherrystone-widgets
+EOF
+
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-browser <<'EOF'
 #!/bin/sh
 # Opens a browser window: Firefox on computers with 1.5 GB of memory or
@@ -599,7 +636,15 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-launcher <<'EOF'
 # Pressing the button again closes the launcher
 pkill -x rofi && exit 0
 apps="/tmp/cherrystone-apps.$(id -u)"
-cat /usr/share/cherrystone/apps > "$apps"
+if [ "$(cherrystone-edition)" = bloom ]; then
+	cat /usr/share/cherrystone/apps > "$apps"
+else                                   # plain: Bloom apps only if you added them
+	while IFS= read -r l; do
+		cherrystone-edition has "${l##*|}" && printf '%s\n' "$l"
+	done < /usr/share/cherrystone/apps > "$apps"
+fi
+# Install is only for the USB stick
+grep -qw cherrystone.live /proc/cmdline || sed -i '/|cherrystone-installer$/d' "$apps"
 [ -f ~/.config/cherrystone/linux-apps ] && cat /usr/share/cherrystone/apps-linux >> "$apps"
 # web apps added in Add apps
 [ -f ~/.config/cherrystone/apps-user ] && cat ~/.config/cherrystone/apps-user >> "$apps"
@@ -814,7 +859,9 @@ cherrystone-home
 # choose, on, except on old computers.
 wg="$(cat ~/.config/cherrystone/widgets 2>/dev/null)"
 [ -n "$wg" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && wg=off || wg=on; }
-[ "$wg" = on ] && cherrystone-widgets &
+[ "$wg" = on ] && cherrystone-edition has cherrystone-widgets && cherrystone-widgets &
+# plain Cherrystone: no widget items in the right-click menu unless you added them
+cherrystone-edition menu
 # The browser opens after signing in (after the welcome screen, the first
 # time). ~/.config/cherrystone/open-browser saying "off" stops that. The
 # welcome screen only shows until it has been answered once (which is every

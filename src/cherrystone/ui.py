@@ -1854,7 +1854,29 @@ KEYBOARDS = [
 NON_LATIN = {"gr", "ru", "ua", "by", "bg", "rs", "il", "ara", "in", "th"}
 
 STEPS = [("lang", "Language"), ("kb", "Keyboard"), ("tz", "Time zone"),
-         ("account", "Account"), ("disk", "Disk"), ("review", "Review")]
+         ("account", "Account"), ("disk", "Disk"), ("edition", "Edition"), ("review", "Review")]
+
+# Cherrystone or Cherrystone Bloom (picked in setup; plain hides these unless you add them)
+BLOOM = [("cherrystone-paint", "Paint", "Draw, and edit pictures.", "applications-graphics"),
+         ("cherrystone-media", "Media Player", "Videos and music.", "mpv multimedia-player"),
+         ("cherrystone-screenshot-app", "Screenshot", "Screenshots of part of the screen, or a window.",
+          "accessories-screenshot"),
+         ("cherrystone-phone", "Phone transfer", "Send photos from your phone with a QR code.", "phone"),
+         ("cherrystone-backup-app", "Backup", "Copy your files to a USB stick.", "drive-removable-media"),
+         ("cherrystone-widgets", "Desktop widgets", "A clock, the weather and a sticky note.",
+          "preferences-desktop")]
+EXTRAS = os.path.join(CONF, "extras")             # Bloom apps added on plain Cherrystone
+
+
+def edition():
+    return "plain" if read("/etc/cherrystone-edition").strip() == "plain" else "bloom"
+
+
+def memory_mb():
+    for l in read("/proc/meminfo").splitlines():
+        if l.startswith("MemTotal:"):
+            return int(l.split()[1]) // 1024
+    return 0
 
 INSTALL_STEPS = [  # the "# message" lines cherrystone-install prints, and Stony's mood
     ("Preparing the disk", "thinking", "Clearing a space for Cherrystone."),
@@ -2389,7 +2411,36 @@ def install_steps(found):
     p.pack_start(warn, False, False, 0)
     stack.add_named(p, "disk")
 
-    # ---- 6. review
+    # ---- 6. Cherrystone or Cherrystone Bloom
+    st["edition"] = "plain" if 0 < memory_mb() < 1500 else "bloom"
+    eds = listbox()
+    for ed, text, sub, rec in (
+            ("plain", "Cherrystone",
+             "The browser, files, notes, photos and settings. The lightest one.",
+             "Recommended for older computers"),
+            ("bloom", "Cherrystone Bloom",
+             "All of that, plus Paint, a media player, a snipping tool, phone transfer, backup and "
+             "desktop widgets.",
+             "Recommended for newer computers")):
+        row = Gtk.ListBoxRow()
+        row.edition = ed
+        h = Gtk.Box(spacing=12)
+        h.pack_start(picture(STONY % ("happy" if ed == "plain" else "love"), 40), False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t.pack_start(label(text, "bold"), False, False, 0)
+        t.pack_start(label(sub, "small", wrap=True), False, False, 0)
+        t.pack_start(label(rec, "small", "bold"), False, False, 0)
+        h.pack_start(t, True, True, 0)
+        row.add(h)
+        eds.add(row)
+    eds.connect("row-selected", lambda lb, row: row and st.update(edition=row.edition))
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    p.pack_start(eds, False, False, 0)
+    p.pack_start(label("With Cherrystone you can still add any of the Bloom apps later, in Add apps.",
+                       "small", wrap=True), False, False, 0)
+    stack.add_named(p, "edition")
+
+    # ---- 7. review
     review = Gtk.Grid(column_spacing=14, row_spacing=3)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     p.pack_start(review, False, False, 0)
@@ -2409,14 +2460,15 @@ def install_steps(found):
                 ("Password", "Yes" if pw1.get_text() else "None", 3),
                 ("Computer name", host.get_text().strip(), 3),
                 ("Sign in automatically", "Yes" if auto.get_active() else "No", 3),
-                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), 4)]
+                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), 4),
+                ("Edition", "Cherrystone Bloom" if st["edition"] == "bloom" else "Cherrystone", 5)]
         for r, (k, v, step) in enumerate(rows):
             review.attach(label(k, "sub"), 0, r, 1, 1)
             val = label(v, "bold")
             val.set_hexpand(True)
             val.set_ellipsize(Pango.EllipsizeMode.END)
             review.attach(val, 1, r, 1, 1)
-            if k in ("Language", "Keyboard", "Time zone", "Your name", "Install on"):
+            if k in ("Language", "Keyboard", "Time zone", "Your name", "Install on", "Edition"):
                 ch = button("Change", "link", lambda s=step: jump(s))
                 ch.get_style_context().add_class("mini")
                 review.attach(ch, 2, r, 1, 1)
@@ -2424,7 +2476,7 @@ def install_steps(found):
         review.attach(gone, 0, len(rows), 3, 1)
         review.show_all()
 
-    # ---- 7. installing, then done or went wrong
+    # ---- 8. installing, then done or went wrong
     now = label("Getting ready...", "bold", wrap=True)
     prog = Gtk.ProgressBar()
     checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -2461,6 +2513,8 @@ def install_steps(found):
                             "make it one you'll remember!"),
         "disk": ("surprised", "Careful now. I'm going to wipe this disk completely clean, so make "
                               "sure there's nothing on it you still need."),
+        "edition": ("thinking", "Just the essentials, or everything? On an older computer, plain "
+                                "Cherrystone feels quicker."),
         "review": ("cool", "Here's everything. Nothing happens until you press Install, "
                            "so take your time."),
     }
@@ -2475,7 +2529,8 @@ def install_steps(found):
         stony_says(*SAYS[name])
         title.set_text({"lang": "Pick your language", "kb": "Pick your keyboard",
                         "tz": "Where are you?", "account": "Make your account",
-                        "disk": "Where should Cherrystone go?", "review": "Ready to install"}[name])
+                        "disk": "Where should Cherrystone go?", "edition": "Cherrystone or Cherrystone Bloom?",
+                        "review": "Ready to install"}[name])
         back.set_visible(i > 0)
         nextb.set_label("Install" if name == "review" else "Next")
         nextb.set_sensitive(name != "disk" or sure.get_active())
@@ -2493,6 +2548,8 @@ def install_steps(found):
         elif name == "disk":
             if not drives.get_selected_row():
                 drives.select_row(drives.get_row_at_index(0))
+        elif name == "edition":
+            select(eds, lambda r: r.edition == st["edition"])
         elif name == "review":
             fill_review()
             GLib.idle_add(lambda: nextb.grab_focus() and False)
@@ -2556,7 +2613,7 @@ def install_steps(found):
             ("lang", st["lang"][0]), ("keyboard", st["kb"]), ("timezone", st["tz"]),
             ("name", full.get_text().strip()), ("user", user.get_text().strip()),
             ("host", host.get_text().strip()), ("autologin", "1" if auto.get_active() else "0"),
-            ("password", pw1.get_text())))
+            ("password", pw1.get_text()), ("edition", st["edition"])))
         cmd = os.environ.get("CHERRYSTONE_INSTALL_CMD")   # for trying the screens out
         cmd = cmd.split() if cmd else ["doas", "/usr/local/sbin/cherrystone-install"]
         proc = subprocess.Popen(cmd + [st["disk"]["dev"]], stdin=subprocess.PIPE,
@@ -3121,6 +3178,49 @@ def gallery():
     if not os.path.isfile(tiles_path):
         out("cherrystone-home")                    # makes your copy of the tiles
     win, box = window("Add apps", "system-software-install", 560)
+    if edition() == "plain":
+        box.pack_start(label("Cherrystone apps", "bold"), False, False, 0)
+        box.pack_start(label("The extras from Cherrystone Bloom. They're already on this computer, so "
+                             "they don't need the internet.", "sub", wrap=True), False, False, 0)
+        lb = Gtk.ListBox()
+        lb.set_selection_mode(Gtk.SelectionMode.NONE)
+        lb.get_style_context().add_class("cherry")
+
+        def have(cmd):
+            return cmd in read(EXTRAS).split()
+
+        def extra(cmd, btn):
+            on = not have(cmd)
+            rest = [c for c in read(EXTRAS).split() if c != cmd]
+            write(EXTRAS, "".join(c + "\n" for c in rest + ([cmd] if on else [])))
+            if cmd == "cherrystone-widgets":
+                run(["cherrystone-edition", "menu"])
+                run(["cherrystone-widgets"] if on else ["pkill", "-f", "cherrystone-widgets"])
+            look(btn, on)
+
+        def look(btn, on):
+            btn.set_label("✓ Added" if on else "Add")
+            ctx = btn.get_style_context()
+            ctx.remove_class("plain" if not on else "main")
+            ctx.add_class("plain" if on else "main")
+
+        for cmd, name, what, ic in BLOOM:
+            row = Gtk.ListBoxRow()
+            h = Gtk.Box(spacing=12)
+            h.pack_start(icon(ic, 28), False, False, 0)
+            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            t.pack_start(label(name, "bold"), False, False, 0)
+            t.pack_start(label(what, "small", wrap=True), False, False, 0)
+            h.pack_start(t, True, True, 0)
+            b = Gtk.Button()
+            b.set_valign(Gtk.Align.CENTER)
+            b.connect("clicked", lambda _b, c=cmd: extra(c, _b))
+            look(b, have(cmd))
+            h.pack_start(b, False, False, 0)
+            row.add(h)
+            lb.add(row)
+        box.pack_start(lb, False, False, 0)
+        box.pack_start(label("Web apps", "bold"), False, False, 0)
     box.pack_start(label("Web apps you can add with one click. Each gets a tile on the home page and a "
                          "place in the launcher.", "sub", wrap=True), False, False, 0)
 

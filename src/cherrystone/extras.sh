@@ -973,7 +973,7 @@ while sleep 3; do
 		echo "$now" | while IFS= read -r d; do
 			[ -n "$d" ] || continue
 			echo "$known" | grep -qxF "$d" && continue
-			if [ -d "$media/$d/Cherrystone backup" ]; then
+			if [ -d "$media/$d/Cherrystone backup" ] && cherrystone-edition has cherrystone-backup-app; then
 				# your backup stick: offer to bring the backup up to date
 				( a="$(notify-send -a Files -i drive-removable-media -t 15000 \
 					"Your backup stick is plugged in" "Back up what's new since last time?" \
