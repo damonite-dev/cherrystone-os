@@ -36,115 +36,17 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-lock <<'EOF'
 #!/bin/sh
-# Lock the screen. Without a lock password, press Enter to unlock;
-# set a password in Settings > Lock password.
-pgrep -x i3lock >/dev/null && exit 0
-img="/tmp/cherrystone-lock.$(id -u).png"
-cherrystone-lockimage "$img" 2>/dev/null && exec i3lock -n -f -i "$img"
-exec i3lock -n -c f1f3f4
-EOF
-
-# The lock screen's picture, in the sign-in screen's look: your wallpaper,
-# picture and name, with room in the middle for i3lock's typing ring.
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-lockimage <<'EOF'
-#!/usr/bin/env python3
-import os, subprocess, sys
-import gi
-gi.require_version("Gtk", "3.0")
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
-
-HOME = os.path.expanduser("~")
-def read(p):
-    try:
-        return open(p).read().strip()
-    except OSError:
-        return ""
-
-scr = Gdk.Screen.get_default()
-w, h = scr.get_width(), scr.get_height()
-css = Gtk.CssProvider()
-try:                                       # Personalize > Accent colour
-    import sys as _sys
-    _sys.path.insert(0, "/usr/lib/cherrystone")
-    from accent import accent as _accent
-except Exception:
-    def _accent(css):
-        return css
-css.load_from_data(_accent(b"""
-.pod { background: rgba(255,255,255,0.9); border-radius: 0; padding: 16px 40px; }
-.name { font-size: 20px; font-weight: bold; color: #202124; }
-.hint { background: rgba(255,255,255,0.9); border-radius: 0; padding: 6px 16px; color: #3c4043; }
-"""))
-Gtk.StyleContext.add_provider_for_screen(scr, css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-
-win = Gtk.OffscreenWindow()
-ov = Gtk.Overlay()
-win.add(ov)
-wall = read(HOME + "/.config/cherrystone/wallpaper")
-if not os.path.isfile(wall):
-    wall = "/usr/share/backgrounds/cherrystone/arc.png"
-try:
-    pb = GdkPixbuf.Pixbuf.new_from_file(wall)
-    k = max(w / pb.get_width(), h / pb.get_height())
-    pb = pb.scale_simple(max(w, int(pb.get_width() * k + 1)), max(h, int(pb.get_height() * k + 1)),
-                         GdkPixbuf.InterpType.BILINEAR)
-    bg = Gtk.Image.new_from_pixbuf(pb.new_subpixbuf((pb.get_width() - w) // 2, (pb.get_height() - h) // 2, w, h))
-except GLib.Error:
-    bg = Gtk.Box()
-bg.set_size_request(w, h)
-ov.add(bg)
-
-# top and bottom are the same height, so the gap (the ring) is dead centre
-ring = min(240, h // 2)
-side = max(110, min(150, (h - ring) // 2 - 40))
-# The layout box is see-through; only the picture card and the hint are white
-pod = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-pod.set_halign(Gtk.Align.CENTER)
-pod.set_valign(Gtk.Align.CENTER)
-top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-top.set_size_request(300, side)
-card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-card.get_style_context().add_class("pod")
-card.set_halign(Gtk.Align.CENTER)
-card.set_valign(Gtk.Align.END)
-pic = HOME + "/.face"
-if not os.path.isfile(pic):
-    pic = "/usr/share/icons/hicolor/128x128/apps/cherrystone.png"
-size = min(80, side - 70)
-try:
-    face = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(pic, size, size, True))
-except GLib.Error:
-    face = Gtk.Image.new_from_icon_name("avatar-default", Gtk.IconSize.DIALOG)
-card.pack_start(face, False, False, 0)
-name = Gtk.Label(label=read(HOME + "/.config/cherrystone/name") or "Cherrystone")
-name.get_style_context().add_class("name")
-card.pack_start(name, False, False, 0)
-top.pack_end(card, False, False, 0)
-pod.pack_start(top, False, False, 0)
-gap = Gtk.Box()
-gap.set_size_request(-1, ring)
-pod.pack_start(gap, False, False, 0)
-locked = subprocess.run(["doas", "/usr/local/sbin/cherrystone-checkpass"], input=b"\n",
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0
-bottom = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-bottom.set_size_request(300, side)
-hint = Gtk.Label(label="Locked. Type your password, then press Enter." if locked
-                 else "Locked. Press Enter to unlock.")
-hint.get_style_context().add_class("hint")
-hint.set_halign(Gtk.Align.CENTER)
-bottom.pack_start(hint, False, False, 0)
-pod.pack_start(bottom, False, False, 0)
-ov.add_overlay(pod)
-
-win.show_all()
-for _ in range(50):
-    while Gtk.events_pending():
-        Gtk.main_iteration()
-pix = win.get_pixbuf()
-if pix is None:
-    sys.exit(1)
-pix.savev(sys.argv[1], "png", [], [])
+# Lock the screen with the sign-in screen: the big clock first, then your
+# picture and password. Without a lock password, Sign in unlocks it.
+# /tmp/cherrystone-locked.<you> is there while the lock is on screen (the
+# lid waits for it before the computer sleeps).
+pgrep -f "cherrystone-signin --lock" >/dev/null && exit 0
+ready="/tmp/cherrystone-locked.$(id -u)"
+rm -f "$ready"
+dunstctl set-paused true 2>/dev/null       # no notifications over the lock
+until cherrystone-signin --lock; do sleep 1; done
+rm -f "$ready"
+dunstctl set-paused false 2>/dev/null
 EOF
 
 # Sets or removes the password (sign-in, lock screen). Reads the new password

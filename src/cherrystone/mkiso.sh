@@ -88,6 +88,10 @@ date +%Y%m%d > "$R/etc/cherrystone-version"
 # the version name (like 0.4-beta), for Settings > About and the update check
 tr -d ' \r' < "$SRC/VERSION" | head -n1 > "$R/etc/cherrystone-release"
 cp "$R/etc/cherrystone-version" "$OUT/version.txt"
+# Papirus down to the icons something here can show (saves ~150 MB)
+cp "$SRC/trim-icons.py" "$R/tmp/trim-icons.py"
+chroot "$R" python3 /tmp/trim-icons.py || die "couldn't trim the icons"
+rm -f "$R/tmp/trim-icons.py"
 chroot "$R" /bin/sh -e <<'EOF'
 adduser -D -s /bin/sh -g Cherrystone cherrystone
 passwd -d cherrystone >/dev/null
