@@ -239,7 +239,7 @@ namespace Cherrystone
             var ico = Assembly.GetExecutingAssembly().GetManifestResourceStream("cherrystone.ico");
             if (ico != null) Icon = new Icon(ico);
 
-            stony = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(Look.S(96), Look.S(104)), Location = new Point(Look.S(W - 96 - 44), Look.S(36)), BackColor = Color.Transparent };
+            stony = new PictureBox { SizeMode = PictureBoxSizeMode.Normal, Size = new Size(Look.S(128), Look.S(104)), Location = new Point(Look.S(W - 96 - 44), Look.S(36)), BackColor = Color.Transparent };
             page = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
             page.Controls.Add(stony);
             Controls.Add(page);
@@ -294,13 +294,16 @@ namespace Cherrystone
             var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("stony-" + face + ".png");
             if (s == null) { stony.Image = null; return; }
             var src = Image.FromStream(s);
-            // Stony is pixel art: scale with nearest neighbour so he stays crisp.
+            // Stony is pixel art: scale with nearest neighbour so he stays crisp. Some faces are wider
+            // (the thinking dots, the heart on the right): keep their shape, same spot for Stony himself.
             var bmp = new Bitmap(stony.Width, stony.Height);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImage(src, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                int w = src.Width * bmp.Height / src.Height;
+                g.DrawImage(src, new Rectangle(0, 0, Math.Min(w, bmp.Width), bmp.Height),
+                            new Rectangle(0, 0, Math.Min(src.Width, bmp.Width * src.Height / bmp.Height), src.Height), GraphicsUnit.Pixel);
             }
             var old = stony.Image;
             stony.Image = bmp;
