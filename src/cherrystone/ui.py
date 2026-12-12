@@ -1020,8 +1020,9 @@ def touchpad():
 # ------------------------------------------------------------------- browser
 
 def browser():
-    """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick by memory
-    (cherrystone-browser reads ~/.config/cherrystone/browser)."""
+    """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick (Firefox on
+    Bloom, Badwolf on plain; by memory before an edition is picked).
+    cherrystone-browser reads ~/.config/cherrystone/browser."""
     win, box = window("Browser", "web-browser", 420)
     conf = CONF + "/browser"
     cur = read(conf).strip()
@@ -1031,7 +1032,13 @@ def browser():
         mem = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemTotal:")) // 1024
     except (OSError, StopIteration, ValueError):
         mem = 0
-    auto = "Firefox" if mem >= 1400 else "Badwolf"
+    ed = read("/etc/cherrystone-edition").strip()
+    if ed in ("plain", "bloom"):
+        auto = "Firefox" if ed == "bloom" else "Badwolf"
+        why = "it comes with Cherrystone Bloom" if ed == "bloom" else "it's the lighter one, for plain Cherrystone"
+    else:
+        auto = "Firefox" if mem >= 1400 else "Badwolf"
+        why = "this computer has %s of memory" % ("%.1f GB" % (mem / 1024.0) if mem else "an unknown amount")
     have = {"firefox": os.path.exists("/usr/bin/firefox-esr"), "badwolf": os.path.exists("/usr/bin/badwolf")}
     box.pack_start(label("Which browser opens your web pages.", "sub", wrap=True), False, False, 0)
     row = Gtk.Box(spacing=0)
@@ -1049,8 +1056,7 @@ def browser():
     about = label("", "small", wrap=True)
     box.pack_start(about, False, False, 0)
     WHAT = {
-        "auto": "Cherrystone picks for this computer: %s (it has %s of memory)." % (
-            auto, "%.1f GB" % (mem / 1024.0) if mem else "an unknown amount"),
+        "auto": "Cherrystone picks %s, because %s." % (auto, why),
         "firefox": "Every site works, and it's the most like other computers. Needs more memory: "
                    "best with 2 GB or more.",
         "badwolf": "Small and quick, made for old computers. A few big sites may not work fully.",
@@ -2416,11 +2422,11 @@ def install_steps(found):
     eds = listbox()
     for ed, text, sub, rec in (
             ("plain", "Cherrystone",
-             "The browser, files, notes, photos and settings. The lightest one.",
+             "A light browser, files, notes, photos and settings. The quickest one.",
              "Recommended for older computers"),
             ("bloom", "Cherrystone Bloom",
-             "All of that, plus Paint, a media player, a snipping tool, phone transfer, backup and "
-             "desktop widgets.",
+             "Firefox instead of the light browser, so every site works, plus Paint, a media player, "
+             "a snipping tool, phone transfer, backup and desktop widgets.",
              "Recommended for newer computers")):
         row = Gtk.ListBoxRow()
         row.edition = ed

@@ -146,15 +146,17 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-browser <<'EOF'
 #!/bin/sh
-# Opens a browser window: Firefox on computers with 1.5 GB of memory or
-# more, Badwolf (much lighter) on smaller ones. ~/.config/cherrystone/browser
+# Opens a browser window: Firefox on Cherrystone Bloom, Badwolf (much
+# lighter) on plain Cherrystone. From the USB stick, before setup has picked
+# an edition, Firefox needs 1.5 GB of memory or more. ~/.config/cherrystone/browser
 # ("firefox" or "badwolf") picks one by hand. Each falls back to the other.
 # With --keep it reopens the browser whenever it is closed (kiosk style).
 mem="$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)"
 case "$(cat ~/.config/cherrystone/browser 2>/dev/null)" in
 	firefox) browsers="firefox-esr badwolf" ;;
 	badwolf) browsers="badwolf firefox-esr" ;;
-	*)	if [ "$(cherrystone-mode)" != lite ] && [ "${mem:-0}" -ge 1400 ]; then
+	*)	ed="$(cat /etc/cherrystone-edition 2>/dev/null)"
+		if [ "$ed" = bloom ] || { [ -z "$ed" ] && [ "$(cherrystone-mode)" != lite ] && [ "${mem:-0}" -ge 1400 ]; }; then
 			browsers="firefox-esr badwolf"
 		else
 			browsers="badwolf firefox-esr"
