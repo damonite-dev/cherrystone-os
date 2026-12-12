@@ -253,7 +253,13 @@ fi
 # ======================================================= snipping tool
 # Print Screen: the screen freezes and dims, and a bar at the top picks part
 # of it, a window or the whole screen (snip.py)
-install -m 0755 "$BRAND"/../snip.py "$tmp"/usr/local/bin/cherrystone-snip
+install -m 0755 "$BRAND"/../snip.py "$tmp"/usr/local/bin/cherrystone-snip-tool
+# Plain Cherrystone without the Screenshot app: Print Screen saves the whole screen
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-snip <<'EOF'
+#!/bin/sh
+cherrystone-edition has cherrystone-screenshot-app || exec cherrystone-screenshot screen
+exec cherrystone-snip-tool "$@"
+EOF
 
 # ========================================================== new wallpapers
 

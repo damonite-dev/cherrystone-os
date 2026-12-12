@@ -71,6 +71,7 @@ window.CHERRY_HIDDEN = true;
     for (var x = 0; x < 12; x++)
       if (rows[y][x] !== ".") { sg.fillStyle = col[rows[y][x]]; sg.fillRect(x, y, 1, 1); }
 })();
+// @CHERRY-RUN@
 EOF
 cat "$BRAND"/../games/cherry-run.js
 cat <<'EOF'
@@ -92,8 +93,19 @@ cat <<'EOF'
 </script>
 </body></html>
 EOF
-} > "$tmp"/usr/share/cherrystone/error.html
-chmod 0644 "$tmp"/usr/share/cherrystone/error.html
+} > "$tmp"/usr/share/cherrystone/error-bloom.html
+# Plain Cherrystone: the same page without Cherry Run. At start-up
+# cherrystone-edition.start points /run/cherrystone-error.html at one of them.
+awk '{ print } /^\/\/ @CHERRY-RUN@/ { exit }' "$tmp"/usr/share/cherrystone/error-bloom.html \
+	> "$tmp"/usr/share/cherrystone/error-plain.html
+printf '</script>\n</body></html>\n' >> "$tmp"/usr/share/cherrystone/error-plain.html
+chmod 0644 "$tmp"/usr/share/cherrystone/error-bloom.html "$tmp"/usr/share/cherrystone/error-plain.html
+ln -sf /run/cherrystone-error.html "$tmp"/usr/share/cherrystone/error.html
+mkdir -p "$tmp"/etc/local.d
+makefile root:root 0755 "$tmp"/etc/local.d/cherrystone-edition.start <<'EOF'
+#!/bin/sh
+ln -sf "/usr/share/cherrystone/error-$(/usr/local/bin/cherrystone-edition).html" /run/cherrystone-error.html
+EOF
 
 # ------------------------------------------------------- browser: history
 # Ctrl+H. The browser adds each page you visit to history.js next to this

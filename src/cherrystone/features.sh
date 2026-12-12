@@ -207,7 +207,7 @@ set -e
 die() { echo "ERROR: $*" >&2; exit 1; }
 up="$1"; lo="${2:-/media/.ro}"
 [ -d "$up" ] && [ -f "$lo/etc/passwd" ] || die "usage: cherrystone-setup-account UPPER [CLEAN]"
-lang=""; kb=""; tz=""; name=""; user=""; host=""; auto=""; pw=""
+lang=""; kb=""; tz=""; name=""; user=""; host=""; auto=""; pw=""; edition=""
 while IFS= read -r line; do
 	case "$line" in
 		lang=*) lang="${line#*=}" ;;
@@ -218,6 +218,7 @@ while IFS= read -r line; do
 		host=*) host="${line#*=}" ;;
 		autologin=*) auto="${line#*=}" ;;
 		password=*) pw="${line#*=}" ;;
+		edition=*) edition="${line#*=}" ;;
 	esac
 done
 matches() { printf '%s' "$1" | grep -Eqx "$2"; }
@@ -268,6 +269,8 @@ fi
 
 # language (/etc/profile.d/cherrystone-lang.sh sets LANG from it)
 [ -n "$lang" ] && echo "$lang" > "$up/etc/cherrystone-lang"
+# Cherrystone or Cherrystone Bloom (cherrystone-edition reads it; no file means Bloom)
+case "$edition" in plain|bloom) echo "$edition" > "$up/etc/cherrystone-edition" ;; esac
 
 # the account: "cherrystone" renamed to your username (same number, so
 # files and the "cherrystone" group, which gets the permissions, stay)
