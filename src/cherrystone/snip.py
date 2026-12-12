@@ -8,7 +8,7 @@
 # Esc (or the X) cancels. The picture goes to cherrystone-screenshot, which
 # saves it in Pictures > Screenshots, copies it and says so.
 #   cherrystone-snip [area|window]
-# Installed as /usr/local/bin/cherrystone-snip.
+# Installed as /usr/local/bin/cherrystone-snip-tool (cherrystone-snip runs it).
 import os, re, subprocess, sys, tempfile
 import gi
 gi.require_version("Gtk", "3.0")
