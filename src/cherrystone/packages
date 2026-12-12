@@ -34,7 +34,6 @@ scrot                    # Print Screen
 udisks2 gvfs polkit      # USB sticks and SD cards mount automatically
 ntfs-3g                  # ...including Windows-formatted ones
 arandr                   # display settings
-i3lock                   # lock screen
 jq                       # notification history
 syslinux sfdisk e2fsprogs lsblk   # install to disk, Save my stuff
 dosfstools               # the UEFI boot partition on installed computers

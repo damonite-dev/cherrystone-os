@@ -424,8 +424,11 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-signin <<'EOF'
 # your picture with your name and password under it in the middle, Browse
 # as Guest and Shut down along the bottom, the time and battery in the
 # top-right corner. Exits 0 when you've signed in.
+# --lock: the lock screen (cherrystone-lock). The same screen, kept on top of
+# everything with the keyboard and mouse to itself, and no Browse as Guest.
 import os
 import subprocess
+import sys
 import time
 
 import gi
@@ -438,6 +441,8 @@ import cairo
 GLib.set_prgname("CherrySignin")   # window class Cherry*: the window manager focuses it
 HOME = os.path.expanduser("~")
 CHECK = ["doas", "/usr/local/sbin/cherrystone-checkpass"]
+LOCK = "--lock" in sys.argv[1:]
+READY = "/tmp/cherrystone-locked.%d" % os.getuid()
 try:                                       # 12-hour clock in US time zones
     _tz = open("/etc/timezone").read().strip()
 except OSError:
@@ -686,9 +691,10 @@ class SignIn(Gtk.Window):
         bar.get_style_context().add_class("bar")
         bar.set_valign(Gtk.Align.END)
         bar.set_halign(Gtk.Align.FILL)
-        guest = Gtk.Button(label="Browse as Guest")
-        guest.connect("clicked", self.guest)
-        bar.pack_start(guest, False, False, 0)
+        if not LOCK:                           # from the lock it would end your session
+            guest = Gtk.Button(label="Browse as Guest")
+            guest.connect("clicked", self.guest)
+            bar.pack_start(guest, False, False, 0)
         off = Gtk.Button(label="Shut down")
         off.connect("clicked", lambda *a: subprocess.run(["cherrystone-power", "off"]))
         bar.pack_end(off, False, False, 0)
@@ -773,7 +779,26 @@ class SignIn(Gtk.Window):
         if self.stony is not None:
             self.stony.set_from_file(STONY % name)
 
+    def hold(self):
+        """Lock mode: keep the keyboard and mouse (no Alt+Tab, no shortcuts,
+        no clicking other windows). Tries again until it gets them."""
+        win = self.get_window()
+        if win is None:
+            return True
+        seat = Gdk.Display.get_default().get_default_seat()
+        if seat.grab(win, Gdk.SeatCapabilities.ALL, True, None, None, None, None) != Gdk.GrabStatus.SUCCESS:
+            return True
+        try:
+            open(READY, "w").close()           # the lid can sleep now
+        except OSError:
+            pass
+        return False
+
     def after_show(self):
+        if LOCK:
+            self.set_keep_above(True)
+            self.stick()
+            GLib.timeout_add(100, self.hold)
         # the sign-in waits, invisible, behind the lock screen
         for wdg in (self.pod, self.bar):
             wdg.set_opacity(0.0)
