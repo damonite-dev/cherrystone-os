@@ -89,7 +89,7 @@ off)
 				doas /usr/bin/brightnessctl -c backlight -q set "$bright%"
 		fi
 	fi
-	[ "$anim" = on ] && ! pgrep -x picom >/dev/null && picom -b
+	[ "$anim" = on ] && cherrystone-picom
 	doas /usr/local/sbin/cherrystone-cpusave off
 	xset s 600 600 2>/dev/null
 	cherrystone-homestatus 2>/dev/null

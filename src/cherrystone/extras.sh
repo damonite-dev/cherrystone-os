@@ -1095,3 +1095,42 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-chime <<'EOF'
 f=/usr/share/cherrystone/startup.wav
 [ -f "$f" ] && [ ! -f ~/.config/cherrystone/no-sound ] && exec aplay -q "$f"
 EOF
+
+# ============================================================== Stony's tips
+# Cherrystone Bloom: one tip a day from Stony, a minute after signing in,
+# until they've all been shown once. Not from the USB stick (nothing is kept
+# there, so it would be the first tip every time) and not for guests.
+# ~/.config/cherrystone/tips-off stops them. (No button on the tip: clicking
+# a notification runs its button, so closing it would turn them off.)
+makefile root:root 0644 "$tmp"/usr/share/cherrystone/tips <<'EOF'
+happy|Your apps are in the cherry menu|Press the cherry, or the Super key, and start typing an app's name. If it isn't an app, Enter searches the web.
+wink|Screenshots|Print Screen lets you pick part of the screen, a window or all of it. It's copied too, so Ctrl+V pastes it.
+cool|Every keyboard shortcut|Ctrl+Alt+/ shows them all. Ctrl+Alt+L locks the screen.
+excited|Photos from your phone|Open Phone transfer and scan the code with your phone's camera. No cable or app needed.
+thinking|Keep a copy of your files|Backup copies your files to a USB stick. Plug one in and Cherrystone asks if you want to.
+love|Widgets|Right-click the desktop to turn the clock, weather and sticky note on or off.
+happy|More apps|Add apps has Spotify, Discord, WhatsApp and more. Each gets a tile on the home page.
+sleepy|Battery saver|Click the clock, then Battery saver. The screen dims and things slow down a little to make the battery last.
+thinking|Too slow?|Settings > Display > Animations turns off the animations and shadows. Old computers feel quicker without them.
+cool|Your history|Ctrl+H in the browser shows the pages you've visited.
+EOF
+
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-tips <<'EOF'
+#!/bin/sh
+# Shows the next tip from Stony, at most once a day
+d=~/.config/cherrystone
+[ "$USER" = guest ] && exit 0
+grep -qw cherrystone.live /proc/cmdline && exit 0
+[ -f "$d/tips-off" ] && exit 0
+mkdir -p "$d"
+today="$(date +%F)"
+[ "$(sed -n 2p "$d/tips" 2>/dev/null)" = "$today" ] && exit 0
+n="$(sed -n 1p "$d/tips" 2>/dev/null)"
+case "$n" in ''|*[!0-9]*) n=0 ;; esac
+n=$((n + 1))
+line="$(sed -n "${n}p" /usr/share/cherrystone/tips)"
+[ -n "$line" ] || exit 0
+printf '%s\n%s\n' "$n" "$today" > "$d/tips"
+face="${line%%|*}"; rest="${line#*|}"; title="${rest%%|*}"; body="${rest#*|}"
+exec notify-send -a Stony -i "/usr/share/cherrystone/stony/stony-$face.png" -t 20000 "$title" "$body"
+EOF

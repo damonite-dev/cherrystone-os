@@ -449,9 +449,11 @@ progressbar trough, progressbar progress, scale trough, scale highlight { border
 EOF
 # Animations (picom): windows grow in and fade, the launcher and shelf
 # popups rise out of the shelf, notifications slide in from the right, and
-# the shelf rises in after you sign in. No shadows or blur: old computers.
+# the shelf rises in after you sign in. No shadows or blur here: this one is
+# for plain Cherrystone and old computers. Bloom uses picom-bloom.conf (made
+# from this one below), which adds soft shadows under windows and menus.
 # Big windows (the browser, videos) just appear, which keeps them fast.
-# Settings > Display > Animations turns it off.
+# Settings > Display > Animations turns it off. cherrystone-picom starts it.
 makefile root:root 0644 "$tmp"/etc/xdg/picom.conf <<'EOF'
 backend = "xrender";
 vsync = false;
@@ -498,6 +500,31 @@ rules = (
   { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop'";
     animations = (); fade = false; }
 );
+EOF
+# Bloom: the same, plus soft shadows (not on the shelf, the desktop, the
+# sign-in screen, the snipping tool's dimmed screen or anything full screen)
+sed -e 's/^shadow = false;$/shadow = true;\
+shadow-radius = 18;\
+shadow-offset-x = -16;\
+shadow-offset-y = -10;\
+shadow-opacity = 0.28;\
+shadow-color = "#12050a";/' \
+    -e "s/^rules = ($/rules = (\\
+  { match = \"class_g = 'Tint2' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop' || window_type = 'dock' || fullscreen\"; shadow = false; },/" \
+    "$tmp"/etc/xdg/picom.conf > "$tmp"/etc/xdg/picom-bloom.conf
+chmod 0644 "$tmp"/etc/xdg/picom-bloom.conf
+grep -q '^shadow = true;' "$tmp"/etc/xdg/picom-bloom.conf && grep -q "class_g = 'Tint2' ||" "$tmp"/etc/xdg/picom-bloom.conf ||
+	{ echo "error: picom-bloom.conf didn't come out right" >&2; exit 1; }
+
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-picom <<'EOF'
+#!/bin/sh
+# Starts the animations (picom) if they aren't running: with soft shadows on
+# Cherrystone Bloom, without on plain Cherrystone
+pgrep -x picom >/dev/null && exit 0
+if [ "$(cherrystone-edition)" = bloom ]; then
+	exec picom -b --config /etc/xdg/picom-bloom.conf
+fi
+exec picom -b --config /etc/xdg/picom.conf
 EOF
 
 makefile root:root 0644 "$tmp"/etc/skel/.icons/default/index.theme <<'EOF'
@@ -829,12 +856,15 @@ else
 fi
 cherrystone-touchpad apply &
 # Animations: Settings > Display turns them on or off. Until you choose,
-# they're on, except on old computers, where every moving thing (games,
-# videos, scrolling) would pay for them.
+# they're on with Cherrystone Bloom and off with plain Cherrystone (and on
+# old computers, where every moving thing, like games, videos and scrolling,
+# would pay for them).
 anim="$(cat ~/.config/cherrystone/animations 2>/dev/null)"
 [ -f ~/.config/cherrystone/no-animations ] && anim=off
-[ -n "$anim" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && anim=off || anim=on; }
-[ "$anim" = on ] && picom -b
+if [ -z "$anim" ]; then
+	if [ -n "$CHERRYSTONE_OLD_PC" ] || [ "$(cherrystone-edition)" = plain ]; then anim=off; else anim=on; fi
+fi
+[ "$anim" = on ] && cherrystone-picom
 # Get the browser ready while you sign in (just its files read into memory:
 # nothing opens yet), so it's quick to come up afterwards
 nice -n 19 cherrystone-browser --preload >/dev/null 2>&1 &
@@ -892,6 +922,8 @@ fi
  pcmanfm --daemon-mode &
  cherrystone-watch &
  ls /sys/class/bluetooth/hci* >/dev/null 2>&1 && blueman-applet &
+ # Cherrystone Bloom: a tip from Stony, once a day
+ [ "$(cherrystone-edition)" = bloom ] && (sleep 50; cherrystone-tips) &
  wait) &
 if [ "$USER" = guest ]; then
 	notify-send -i cherrystone -t 10000 "You're browsing as a guest" \

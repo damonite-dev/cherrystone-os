@@ -945,8 +945,9 @@ def display():
     row = Gtk.Box(spacing=12)
     t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     t.pack_start(label("Animations", "bold"), False, False, 0)
-    t.pack_start(label("Windows and menus fade and slide in. Off on old computers to keep "
-                       "games and videos smooth.", "small", wrap=True),
+    t.pack_start(label("Windows and menus fade and slide in (with soft shadows on Cherrystone Bloom). "
+                       "Off on plain Cherrystone and old computers to keep games and videos smooth.",
+                       "small", wrap=True),
                  False, False, 0)
     row.pack_start(t, True, True, 0)
     sw = Gtk.Switch()
@@ -958,7 +959,7 @@ def display():
             os.remove(CONF + "/no-animations")      # the old way of saying off
         if s.get_active():
             write(CONF + "/animations", "on\n")
-            run("pgrep -x picom || picom -b")
+            run("cherrystone-picom")
         else:
             write(CONF + "/animations", "off\n")
             run(["pkill", "-x", "picom"])
@@ -2422,11 +2423,11 @@ def install_steps(found):
     eds = listbox()
     for ed, text, sub, rec in (
             ("plain", "Cherrystone",
-             "A light browser, files, notes, photos and settings. The quickest one.",
+             "A light browser, files, notes, photos and settings. No animations, so it's the quickest one.",
              "Recommended for older computers"),
             ("bloom", "Cherrystone Bloom",
-             "Firefox instead of the light browser, so every site works, plus Paint, a media player, "
-             "a snipping tool, phone transfer, backup and desktop widgets.",
+             "Firefox, so every site works. Animations, soft shadows and tips from Stony. Plus Paint, "
+             "a media player, a snipping tool, phone transfer, backup and desktop widgets.",
              "Recommended for newer computers")):
         row = Gtk.ListBoxRow()
         row.edition = ed
