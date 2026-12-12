@@ -456,7 +456,7 @@ rules = (
         offset-y = { duration = 0.3; start = 40; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; }
     ); },
   # Big windows (the browser, videos) and the lock screen just appear: fast
-  { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'i3lock' || class_g = 'CherrySnip' || window_type = 'desktop'";
+  { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop'";
     animations = (); fade = false; }
 );
 EOF
@@ -1643,10 +1643,17 @@ case "$1" in
 			pgrep -f 'cherrystone-ui save' >/dev/null && { log "saving: not sleeping"; exit 0; }
 			# lock the screen first, so it's locked when the lid opens
 			user="$(stat -c %U /dev/tty1 2>/dev/null)"
-			[ -n "$user" ] && [ "$user" != root ] &&
+			if [ -n "$user" ] && [ "$user" != root ]; then
 				su -l "$user" -s /bin/sh -c \
 					'DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority cherrystone-lock' >/dev/null 2>&1 &
-			sleep 1
+				# wait (up to 8 seconds on a slow netbook) until it's on screen
+				i=0
+				while [ $i -lt 16 ] && ! ls /tmp/cherrystone-locked.* >/dev/null 2>&1; do
+					sleep 0.5; i=$((i + 1))
+				done
+				[ $i -lt 16 ] || log "lock screen didn't come up in time"
+			fi
+			sleep 0.5
 			sync
 			# "mem" is real sleep; computers that can't do it get "freeze"
 			# (lighter, but the screen and most things still switch off)
@@ -1830,12 +1837,6 @@ if command -v magick >/dev/null 2>&1; then
 			|| echo "warning: could not make the dark $name icon" >&2
 	done
 fi
-
-# Lock screen: with no password set, Enter unlocks
-makefile root:root 0644 "$tmp"/etc/pam.d/i3lock <<'EOF'
-auth     required  pam_unix.so nullok
-account  required  pam_unix.so
-EOF
 
 # Flat icons (Papirus), trimmed to the main set and the sizes Cherrystone uses
 I="$tmp"/usr/share/icons
