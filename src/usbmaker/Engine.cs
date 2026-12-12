@@ -306,31 +306,24 @@ namespace Cherrystone
                     if (now.Size < new FileInfo(iso).Length)
                         throw new Exception("This USB stick is too small.");
 
-                    foreach (string letter in now.Letters)
-                    {
-                        var v = Native.CreateFile(@"\\.\" + letter, Native.GENERIC_READ | Native.GENERIC_WRITE, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE, IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero);
-                        if (v.IsInvalid) continue;
-                        locks.Add(v);
-                        int got;
-                        bool locked = false;
-                        for (int i = 0; i < 20 && !locked; i++)
-                        {
-                            locked = Native.DeviceIoControl(v, Native.FSCTL_LOCK_VOLUME, IntPtr.Zero, 0, IntPtr.Zero, 0, out got, IntPtr.Zero);
-                            if (!locked) Thread.Sleep(250);
-                        }
-                        if (!locked) throw new Exception("Something is using the USB stick (" + letter + "). Close any windows showing it, then try again.");
-                        Native.DeviceIoControl(v, Native.FSCTL_DISMOUNT_VOLUME, IntPtr.Zero, 0, IntPtr.Zero, 0, out got, IntPtr.Zero);
-                    }
+                    // Lock and dismount every volume on the stick, with or without a drive letter.
+                    // Windows refuses raw writes (error 5) over any part of a volume that's still mounted.
+                    Log("--- writing " + Path.GetFileName(iso) + " to disk " + chosen.Number + " (" + now.Model + ", " + (now.Size >> 20) + " MB, letters: " + string.Join(" ", now.Letters.ToArray()) + ")");
+                    // Let Windows itself forget everything on the stick first (what Etcher does too). Without this,
+                    // a leftover partition Windows keeps out of sight can block every write with error 5.
+                    Clean(chosen.Number);
+                    LockVolumesOn(chosen.Number, now, locks);
 
                     h = Native.CreateFile(@"\\.\PhysicalDrive" + chosen.Number, Native.GENERIC_READ | Native.GENERIC_WRITE, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE, IntPtr.Zero, Native.OPEN_EXISTING, Native.FILE_FLAG_WRITE_THROUGH, IntPtr.Zero);
-                    if (h.IsInvalid) throw new Exception("Windows wouldn't let us write to the USB stick (error " + Marshal.GetLastWin32Error() + ").");
-                    int r;
-                    Native.DeviceIoControl(h, Native.IOCTL_DISK_DELETE_DRIVE_LAYOUT, IntPtr.Zero, 0, IntPtr.Zero, 0, out r, IntPtr.Zero);
-                    Native.DeviceIoControl(h, Native.IOCTL_DISK_UPDATE_PROPERTIES, IntPtr.Zero, 0, IntPtr.Zero, 0, out r, IntPtr.Zero);
+                    if (h.IsInvalid) { int e = Marshal.GetLastWin32Error(); Log("open PhysicalDrive" + chosen.Number + ": error " + e); throw new Exception("Windows wouldn't let us open the USB stick (error " + e + ")."); }
+                    Log("open PhysicalDrive" + chosen.Number + ": ok");
+                    // No wiping the partition table first: on sticks Windows calls "removable", a stick with no
+                    // partition table gets mounted again as one big blank drive, which blocks every write (error 5).
+                    // The ISO overwrites the start of the stick anyway, and Windows is told to look again at the end.
 
                     // Clear the last MiB, where a backup partition table from the stick's old life could confuse the computer.
                     long tail = (now.Size / (1 << 20) - 1) * (1 << 20);
-                    if (tail > new FileInfo(iso).Length) WriteAt(h, tail, new byte[1 << 20], 1 << 20);
+                    if (tail > new FileInfo(iso).Length) Log("clear last MB: " + (WriteAt(h, tail, new byte[1 << 20], 1 << 20) ? "ok" : "error " + Marshal.GetLastWin32Error()));
                 }
 
                 const int Chunk = 4 << 20;
@@ -339,19 +332,26 @@ namespace Cherrystone
                 using (var f = new FileStream(iso, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
                 {
                     long total = f.Length, done = 0;
-                    Seek(h, 0);
+                    // The first piece (with the new partition table) is written last. If Windows saw
+                    // the new partitions halfway through, it would mount them and block the rest.
+                    var head = new byte[Chunk];
+                    int headN = ReadFull(f, head, Chunk), headPadded = (headN + 511) / 512 * 512;
+                    if (headPadded > headN) Array.Clear(head, headN, headPadded - headN);
+                    done = headN;
+                    Seek(h, headN < Chunk ? 0 : Chunk);
                     while (done < total)
                     {
                         if (cancelled()) throw new UserCancelled();
                         int n = ReadFull(f, buf, Chunk);
                         int padded = (n + 511) / 512 * 512;
                         if (padded > n) Array.Clear(buf, n, padded - n);
-                        int w;
-                        if (!Native.WriteFile(h, buf, padded, out w, IntPtr.Zero) || w != padded)
-                            throw new Exception("Writing to the USB stick failed (error " + Marshal.GetLastWin32Error() + "). The stick may be faulty, or was unplugged.");
+                        Put(h, buf, padded, done, chosen, locks);
                         done += n;
                         progress("write", done, total);
                     }
+                    Seek(h, 0);
+                    Put(h, head, headPadded, 0, chosen, locks);
+                    if (testFile == null) Log("all written");
                     Native.FlushFileBuffers(h);
 
                     f.Position = 0; done = 0;
@@ -384,6 +384,144 @@ namespace Cherrystone
             }
         }
 
+        // Writes one piece at `at`. If Windows blocks it (error 5), something got mounted again:
+        // lock everything on the stick again and try once more.
+        static void Put(SafeFileHandle h, byte[] buf, int n, long at, Disk chosen, List<SafeFileHandle> locks)
+        {
+            int w;
+            if (Native.WriteFile(h, buf, n, out w, IntPtr.Zero) && w == n) return;
+            int err = Marshal.GetLastWin32Error();
+            if (chosen != null)
+            {
+                Log("write at " + (at >> 20) + " MB: error " + err);
+                if (err == 5)
+                {
+                    LockVolumesOn(chosen.Number, chosen, locks);
+                    Seek(h, at);
+                    if (Native.WriteFile(h, buf, n, out w, IntPtr.Zero) && w == n) { Log("retry at " + (at >> 20) + " MB: ok"); return; }
+                    err = Marshal.GetLastWin32Error();
+                    Log("retry at " + (at >> 20) + " MB: error " + err);
+                }
+            }
+            if (err == 5)
+                throw new Exception("Windows blocked writing to the USB stick (error 5, at " + (at >> 20) + " MB). Close any windows showing the stick, "
+                    + "unplug it, plug it back in and try again. If it still happens, your antivirus may be blocking USB writes.");
+            if (err == 19) throw new Exception("The USB stick is write-protected. If it has a lock switch, slide it off.");
+            throw new Exception("Writing to the USB stick failed (error " + err + ", at " + (at >> 20) + " MB). The stick may be faulty, or was unplugged.");
+        }
+
+        // Finds every volume on the disk (drive letter or not), locks it so nothing else can use it, and
+        // dismounts it. The handles must stay open until writing is done, so they go in `locks`.
+        static void LockVolumesOn(int diskNumber, Disk disk, List<SafeFileHandle> locks)
+        {
+            var name = new System.Text.StringBuilder(260);
+            IntPtr find = Native.FindFirstVolume(name, name.Capacity);
+            if (find == new IntPtr(-1))
+            {
+                Log("list volumes: error " + Marshal.GetLastWin32Error() + ", using letters");
+                // Couldn't list volumes: fall back to the drive letters.
+                foreach (string letter in disk.Letters) LockVolume(@"\\.\" + letter, letter, locks);
+                return;
+            }
+            try
+            {
+                do
+                {
+                    string vol = name.ToString().TrimEnd('\\');
+                    string why;
+                    bool on = VolumeIsOn(vol, diskNumber, out why);
+                    Log("volume " + vol + ": " + why);
+                    if (on) LockVolume(vol, null, locks);
+                } while (Native.FindNextVolume(find, name, name.Capacity));
+            }
+            finally { Native.FindVolumeClose(find); }
+        }
+
+        static bool VolumeIsOn(string vol, int diskNumber, out string why)
+        {
+            why = "";
+            using (var v = Native.CreateFile(vol, 0, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE, IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero))
+            {
+                if (v.IsInvalid) { why = "open error " + Marshal.GetLastWin32Error(); return false; }
+                const int Size = 8 + 24 * 32;   // VOLUME_DISK_EXTENTS with room for 32 extents
+                IntPtr o = Marshal.AllocHGlobal(Size);
+                try
+                {
+                    int got;
+                    if (!Native.DeviceIoControl(v, Native.IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, IntPtr.Zero, 0, o, Size, out got, IntPtr.Zero))
+                    { why = "extents error " + Marshal.GetLastWin32Error(); return false; }
+                    int count = Marshal.ReadInt32(o);
+                    why = "disks";
+                    bool found = false;
+                    for (int i = 0; i < count && i < 32; i++)
+                    {
+                        int d = Marshal.ReadInt32(o, 8 + 24 * i);
+                        why += " " + d;
+                        if (d == diskNumber) found = true;
+                    }
+                    return found;
+                }
+                finally { Marshal.FreeHGlobal(o); }
+            }
+        }
+
+        static void LockVolume(string path, string letter, List<SafeFileHandle> locks)
+        {
+            var v = Native.CreateFile(path, Native.GENERIC_READ | Native.GENERIC_WRITE, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE, IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero);
+            if (v.IsInvalid) { Log("  lock " + path + ": open error " + Marshal.GetLastWin32Error()); v.Dispose(); return; }
+            locks.Add(v);
+            int got;
+            bool locked = false;
+            for (int i = 0; i < 20 && !locked; i++)
+            {
+                locked = Native.DeviceIoControl(v, Native.FSCTL_LOCK_VOLUME, IntPtr.Zero, 0, IntPtr.Zero, 0, out got, IntPtr.Zero);
+                if (!locked) Thread.Sleep(250);
+            }
+            Log("  lock " + path + ": " + (locked ? "ok" : "error " + Marshal.GetLastWin32Error()));
+            if (!locked) throw new Exception("Something is using the USB stick" + (letter != null ? " (" + letter + ")" : "")
+                + ". Close any windows showing it, then try again.");
+            bool off = Native.DeviceIoControl(v, Native.FSCTL_DISMOUNT_VOLUME, IntPtr.Zero, 0, IntPtr.Zero, 0, out got, IntPtr.Zero);
+            Log("  dismount: " + (off ? "ok" : "error " + Marshal.GetLastWin32Error()));
+        }
+
+        // Runs Windows' diskpart "clean" on the stick: removes its partitions the way Windows likes.
+        // Only called with a disk number that was just checked to be USB and not the Windows disk.
+        static void Clean(int diskNumber)
+        {
+            string script = Path.Combine(Path.GetTempPath(), "cherrystone-clean.txt");
+            try
+            {
+                File.WriteAllText(script, "select disk " + diskNumber + "\r\nclean\r\nrescan\r\n");
+                var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "diskpart.exe"), "/s \"" + script + "\"")
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string output = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(120000);
+                    Log("diskpart clean disk " + diskNumber + ": exit " + p.ExitCode + " | "
+                        + System.Text.RegularExpressions.Regex.Replace(output, @"\s+", " ").Trim());
+                }
+                Thread.Sleep(2000);   // give Windows a moment to settle
+            }
+            catch (Exception e) { Log("diskpart: " + e.Message); }
+            finally { try { File.Delete(script); } catch (Exception) { } }
+        }
+
+        // A log of each step on the stick, for working out what went wrong:
+        // C:\ProgramData\Cherrystone USB Maker.log (kept small)
+        public static readonly string LogFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Cherrystone USB Maker.log");
+        static void Log(string line)
+        {
+            try
+            {
+                if (File.Exists(LogFile) && new FileInfo(LogFile).Length > 200000) File.Delete(LogFile);
+                File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
+            }
+            catch (Exception) { }
+        }
+
         static int ReadFull(Stream s, byte[] buf, int want)
         {
             int n = 0, r;
@@ -397,11 +535,11 @@ namespace Cherrystone
             if (!Native.SetFilePointerEx(h, pos, out np, 0)) throw new Exception("Couldn't reach the start of the USB stick.");
         }
 
-        static void WriteAt(SafeFileHandle h, long pos, byte[] buf, int n)
+        static bool WriteAt(SafeFileHandle h, long pos, byte[] buf, int n)
         {
             Seek(h, pos);
             int w;
-            Native.WriteFile(h, buf, n, out w, IntPtr.Zero);
+            return Native.WriteFile(h, buf, n, out w, IntPtr.Zero) && w == n;
         }
 
         // ---------- starting from the stick ----------
@@ -479,6 +617,14 @@ namespace Cherrystone
         public const uint FSCTL_LOCK_VOLUME = 0x00090018, FSCTL_DISMOUNT_VOLUME = 0x00090020;
         public const uint IOCTL_DISK_DELETE_DRIVE_LAYOUT = 0x0007C100, IOCTL_DISK_UPDATE_PROPERTIES = 0x00070140;
         public const uint IOCTL_DISK_GET_LENGTH_INFO = 0x0007405C, IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+        public const uint IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000;
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "FindFirstVolumeW")]
+        public static extern IntPtr FindFirstVolume(System.Text.StringBuilder name, int size);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "FindNextVolumeW")]
+        public static extern bool FindNextVolume(IntPtr find, System.Text.StringBuilder name, int size);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool FindVolumeClose(IntPtr find);
         public const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 1;
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
