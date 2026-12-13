@@ -1554,6 +1554,9 @@ EOF
 install -m 0755 "$BRAND"/../paint.py "$tmp"/usr/local/bin/cherrystone-paint
 # Desktop widgets: clock, weather, sticky note
 install -m 0755 "$BRAND"/../widgets.py "$tmp"/usr/local/bin/cherrystone-widgets
+# Start Page Maker (Classroom/Library mode): one offline page that makes the
+# home page. Opens in the browser; saving puts startpage.html in Downloads.
+install -m 0644 "$BRAND"/../startpage-maker.html "$tmp"/usr/share/cherrystone/startpage-maker.html
 # Media Player (mpv), made simple like the Windows one: click the video (or
 # press Space) to pause and play, double-click for full screen, and a big
 # control bar along the bottom (play, the time bar, volume) that shows when
