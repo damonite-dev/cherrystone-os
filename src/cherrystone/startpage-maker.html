@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start Page Maker</title>
+<!-- Cherrystone's Start Page Maker. Works offline, no frameworks. Fill in the
+     form, check the preview, then Save: you get one HTML file
+     (startpage.html) that Classroom/Library mode uses as the home page.
+     Everything typed here is escaped, links must be http or https, and the
+     page it makes runs no scripts at all. -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: Cantarell, "Segoe UI", Roboto, sans-serif; color: #202124; background: #f1f3f4;
+         display: flex; font-size: 14px; }
+  .form { width: 400px; flex: none; overflow-y: auto; background: #fff; padding: 0 0 24px; }
+  .form header { background: #d81e3c; color: #fff; padding: 18px 22px 16px; }
+  .form header h1 { margin: 0; font-weight: 300; font-size: 24px; }
+  .form header p { margin: 4px 0 0; opacity: .9; font-size: 13px; }
+  .sec { padding: 14px 22px 0; }
+  .sec h2 { font-size: 12px; font-weight: 600; color: #5f6368; text-transform: uppercase; letter-spacing: .5px; margin: 8px 0 8px; }
+  label { display: block; font-size: 13px; color: #5f6368; margin: 10px 0 4px; }
+  input[type=text], input[type=url], textarea { width: 100%; font: inherit; padding: 8px 10px; background: #f1f3f4;
+         border: 0; border-bottom: 2px solid #dadce0; border-radius: 0; color: #202124; }
+  input:focus, textarea:focus { outline: none; border-bottom-color: #d81e3c; }
+  textarea { resize: vertical; min-height: 64px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row input[type=text] { flex: 1; }
+  .tile { background: #f8f9fa; padding: 8px 10px; margin-bottom: 6px; border-left: 3px solid #d81e3c; }
+  .tile .row + .row { margin-top: 6px; }
+  button { font: inherit; border: 0; border-radius: 0; cursor: pointer; padding: 7px 12px; background: #e8eaed; color: #202124; }
+  button:hover { background: #dadce0; }
+  button.main { background: #d81e3c; color: #fff; padding: 10px 18px; }
+  button.main:hover { background: #b8172f; }
+  button.x { padding: 4px 9px; background: transparent; color: #5f6368; }
+  .presets button { margin: 0 4px 4px 0; font-size: 12px; padding: 5px 9px; }
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  .swatches button { width: 30px; height: 30px; padding: 0; outline-offset: 2px; }
+  .swatches button.on { outline: 2px solid #202124; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: #202124; font-size: 14px; }
+  .note { font-size: 12px; color: #5f6368; margin: 4px 0 0; }
+  .bad { color: #c5221f; }
+  .actions { padding: 18px 22px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .preview { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .preview .bar { padding: 10px 16px; font-size: 12px; color: #5f6368; }
+  iframe { flex: 1; border: 0; background: #fff; margin: 0 16px 16px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+</style>
+</head>
+<body>
+<div class="form">
+  <header><h1>Start Page Maker</h1><p>The page people see when they open the browser.</p></header>
+
+  <div class="sec">
+    <h2>Your place</h2>
+    <label for="name">Name</label>
+    <input type="text" id="name" maxlength="60" placeholder="Maple Street Library">
+    <label for="welcome">Welcome message</label>
+    <input type="text" id="welcome" maxlength="140" placeholder="Welcome! Pick something below to get started.">
+    <label>Colour</label>
+    <div class="swatches" id="swatches"></div>
+    <label for="logo">Logo (optional, PNG or JPG, up to 300 KB)</label>
+    <div class="row"><input type="file" id="logo" accept="image/png,image/jpeg,image/gif,image/webp">
+      <button type="button" class="x" id="nologo" title="Remove the logo">Remove</button></div>
+    <p class="note" id="logonote"></p>
+  </div>
+
+  <div class="sec">
+    <h2>Links (up to 8)</h2>
+    <div class="presets" id="presets"></div>
+    <div id="tiles"></div>
+    <button type="button" id="addtile">Add a link</button>
+    <p class="note">Links have to start with http:// or https://. Ones that don't work are left out.</p>
+  </div>
+
+  <div class="sec">
+    <h2>Extras</h2>
+    <label for="info">Info box: hours, rules, anything else (optional)</label>
+    <textarea id="info" maxlength="600" placeholder="Open Monday to Friday, 9 to 6. Please sign out when you're done."></textarea>
+    <label class="check"><input type="checkbox" id="search" checked> Show a search box</label>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="main" id="save">Save the page</button>
+    <button type="button" id="open">Open a saved page</button>
+    <input type="file" id="openfile" accept=".html,text/html" hidden>
+  </div>
+  <p class="note" id="savenote" style="padding: 8px 22px 0"></p>
+</div>
+
+<div class="preview">
+  <div class="bar">Preview. This is how the page will look.</div>
+  <iframe id="frame" sandbox="" title="Preview"></iframe>
+</div>
+
+<script>
+"use strict";
+var COLOURS = ["#d81e3c", "#1a73e8", "#188038", "#e37400", "#8430ce", "#00796b", "#3c4043", "#c2185b"];
+var PRESETS = [
+  ["Library catalog", ""],
+  ["Wikipedia", "https://www.wikipedia.org/"],
+  ["Homework help", "https://www.khanacademy.org/"],
+  ["Gmail", "https://mail.google.com/"],
+  ["Google Docs", "https://docs.google.com/"],
+  ["News", "https://news.google.com/"],
+  ["Maps", "https://maps.google.com/"],
+  ["Dictionary", "https://www.merriam-webster.com/"]
+];
+var MAX_TILES = 8;
+var state = { colour: COLOURS[0], logo: "", tiles: [] };
+
+function $(id) { return document.getElementById(id); }
+
+// Everything staff type goes through esc() before it's put in the page
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+// Only http and https links; "example.com" becomes https://example.com/
+function cleanUrl(u) {
+  u = String(u || "").trim();
+  if (!u) return "";
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u;
+  try {
+    var p = new URL(u);
+    if (p.protocol !== "http:" && p.protocol !== "https:") return "";
+    if (!p.hostname) return "";
+    return p.href;
+  } catch (e) { return ""; }
+}
+function cleanColour(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : COLOURS[0]; }
+// A logo is only kept if it's a real PNG, JPEG, GIF or WebP picture (no SVG: it can carry scripts)
+function cleanLogo(d) {
+  return /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(d || "") && d.length < 420000 ? d : "";
+}
+
+function config() {
+  return {
+    name: $("name").value.slice(0, 60),
+    welcome: $("welcome").value.slice(0, 140),
+    colour: cleanColour(state.colour),
+    logo: cleanLogo(state.logo),
+    tiles: state.tiles.slice(0, MAX_TILES).map(function (t) {
+      return { label: String(t.label || "").slice(0, 40), url: String(t.url || "").slice(0, 500) };
+    }),
+    info: $("info").value.slice(0, 600),
+    search: $("search").checked
+  };
+}
+
+// A darker shade of the colour, for hover
+function darker(hex) {
+  var n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  function d(x) { return ("0" + Math.round(x * 0.82).toString(16)).slice(-2); }
+  return "#" + d(r) + d(g) + d(b);
+}
+
+// The page itself: plain HTML and CSS, no scripts. The settings ride along
+// in a JSON block (with < escaped) so "Open a saved page" can read them back.
+function build(c) {
+  var tiles = c.tiles.map(function (t) {
+    var url = cleanUrl(t.url), label = t.label.trim();
+    if (!url || !label) return "";
+    return '<a class="t" href="' + esc(url) + '"><b>' + esc(label) + "</b><small>" +
+      esc(new URL(url).hostname.replace(/^www\./, "")) + "</small></a>";
+  }).join("");
+  var info = c.info.trim() ? '<div class="info">' + esc(c.info.trim()).replace(/\n/g, "<br>") + "</div>" : "";
+  var search = c.search ? '<form class="s" action="https://www.google.com/search" method="get">' +
+    '<input name="q" placeholder="Search the web" aria-label="Search the web"><button>Search</button></form>' : "";
+  var logo = c.logo ? '<img class="logo" src="' + c.logo + '" alt="">' : "";
+  var json = JSON.stringify(c).replace(/</g, "\\u003c");
+  return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action https://www.google.com\">\n" +
+    "<title>" + esc(c.name.trim() || "Start page") + "</title>\n<style>\n" +
+    "body { margin: 0; font-family: Cantarell, 'Segoe UI', Roboto, sans-serif; color: #202124; background: #fff; }\n" +
+    ".top { background: " + c.colour + "; color: #fff; padding: 40px 24px 34px; text-align: center; }\n" +
+    ".logo { max-height: 72px; max-width: 220px; background: #fff; padding: 8px; margin-bottom: 14px; }\n" +
+    "h1 { font-weight: 300; font-size: 34px; margin: 0 0 8px; }\n.top p { margin: 0; font-size: 16px; opacity: .95; }\n" +
+    ".s { display: flex; max-width: 520px; margin: 22px auto 0; }\n" +
+    ".s input { flex: 1; font: inherit; font-size: 15px; padding: 11px 14px; border: 0; border-radius: 0; }\n" +
+    ".s button { font: inherit; border: 0; border-radius: 0; padding: 0 18px; background: #202124; color: #fff; cursor: pointer; }\n" +
+    ".wrap { max-width: 760px; margin: 0 auto; padding: 26px 20px 40px; }\n" +
+    ".tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }\n" +
+    ".t { display: flex; flex-direction: column; justify-content: flex-end; min-height: 96px; padding: 12px 14px; background: " + c.colour + "; color: #fff; text-decoration: none; }\n" +
+    ".t:hover, .t:focus { background: " + darker(c.colour) + "; }\n.t b { font-size: 16px; font-weight: 600; }\n.t small { opacity: .85; font-size: 12px; margin-top: 2px; }\n" +
+    ".info { margin-top: 22px; background: #f8f9fa; border-left: 4px solid " + c.colour + "; padding: 14px 18px; line-height: 1.5; }\n" +
+    "</style>\n</head>\n<body>\n<div class=\"top\">" + logo + "<h1>" + esc(c.name.trim() || "Welcome") + "</h1>" +
+    (c.welcome.trim() ? "<p>" + esc(c.welcome.trim()) + "</p>" : "") + search + "</div>\n" +
+    "<div class=\"wrap\"><div class=\"tiles\">" + tiles + "</div>" + info + "</div>\n" +
+    "<script type=\"application/json\" id=\"cherrystone-startpage\">" + json + "<\/script>\n</body>\n</html>\n";
+}
+
+function refresh() { $("frame").srcdoc = build(config()); }
+
+function drawSwatches() {
+  var box = $("swatches"); box.innerHTML = "";
+  COLOURS.forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button"; b.style.background = c; b.title = c;
+    if (c === state.colour) b.className = "on";
+    b.onclick = function () { state.colour = c; drawSwatches(); refresh(); };
+    box.appendChild(b);
+  });
+}
+
+function drawTiles() {
+  var box = $("tiles"); box.innerHTML = "";
+  state.tiles.forEach(function (t, i) {
+    var d = document.createElement("div"); d.className = "tile";
+    var r1 = document.createElement("div"); r1.className = "row";
+    var lab = document.createElement("input"); lab.type = "text"; lab.maxLength = 40; lab.placeholder = "Name"; lab.value = t.label;
+    lab.oninput = function () { t.label = lab.value; refresh(); };
+    var x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "Remove";
+    x.onclick = function () { state.tiles.splice(i, 1); drawTiles(); refresh(); };
+    r1.appendChild(lab); r1.appendChild(x);
+    var r2 = document.createElement("div"); r2.className = "row";
+    var url = document.createElement("input"); url.type = "text"; url.maxLength = 500; url.placeholder = "https://"; url.value = t.url;
+    var warn = document.createElement("p"); warn.className = "note bad";
+    function check() { warn.textContent = url.value.trim() && !cleanUrl(url.value) ? "This link won't work. It needs to be a web address." : ""; }
+    url.oninput = function () { t.url = url.value; check(); refresh(); };
+    check();
+    r2.appendChild(url);
+    d.appendChild(r1); d.appendChild(r2); d.appendChild(warn);
+    box.appendChild(d);
+  });
+  $("addtile").disabled = state.tiles.length >= MAX_TILES;
+}
+
+function addTile(label, url) {
+  if (state.tiles.length >= MAX_TILES) return;
+  state.tiles.push({ label: label, url: url }); drawTiles(); refresh();
+}
+
+PRESETS.forEach(function (p) {
+  var b = document.createElement("button"); b.type = "button"; b.textContent = "+ " + p[0];
+  b.onclick = function () { addTile(p[0], p[1]); };
+  $("presets").appendChild(b);
+});
+$("addtile").onclick = function () { addTile("", ""); };
+["name", "welcome", "info", "search"].forEach(function (id) { $(id).addEventListener("input", refresh); });
+
+$("logo").onchange = function () {
+  var f = this.files[0]; $("logonote").textContent = ""; $("logonote").className = "note";
+  if (!f) return;
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type) || f.size > 300 * 1024) {
+    $("logonote").textContent = "That picture can't be used. Pick a PNG or JPG under 300 KB."; $("logonote").className = "note bad";
+    this.value = ""; return;
+  }
+  var r = new FileReader();
+  r.onload = function () { state.logo = cleanLogo(r.result); refresh(); };
+  r.readAsDataURL(f);
+};
+$("nologo").onclick = function () { state.logo = ""; $("logo").value = ""; refresh(); };
+
+$("save").onclick = function () {
+  var blob = new Blob([build(config())], { type: "text/html" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "startpage.html";
+  document.body.appendChild(a); a.click(); a.remove();
+  $("savenote").textContent = "Saved as startpage.html in Downloads. Classroom setup picks it up from there.";
+};
+
+// Read the settings back out of a page this maker saved
+$("open").onclick = function () { $("openfile").click(); };
+$("openfile").onchange = function () {
+  var f = this.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function () {
+    var m = /<script type="application\/json" id="cherrystone-startpage">([\s\S]*?)<\/script>/.exec(r.result);
+    var c = null;
+    try { c = m && JSON.parse(m[1]); } catch (e) { c = null; }
+    if (!c || typeof c !== "object") { $("savenote").textContent = "That file wasn't made with the Start Page Maker."; return; }
+    $("name").value = String(c.name || "").slice(0, 60);
+    $("welcome").value = String(c.welcome || "").slice(0, 140);
+    $("info").value = String(c.info || "").slice(0, 600);
+    $("search").checked = c.search !== false;
+    state.colour = cleanColour(c.colour);
+    state.logo = cleanLogo(c.logo);
+    state.tiles = (Array.isArray(c.tiles) ? c.tiles : []).slice(0, MAX_TILES).map(function (t) {
+      return { label: String((t && t.label) || "").slice(0, 40), url: String((t && t.url) || "").slice(0, 500) };
+    });
+    drawSwatches(); drawTiles(); refresh();
+    $("savenote").textContent = "Opened. Change what you like, then save again.";
+  };
+  r.readAsText(f);
+};
+
+state.tiles = [{ label: "Library catalog", url: "" }, { label: "Wikipedia", url: "https://www.wikipedia.org/" },
+               { label: "Homework help", url: "https://www.khanacademy.org/" }];
+drawSwatches(); drawTiles(); refresh();
+</script>
+</body>
+</html>
