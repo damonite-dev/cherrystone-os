@@ -726,10 +726,14 @@ if [ "$s" != 1.00 ]; then
 			print
 		}' "$rasi" > "$scaled" && rasi="$scaled"
 fi
+# the cherry on the side bar turns the accent colour while this is open
+cherry="/tmp/cherrystone-cherry.$(id -u)/pipe"
+[ -p "$cherry" ] && { echo open > "$cherry" & }
 choice="$(while IFS='|' read -r name icon cmd; do
 		printf '%s\0icon\037%s\n' "$name" "$icon"
 	done < "$apps" |
 	rofi -dmenu -i -p "" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"})"
+[ -p "$cherry" ] && { echo shut > "$cherry" & }
 [ -n "$choice" ] || exit 0
 cmd="$(awk -F'|' -v n="$choice" '$1 == n { print $3; exit }' "$apps")"
 [ -n "$cmd" ] && exec sh -c "$cmd"
@@ -750,6 +754,46 @@ if [ -z "$url" ]; then
 	fi
 fi
 exec cherrystone-browser "$url"
+EOF
+
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-cherry <<'EOF'
+#!/bin/sh
+# The cherry at the top of the side bar, for tint2 (one icon path per line).
+# Two pictures, both centred: the cherry on the bar, and a white cherry on the
+# accent colour (a red cherry on red is hard to see). The launcher says
+# "open" and "shut" through a pipe and the picture follows.
+d="/tmp/cherrystone-cherry.$(id -u)"
+mkdir -p "$d" && rm -f "$d/pipe" && mkfifo "$d/pipe" || exit 1
+accent="$(sed -n 's|^s/#d81e3c/#\([0-9a-fA-F]\{6\}\)/gI$|\1|p' ~/.config/cherrystone/accent.sed 2>/dev/null | head -n 1)"
+python3 - "$d" "${accent:-d81e3c}" "${CHERRYSTONE_SCALE:-1.00}" <<'PY'
+import sys, cairo
+d, accent, scale = sys.argv[1], sys.argv[2], float(sys.argv[3])
+w, h, size = round(60 * scale), round(56 * scale), 30 * scale
+icon = cairo.ImageSurface.create_from_png("/usr/share/icons/hicolor/128x128/apps/cherrystone.png")
+for name, bg in (("shut", None), ("open", accent)):
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(s)
+    if bg:
+        c.set_source_rgb(*(int(bg[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+        c.paint()
+    c.translate((w - size) / 2, (h - size) / 2)
+    c.scale(size / icon.get_width(), size / icon.get_height())
+    pattern = cairo.SurfacePattern(icon)
+    pattern.set_filter(cairo.FILTER_BEST)
+    if bg:
+        c.set_source_rgb(1, 1, 1)
+        c.mask(pattern)
+    else:
+        c.set_source(pattern)
+        c.paint()
+    s.write_to_png("%s/%s.png" % (d, name))
+PY
+echo "$d/shut.png"
+while :; do
+	while read -r state; do
+		case "$state" in open|shut) echo "$d/$state.png" ;; esac
+	done < "$d/pipe"
+done
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-power <<'EOF'
@@ -1038,7 +1082,7 @@ tooltip_hide_timeout = 0.1
 
 # For a side bar, panel_size is the length, then the width, and every
 # padding is the space above and below first, then the space at the sides
-panel_items = PLTSEEEEECP
+panel_items = ELTSEEEEEECP
 panel_size = 100% 60
 panel_position = top left vertical
 panel_background_id = 1
@@ -1048,13 +1092,18 @@ mouse_effects = 1
 mouse_hover_icon_asb = 100 0 15
 
 # The cherry: apps and search (or the Super key)
-button = new
-button_icon = /usr/share/icons/hicolor/48x48/apps/cherrystone.png
-button_lclick_command = cherrystone-launcher
-button_tooltip = Apps and search
-button_max_icon_size = 30
-button_padding = 14 0
-button_background_id = 4
+# (an executor, not a button: tint2 doesn't centre a button's icon in a
+# side bar, and this one turns the accent colour only while the launcher
+# is open; cherrystone-cherry draws it)
+execp = new
+execp_command = cherrystone-cherry
+execp_continuous = 1
+execp_has_icon = 1
+execp_icon_w = 60
+execp_icon_h = 56
+execp_padding = 0 0
+execp_tooltip = Apps and search
+execp_lclick_command = cherrystone-launcher
 
 # Pinned apps
 launcher_icon_size = 30
@@ -1182,7 +1231,7 @@ d=~/.config/tint2
 mkdir -p "$d"
 # From the USB stick: a red Install button above the status icons
 if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ]; then
-	edit='s/^panel_items = PLTS/panel_items = PLTPS/'
+	edit='s/^panel_items = ELTS/panel_items = ELTPS/'
 else
 	edit='/^#INSTALL{$/,/^#}INSTALL$/d'
 fi
