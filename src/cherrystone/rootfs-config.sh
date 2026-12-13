@@ -1001,6 +1001,8 @@ for s in 16 24 32 48 64 128 256 512; do
 	cp "$BRAND"/cherrystone-$s.png \
 		"$tmp"/usr/share/icons/hicolor/${s}x${s}/apps/cherrystone.png
 done
+# Your picture until you pick one (Settings > Name and picture)
+install -D -m 0644 "$BRAND"/avatar-default.png "$tmp"/usr/share/cherrystone/avatar-default.png
 mkdir -p "$tmp"/usr/share/icons/hicolor/scalable/apps \
 	"$tmp"/usr/share/backgrounds "$tmp"/usr/share/applications \
 	"$tmp"/etc/skel/.config/tint2
@@ -1225,7 +1227,7 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-shelf <<'EOF'
 #!/bin/sh
 # Starts the shelf, with your picture (Settings > Your name and picture) at
 # the right end, or the power symbol if you haven't set one
-face=/usr/share/icons/hicolor/48x48/apps/cherrystone-shutdown.png
+face=/usr/share/cherrystone/avatar-default.png
 [ -f "$HOME/.face" ] && face="$HOME/.face"
 d=~/.config/tint2
 mkdir -p "$d"
