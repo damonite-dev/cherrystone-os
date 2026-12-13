@@ -205,6 +205,46 @@ def stick_dirs():
     return [d for d in found if os.path.isdir(d)]
 
 
+def on_stick(d):
+    real = os.path.realpath(d)
+    return os.path.isdir(real) and (real.startswith("/run/media/") or real == "/media/.boot") and os.path.ismount(
+        real if real == "/media/.boot" else os.path.join("/", *real.split("/")[:5]))
+
+
+def export(d):
+    """The settings and the start page into cherrystone-settings on a stick.
+    The Wi-Fi password is in there as plain text (the setup says so)."""
+    conf = read_conf()
+    need_pin(conf, sys.stdin.readline().strip())
+    if not on_stick(d):
+        fail("that isn't a USB stick")
+    out = os.path.join(os.path.realpath(d), STICK_DIR)
+    os.makedirs(out, exist_ok=True)
+    write_conf(conf, os.path.join(out, "classroom.conf"), 0o644)
+    if os.path.exists(PAGE):
+        shutil.copyfile(PAGE, os.path.join(out, "startpage.html"))
+    os.sync()
+    print(out)
+
+
+def import_(d):
+    """Settings from a stick (made with export). Needs the PIN if this
+    computer already has one."""
+    conf = read_conf()
+    need_pin(conf, sys.stdin.readline().strip())
+    if not on_stick(d):
+        fail("that isn't a USB stick")
+    src = os.path.join(os.path.realpath(d), STICK_DIR)
+    new = read_conf(os.path.join(src, "classroom.conf"))
+    if not new.get("pin"):
+        fail("the settings on that stick have no PIN")
+    if os.path.isfile(os.path.join(src, "startpage.html")):
+        copy_page(os.path.join(src, "startpage.html"))
+    write_conf(new)
+    set_wifi(new)
+    print("ok")
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "status":
@@ -225,6 +265,10 @@ def main():
             sys.exit(3)
     elif cmd == "apply":
         apply()
+    elif cmd == "export" and len(sys.argv) > 2:
+        export(sys.argv[2])
+    elif cmd == "import" and len(sys.argv) > 2:
+        import_(sys.argv[2])
     elif cmd == "off":
         conf = read_conf()
         need_pin(conf, sys.stdin.readline().strip())
