@@ -258,7 +258,7 @@ $("save").onclick = function () {
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "startpage.html";
   document.body.appendChild(a); a.click(); a.remove();
-  $("savenote").textContent = "Saved as startpage.html in Downloads. Classroom setup picks it up from there.";
+  $("savenote").textContent = "Saved as startpage.html. Go back to Classroom setup and press Look again.";
 };
 
 // Read the settings back out of a page this maker saved
