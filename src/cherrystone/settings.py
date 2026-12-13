@@ -350,7 +350,7 @@ def quick():
             clear.hide()
             if len(notes) > 3:
                 more.hide()
-            win.resize(1, 1)                   # shrink, then stay sitting on the shelf
+            win.resize(1, 1)                   # shrink, then stay next to the side bar
             GLib.idle_add(place)
         clear.connect("clicked", clear_all)
         head.pack_end(clear, False, False, 0)
@@ -432,10 +432,10 @@ def quick():
         mon = disp.get_primary_monitor() or disp.get_monitor(0)
         g = mon.get_geometry()
         try:
-            shelf = int(40 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
+            bar = int(60 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
         except ValueError:
-            shelf = 40
-        win.move(g.x + g.width - w, g.y + g.height - h - shelf)   # sits on the shelf
+            bar = 60
+        win.move(g.x + bar, g.y + g.height - h)   # next to the side bar
         return False
 
     win.add(box)

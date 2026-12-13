@@ -55,9 +55,9 @@ a.go { display: inline-block; margin-top: 18px; background: #d81e3c; color: #fff
 <h1>Welcome to Cherrystone</h1>
 <p class="sub">Six things worth knowing. It takes a minute.</p>
 <div class="step"><b>1. The browser is the computer</b>
-<span>Open it from the shelf (the round blue icon next to the cherry). Your apps are websites: they're the tiles on the home page. Every new tab (<kbd>Ctrl+T</kbd>) opens it. Ads are blocked, which keeps pages fast.</span></div>
-<div class="step"><b>2. The shelf</b>
-<span>Along the bottom. The cherry at the left opens all apps and search (so does the <kbd>Super</kbd> key, the one with the Windows logo or Search on it); next to it are your pinned apps and open windows. At the right: network, volume, battery, the clock, and your picture (shut down, restart, sign out).</span></div>
+<span>Open it from the side bar (the round blue icon under the cherry). Your apps are websites: they're the tiles on the home page. Every new tab (<kbd>Ctrl+T</kbd>) opens it. Ads are blocked, which keeps pages fast.</span></div>
+<div class="step"><b>2. The side bar</b>
+<span>Along the left. The cherry at the top opens all apps and search (so does the <kbd>Super</kbd> key, the one with the Windows logo or Search on it); under it are your pinned apps and open windows. At the bottom: network, volume, battery, the clock, and your picture (shut down, restart, sign out).</span></div>
 <div class="step"><b>3. Click the clock</b>
 <span>Quick settings: Wi-Fi, Bluetooth, volume, brightness, notifications, lock, sign out and shut down.</span></div>
 <div class="step"><b>4. Make it yours</b>
