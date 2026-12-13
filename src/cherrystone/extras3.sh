@@ -635,6 +635,38 @@ esac
 exit 0
 EOF
 
+# Wi-Fi with a sign-in page (hotels, libraries, schools). NetworkManager
+# asks a tiny test page now and then whether the internet works (once at
+# connecting, then every 5 minutes; it's a few bytes). If the answer is a
+# sign-in page instead, the browser opens on it, once per network. When the
+# internet works it's left alone.
+mkdir -p "$tmp"/etc/NetworkManager/conf.d
+makefile root:root 0644 "$tmp"/etc/NetworkManager/conf.d/cherrystone-portal.conf <<'EOF'
+[connectivity]
+enabled=true
+uri=http://nmcheck.gnome.org/check_network_status.txt
+response=NetworkManager is online
+interval=300
+EOF
+makefile root:root 0755 "$tmp"/etc/NetworkManager/dispatcher.d/60-cherrystone-portal <<'EOF'
+#!/bin/sh
+[ "$2" = connectivity-change ] || exit 0
+shown=/run/cherrystone-portal-shown
+case "$CONNECTIVITY_STATE" in
+FULL|NONE) rm -f "$shown"; exit 0 ;;
+PORTAL) ;;
+*) exit 0 ;;
+esac
+[ -f "$shown" ] && exit 0
+# whoever is using the screen (cherrystone-session gives them tty1)
+user="$(stat -c %U /dev/tty1 2>/dev/null)"
+case "$user" in ""|root|UNKNOWN) exit 0 ;; esac
+touch "$shown"
+# a plain http address: the network sends it on to its sign-in page
+su -l "$user" -s /bin/sh -c 'DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority cherrystone-browser http://nmcheck.gnome.org/check_network_status.txt' >/dev/null 2>&1 &
+exit 0
+EOF
+
 # ======================================================= Chromebook keyboard
 # On a Chromebook (also with MrChromebox's firmware) the top row sends
 # F1-F10 and there's no Home, End, Page Up/Down or Delete. This makes them
