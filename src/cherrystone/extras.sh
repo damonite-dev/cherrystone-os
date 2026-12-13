@@ -62,9 +62,12 @@ name="$(cat ~/.config/cherrystone/name 2>/dev/null)"
 name="$(printf '%s' "$name" | tr -d '"<>&\')"
 title=Cherrystone
 [ -n "$name" ] && title="Hi, $name"
+# the same wallpaper as the desktop: yours, or Arc if you haven't picked one
+# (not fixed in place: repainting it on every scroll is slow on old PCs)
 wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
+[ "$wall" = none ] || [ -f "$wall" ] || wall=/usr/share/backgrounds/cherrystone/arc.png
 bg=""
-[ -f "$wall" ] && bg="background: #1d0a10 url('file://$wall') center / cover fixed;"
+[ -f "$wall" ] && bg="background: #1d0a10 url('file://$wall') center top / cover; min-height: 100vh;"
 offline=""
 case "$(nmcli -t -f STATE general 2>/dev/null)" in
 	connected|connecting|"") ;;
@@ -84,7 +87,7 @@ body { background: #ffffff; color: #202124; font-family: Cantarell, "DejaVu Sans
 .top .date { color: #fbe3e8; }
 .wall .top { background: #d81e3c; }
 .wall .wrap { background: rgba(255, 255, 255, 0.94); width: 680px; margin: 30px auto; border-radius: 0;
-              padding: 6px 0 4px; }
+              padding: 0 0 4px; }
 .date { color: #5f6368; font-size: 14px; margin: -14px 0 20px; }
 .off { background: #d81e3c; color: #fff; padding: 9px; font-size: 14px; }
 .off a { color: #fff; font-weight: bold; margin-left: 10px; }
@@ -555,6 +558,8 @@ class SignIn(Gtk.Window):
 
         # Background: your wallpaper, or plain cherry
         wall = read(HOME + "/.config/cherrystone/wallpaper")
+        if wall == "none":
+            wall = "/usr/share/backgrounds/cherrystone-plain.png"
         if not os.path.isfile(wall):
             wall = "/usr/share/backgrounds/cherrystone/arc.png"
         try:

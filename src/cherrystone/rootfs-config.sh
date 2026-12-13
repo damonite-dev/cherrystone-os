@@ -929,6 +929,7 @@ nice -n 19 cherrystone-browser --preload >/dev/null 2>&1 &
 # (guests skip it)
 if [ "$USER" != guest ]; then
 	wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
+	[ "$wall" = none ] && wall=/usr/share/backgrounds/cherrystone-plain.png
 	[ -f "$wall" ] || wall=/usr/share/backgrounds/cherrystone/arc.png
 	feh --no-fehbg --bg-fill "$wall"
 	# Skipped with auto-login (installer) and from the USB stick: there's no
@@ -937,10 +938,11 @@ if [ "$USER" != guest ]; then
 		until cherrystone-signin; do sleep 1; done
 	fi
 fi
-# your wallpaper, or Arc (also if the one you picked isn't there anymore,
-# like the gradients from before 0.5)
+# your wallpaper, Plain, or Arc (also if the one you picked isn't there
+# anymore, like the gradients from before 0.5)
 wall="$(cat ~/.config/cherrystone/wallpaper 2>/dev/null)"
-if [ -f "$wall" ] && [ -x ~/.fehbg ]; then ~/.fehbg; else feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone/arc.png; fi
+if [ "$wall" = none ]; then feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone-plain.png
+elif [ -f "$wall" ] && [ -x ~/.fehbg ]; then ~/.fehbg; else feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone/arc.png; fi
 cherrystone-shelf &
 dunst &
 cherrystone-home

@@ -786,14 +786,14 @@ def wallpaper():
         child.add(v)
         child.path = path
         fb.add(child)
-        if path == current or (path == "none" and not current):
+        if path == current or (path == "none" and current == "none") or (not current and path.endswith("/arc.png")):
             fb.select_child(child)
 
     def use(path):
         if path == "none":
-            for p in (CONF + "/wallpaper", os.path.join(HOME, ".fehbg")):
-                if os.path.exists(p):
-                    os.remove(p)
+            write(CONF + "/wallpaper", "none\n")
+            if os.path.exists(os.path.join(HOME, ".fehbg")):
+                os.remove(os.path.join(HOME, ".fehbg"))
             run(["feh", "--no-fehbg", "--bg-fill", "/usr/share/backgrounds/cherrystone-plain.png"])
         else:
             write(CONF + "/wallpaper", path + "\n")
