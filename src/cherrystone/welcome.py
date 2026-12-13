@@ -663,7 +663,6 @@ if OEM:
     card.set_valign(Gtk.Align.CENTER)
     side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     side.get_style_context().add_class("side")
-    side.set_size_request(int(cw * 0.36), -1)
     side_stony.set_vexpand(True)
     side.pack_start(side_stony, True, True, 0)
     brand = lab("Cherrystone", "brand")
@@ -678,6 +677,10 @@ if OEM:
 else:
     win.add(root)
 win.show_all()
+if OEM:
+    # Stony's side gets what the widest page leaves, up to a third or so
+    # (measured here, once the pages have the window's styles)
+    side.set_size_request(max(160, min(int(cw * 0.36), cw - root.get_preferred_width()[0])), -1)
 if not SETTINGS:
     refresh()
 show(0)
