@@ -82,6 +82,14 @@ grep -q "^$user:" /etc/passwd 2>/dev/null && [ -n "$user" ] || user=cherrystone
 auto=""
 if [ -f /etc/cherrystone-autologin ] && [ ! -f /run/cherrystone-started ]; then auto=1; fi
 touch /run/cherrystone-started
+# Classroom/Library mode: every session is a fresh guest one, so nothing
+# carries over from the person before. CHERRYSTONE_CLASSROOM is the idle
+# time in minutes (see cherrystone-classroom-admin).
+classroom=""
+if /usr/local/sbin/cherrystone-classroom-admin status 2>/dev/null | grep -qx mode=classroom; then
+	classroom="$(/usr/local/sbin/cherrystone-classroom-admin status | sed -n 's/^idle_minutes=//p')"
+	touch /run/cherrystone-guest
+fi
 if [ -f /run/cherrystone-guest ]; then
 	rm -f /run/cherrystone-guest
 	user=guest
@@ -93,7 +101,7 @@ fi
 # X runs unprivileged, so the user must own the console it starts on
 chown "$user" /dev/tty1
 # (X's startup chatter goes to a log instead of over the splash screen)
-su -l "$user" -c "CHERRYSTONE_AUTOLOGIN=$auto exec startx -- -nolisten tcp vt1 >/tmp/startx-\$USER.log 2>&1"
+su -l "$user" -c "CHERRYSTONE_AUTOLOGIN=$auto CHERRYSTONE_CLASSROOM=$classroom exec startx -- -nolisten tcp vt1 >/tmp/startx-\$USER.log 2>&1"
 if [ "$user" = guest ]; then
 	pkill -u guest; sleep 1; pkill -9 -u guest
 	umount -l /home/guest
@@ -250,6 +258,8 @@ permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-guest
 permit nopass guest as root cmd /sbin/poweroff
 permit nopass guest as root cmd /sbin/reboot
 permit nopass guest as root cmd /usr/bin/brightnessctl
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-classroom-admin
+permit nopass guest as root cmd /usr/local/sbin/cherrystone-classroom-admin
 EOF
 # sudo (doas-sudo-shim) for the desktop user, like other Linux: no password
 # until you set one, then your password (cherrystone-setpass rewrites this).
@@ -674,6 +684,9 @@ else                                   # plain: Bloom apps only if you added the
 fi
 # Install is only for the USB stick
 grep -qw cherrystone.live /proc/cmdline || sed -i '/|cherrystone-installer$/d' "$apps"
+# Classroom/Library mode: nothing to add or install, nothing to copy off
+[ -n "$CHERRYSTONE_CLASSROOM" ] && sed -i -e '/|cherrystone-gallery$/d' -e '/|cherrystone-phone$/d' \
+	-e '/|cherrystone-backup-app$/d' -e '/|cherrystone-installer$/d' "$apps"
 [ -f ~/.config/cherrystone/linux-apps ] && cat /usr/share/cherrystone/apps-linux >> "$apps"
 # web apps added in Add apps
 [ -f ~/.config/cherrystone/apps-user ] && cat ~/.config/cherrystone/apps-user >> "$apps"
@@ -925,7 +938,12 @@ fi
  # Cherrystone Bloom: a tip from Stony, once a day
  [ "$(cherrystone-edition)" = bloom ] && (sleep 50; cherrystone-tips) &
  wait) &
-if [ "$USER" = guest ]; then
+if [ -n "$CHERRYSTONE_CLASSROOM" ]; then
+	# Start over after a few minutes with nobody here (a warning first)
+	cherrystone-classroom idle "$CHERRYSTONE_CLASSROOM" &
+	notify-send -i cherrystone -t 10000 "Welcome" \
+		"Nothing you do here is kept. When you're done, sign out (power button) or just walk away."
+elif [ "$USER" = guest ]; then
 	notify-send -i cherrystone -t 10000 "You're browsing as a guest" \
 		"Nothing you do is kept. Sign out (power button) when you're done."
 fi
@@ -1557,6 +1575,9 @@ install -m 0755 "$BRAND"/../widgets.py "$tmp"/usr/local/bin/cherrystone-widgets
 # Start Page Maker (Classroom/Library mode): one offline page that makes the
 # home page. Opens in the browser; saving puts startpage.html in Downloads.
 install -m 0644 "$BRAND"/../startpage-maker.html "$tmp"/usr/share/cherrystone/startpage-maker.html
+# Classroom/Library mode: the settings (as root) and the part you see
+install -D -m 0755 "$BRAND"/../classroom-admin.py "$tmp"/usr/local/sbin/cherrystone-classroom-admin
+install -m 0755 "$BRAND"/../classroom.py "$tmp"/usr/local/bin/cherrystone-classroom
 # Media Player (mpv), made simple like the Windows one: click the video (or
 # press Space) to pause and play, double-click for full screen, and a big
 # control bar along the bottom (play, the time bar, volume) that shows when
@@ -1605,6 +1626,10 @@ EOF
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-gallery <<'EOF'
 #!/bin/sh
 # Add apps: popular web apps as home page tiles (part of cherrystone-ui)
+if [ -n "$CHERRYSTONE_CLASSROOM" ]; then
+	notify-send -i cherrystone "Add apps is off" "This computer is in Classroom mode."
+	exit 0
+fi
 exec cherrystone-ui gallery
 EOF
 
