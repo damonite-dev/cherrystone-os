@@ -181,8 +181,12 @@ WIFI_WARNING = ("The Wi-Fi password goes on the stick as plain text, so anyone w
                 "Use a guest network's password, not a private one.")
 
 
+# Badwolf asks where to save, so the page could be in any of these
+PAGE_DIRS = ("~/Downloads", "~", "~/Desktop", "~/Documents")
+
+
 def newest_startpage():
-    files = glob.glob(os.path.expanduser("~/Downloads/startpage*.html"))
+    files = [f for d in PAGE_DIRS for f in glob.glob(os.path.expanduser(d + "/startpage*.html"))]
     return max(files, key=os.path.getmtime) if files else None
 
 
@@ -293,12 +297,12 @@ def setup():
         f = newest_startpage()
         answers["startpage"] = f
         if f:
-            found.set_text("Found %s in Downloads. It'll be the start page." % os.path.basename(f))
+            found.set_text("Found %s. It'll be the start page." % os.path.basename(f))
             found.get_style_context().add_class("good")
         else:
-            found.set_text("No new start page in Downloads. The one you made before stays."
+            found.set_text("No new start page saved. The one you made before stays."
                            if os.path.exists("/etc/cherrystone/startpage.html") else
-                           "No start page in Downloads yet. Without one, the normal Cherrystone home page is used.")
+                           "No start page saved yet. Without one, the normal Cherrystone home page is used.")
             found.get_style_context().remove_class("good")
     row = Gtk.Box(spacing=8)
     def open_maker():
