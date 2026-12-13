@@ -1913,6 +1913,68 @@ makefile root:root 0644 "$tmp"/etc/issue <<'EOF'
 
 EOF
 
+# ---------------------------------------------------------------- fastfetch
+# Not installed (apk add fastfetch), but if you add it, it shows the cherry
+# and Cherrystone's name and version instead of Alpine's.
+mkdir -p "$tmp"/usr/share/cherrystone "$tmp"/etc/xdg/fastfetch
+makefile root:root 0644 "$tmp"/usr/share/cherrystone/fastfetch-logo.txt <<'EOF'
+                      $5,@@@@@@
+                   ,@@@@@@@@'
+                 ,@@@@@@@'
+               $1==$2+$5@'
+             $1=====$2++++
+          $1========$2+++++++
+       $1===========$2++++++++++
+    $1==============$2+++++++++++++
+ $1=================$2++++++++++++++++
+   $3xxx$1=============$2+++++++++++$4##
+     $3xxxxxxxxx$1=====$2++++++$4#####
+       $3xxxxxxxxxx$4###########
+         $3xxxxxxxxx$4########
+           $3xxxxxxx$4######
+             $3xxxxx$4####
+               $3xxx$4##
+                 $3x
+EOF
+makefile root:root 0644 "$tmp"/etc/xdg/fastfetch/config.jsonc <<'EOF'
+// Cherrystone's look for fastfetch: the cherry, and Cherrystone's name and version
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "/usr/share/cherrystone/fastfetch-logo.txt",
+    "type": "file",
+    "padding": { "top": 1, "left": 1, "right": 3 },
+    "color": { "1": "38;5;211", "2": "38;5;203", "3": "38;5;161", "4": "38;5;124", "5": "38;5;71" }
+  },
+  "display": {
+    "separator": "  ",
+    "color": { "keys": "38;5;161", "title": "38;5;203" },
+    "key": { "width": 10 }
+  },
+  "modules": [
+    "title",
+    "separator",
+    {
+      "type": "command",
+      "key": "System",
+      "text": "r=$(tr - ' ' < /etc/cherrystone-release); [ \"$(cherrystone-edition 2>/dev/null)\" = bloom ] && r=\"$r, Bloom\"; echo \"Cherrystone $r\""
+    },
+    { "type": "host", "key": "Computer" },
+    { "type": "kernel", "key": "Linux" },
+    { "type": "uptime", "key": "On for" },
+    { "type": "packages", "key": "Packages" },
+    { "type": "display", "key": "Screen" },
+    { "type": "cpu", "key": "CPU" },
+    { "type": "gpu", "key": "Graphics" },
+    { "type": "memory", "key": "Memory" },
+    { "type": "disk", "key": "Disk", "folders": "/" },
+    { "type": "battery", "key": "Battery" },
+    "break",
+    "colors"
+  ]
+}
+EOF
+
 # ------------------------------------------------------------- boot splash
 # Just the cherry, in colour, in the middle of a black screen while the
 # system starts (like a phone). Drawn as soon as a graphics driver is up;
