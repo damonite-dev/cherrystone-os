@@ -648,6 +648,13 @@ uri=http://nmcheck.gnome.org/check_network_status.txt
 response=NetworkManager is online
 interval=300
 EOF
+# A DNS cache: every page loads from a dozen or so sites, and without one
+# each name is looked up over the network again on every visit. NetworkManager
+# runs dnsmasq for it (a megabyte or two of memory).
+makefile root:root 0644 "$tmp"/etc/NetworkManager/conf.d/cherrystone-dns.conf <<'EOF'
+[main]
+dns=dnsmasq
+EOF
 makefile root:root 0755 "$tmp"/etc/NetworkManager/dispatcher.d/60-cherrystone-portal <<'EOF'
 #!/bin/sh
 [ "$2" = connectivity-change ] || exit 0

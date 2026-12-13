@@ -53,6 +53,7 @@ py3-gobject3 py3-cairo libxscrnsaver   # Cherrystone's own apps (Settings, Notes
 
 # Network + sound
 networkmanager networkmanager-wifi networkmanager-cli network-manager-applet
+dnsmasq-dnssec-dbus      # remembers looked-up site names, so pages start loading sooner (the plain dnsmasq has no D-Bus, which NetworkManager needs to run it)
 alsa-utils
 xrandr                   # spots small netbook screens
 xinput                   # touchpad settings
