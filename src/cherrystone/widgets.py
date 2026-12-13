@@ -629,6 +629,9 @@ def place():
     x = wa.x + wa.width - W - 24
     y = wa.y + 24
     for win, h, index in windows:
+        # its real height: text (bigger with Settings > Display > Size) can
+        # make it taller than asked, and the next one goes under it
+        h = max(h, win.get_preferred_height()[1], win.get_size()[1])
         it = items[index] if 0 <= index < len(items) else {}
         if isinstance(it.get("x"), int) and isinstance(it.get("y"), int):
             # kept on screen, even if the screen got smaller since
