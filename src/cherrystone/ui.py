@@ -205,7 +205,7 @@ def single(name):
 
 
 def popup(name, width=320):
-    """A little panel above the shelf at the bottom right; clicking elsewhere closes it."""
+    """A little panel next to the side bar, at the bottom; clicking elsewhere closes it."""
     single(name)
     win = Gtk.Window(title=name)
     win.set_wmclass("CherryQuick", "CherryQuick")
@@ -228,7 +228,11 @@ def popup(name, width=320):
         w, h = win.get_size()
         d = Gdk.Display.get_default()
         g = (d.get_primary_monitor() or d.get_monitor(0)).get_geometry()
-        win.move(g.x + g.width - w, g.y + g.height - h - 40)   # sits on the shelf
+        try:
+            bar = int(60 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
+        except ValueError:
+            bar = 60
+        win.move(g.x + bar, g.y + g.height - h)   # next to the side bar
         win.present()
     return win, box, place
 

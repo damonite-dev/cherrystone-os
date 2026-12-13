@@ -80,10 +80,10 @@ stops it opening by itself.)
   (Stop while a page loads) and Home buttons, a star in the address bar for bookmarks, and a menu
   with new tab, find, zoom, bookmarks, history, downloads and print. To pick one
   yourself: **Settings > Browser** (Automatic, Firefox or Badwolf).
-- **Shelf** along the bottom: the cherry launcher button and pinned apps (browser,
-  Gmail, Docs, YouTube, Files, Settings) and open windows at the left; network, volume, battery,
-  the clock (quick settings) and your picture (shut down, restart, sign out) at the right.
-- **Start menu** (cherry button or the **Super/Windows key**): rises out of the shelf, with your
+- **Side bar** along the left: the cherry launcher button at the top, then pinned apps (browser,
+  Gmail, Docs, YouTube, Files, Settings) and open windows; network, volume, battery,
+  the clock (quick settings) and your picture (shut down, restart, sign out) at the bottom.
+- **Start menu** (cherry button or the **Super/Windows key**): slides out of the side bar, with your
   greeting, a search box and square app tiles. Type
   an app's name, a web address, or anything else to search the web. Web apps open as tabs.
 - **Quick settings** (click the clock): Wi-Fi, Bluetooth, volume and brightness sliders,
@@ -91,8 +91,8 @@ stops it opening by itself.)
   Shut down.
 - **Other apps,** when you need them: Files, Notes, Calculator, Photos, Videos and Music, Paint,
   Screenshot, Phone transfer and Backup. Switch
-  between them and the browser with Alt+Tab or the shelf. Terminal and Task Manager are hidden
-  unless you turn on **Settings > Advanced > Linux apps** (off by default).
+  between them and the browser with Alt+Tab or the side bar. Terminal and Task Manager are hidden
+  unless you turn on **Settings > Advanced > Advanced tools** (off by default).
 - **Welcome screen:** keyboard layout and time zone. It shows at every start until your stuff is saved.
 - **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, size of everything, a second screen),
   wallpaper, your name and picture, password, keyboard and time zone, touchpad, home page tiles,
@@ -201,7 +201,7 @@ Keys:
 | --- | --- |
 | Super (Windows key) | Launcher |
 | Ctrl+Alt+/ | All keyboard shortcuts |
-| Ctrl+Alt+T | Terminal (with Linux apps on) |
+| Ctrl+Alt+T | Terminal (with Advanced tools on) |
 | Ctrl+Alt+L | Lock the screen |
 | Print Screen | Snipping tool: part, window or whole screen (Shift: whole screen at once, Alt: this window) |
 | Volume keys, scroll on the ♪ in the panel | Volume (click the ♪ to mute) |

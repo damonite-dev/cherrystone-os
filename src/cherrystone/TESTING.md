@@ -17,8 +17,8 @@ you did, what you expected, and what happened*. A photo of the screen helps a lo
 ## 2. The basics
 - [ ] Sign in (Enter works). The Welcome screen: Enter continues.
 - [ ] Nothing opens by itself after signing in; a "New here?" note points to the Tour the first time.
-- [ ] The browser icon on the shelf opens the home page.
-- [ ] The shelf at the bottom: launcher button, pinned apps, clock, your picture/power.
+- [ ] The browser icon on the side bar opens the home page.
+- [ ] The side bar on the left: cherry button at the top, pinned apps, clock and your picture/power at the bottom.
 - [ ] The Super key opens the launcher; typing searches; Escape closes it.
 - [ ] Click the clock: quick settings opens at the bottom right.
 
