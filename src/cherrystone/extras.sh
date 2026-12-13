@@ -636,9 +636,11 @@ class SignIn(Gtk.Window):
         pod.set_halign(Gtk.Align.CENTER)
         pod.set_valign(Gtk.Align.CENTER)
         self.photo = None
-        if os.path.isfile(HOME + "/.face"):
+        # your picture, or the plain grey person until you pick one
+        for pic in (HOME + "/.face", "/usr/share/cherrystone/avatar-default.png"):
             try:
-                self.photo = GdkPixbuf.Pixbuf.new_from_file_at_scale(HOME + "/.face", 120, 120, False)
+                self.photo = GdkPixbuf.Pixbuf.new_from_file_at_scale(pic, 120, 120, False)
+                break
             except GLib.Error:
                 pass
         if self.photo is not None:
