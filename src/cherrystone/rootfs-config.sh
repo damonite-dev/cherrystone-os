@@ -457,9 +457,9 @@ headerbar, .titlebar { background-color: #ffffff; border-bottom: 1px solid #e8ea
 scrollbar slider { border-radius: 0; min-width: 6px; min-height: 6px; background-color: #bdc1c6; }
 progressbar trough, progressbar progress, scale trough, scale highlight { border-radius: 0; }
 EOF
-# Animations (picom): windows grow in and fade, the launcher and shelf
-# popups rise out of the shelf, notifications slide in from the right, and
-# the shelf rises in after you sign in. No shadows or blur here: this one is
+# Animations (picom): windows grow in and fade, the launcher and the side
+# bar popups slide out of the bar, notifications slide in from the right, and
+# the side bar slides in after you sign in. No shadows or blur here: this one is
 # for plain Cherrystone and old computers. Bloom uses picom-bloom.conf (made
 # from this one below), which adds soft shadows under windows and menus.
 # Big windows (the browser, videos) just appear, which keeps them fast.
@@ -480,15 +480,15 @@ animations = (
   { triggers = ["close", "hide"]; preset = "disappear"; scale = 0.95; duration = 0.1; }
 );
 rules = (
-  # The launcher and the shelf popups rise up out of the shelf
+  # The launcher and the side bar popups slide out of the bar
   { match = "class_g = 'Rofi' || class_g = 'CherryQuick'";
     animations = (
       { triggers = ["open", "show"];
         opacity = { duration = 0.15; start = 0; end = 1; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; };
-        offset-y = { duration = 0.15; start = 24; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; },
+        offset-x = { duration = 0.15; start = -24; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; },
       { triggers = ["close", "hide"];
         opacity = { duration = 0.1; start = 1; end = 0; };
-        offset-y = { duration = 0.1; start = 0; end = 16; }; }
+        offset-x = { duration = 0.1; start = 0; end = -16; }; }
     ); },
   # Notifications slide in from the right
   { match = "class_g = 'Dunst'";
@@ -500,11 +500,11 @@ rules = (
         opacity = { duration = 0.15; start = 1; end = 0; };
         offset-x = { duration = 0.15; start = 0; end = 40; }; }
     ); },
-  # The shelf rises in once, right after you sign in
+  # The side bar slides in once, right after you sign in
   { match = "class_g = 'Tint2'";
     animations = (
       { triggers = ["open"];
-        offset-y = { duration = 0.3; start = 40; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; }
+        offset-x = { duration = 0.3; start = -60; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; }
     ); },
   # Big windows (the browser, videos) and the lock screen just appear: fast
   { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop'";
@@ -626,13 +626,13 @@ makefile root:root 0644 "$tmp"/usr/share/cherrystone/launcher.rasi <<'EOF'
 configuration { icon-theme: "Papirus"; show-icons: true; }
 /* Start menu: Metro tiles with a Material search box. A cherry header with
    your greeting, then square app tiles that fill with cherry when picked.
-   Sits right on top of the shelf, above the cherry button. */
+   Opens next to the side bar, beside the cherry button. */
 * {
     bg: #ffffff; field: #f1f3f4; fg: #202124; dim: #5f6368; hover: #fde4e8; cherry: #d81e3c;
     background-color: transparent; text-color: @fg; font: "Cantarell 10";
 }
 window {
-    location: south west; anchor: south west; x-offset: 0; y-offset: -40px;
+    location: north west; anchor: north west; x-offset: 60px; y-offset: 0;
     width: 500px; height: 520px; background-color: @bg; border: 0; padding: 0;
 }
 mainbox { children: [ message, inputbar, listview, textbox-hint ]; spacing: 0; }
@@ -992,40 +992,40 @@ Icon=cherrystone-shutdown
 NoDisplay=true
 EOF
 
-# The shelf along the bottom: the launcher button and
-# pinned apps at the left, then open windows; network, volume, battery, the
-# clock (quick settings) and your picture (power, sign out) at the right.
+# The side bar along the left: the cherry (apps and search) at the top, then
+# pinned apps and open windows; network, volume, battery, the clock (quick
+# settings) and your picture (power, sign out) at the bottom.
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/shelf.tint2rc <<'EOF'
-# background 1: the shelf
+# background 1: the side bar
 rounded = 0
 border_width = 0
-background_color = #12050a 92
+background_color = #18181a 97
 border_color = #000000 0
 
-# background 2: the window you're using (red underline)
+# background 2: the window you're using (cherry line on the left)
 rounded = 0
-border_width = 2
-border_sides = B
+border_width = 3
+border_sides = L
 background_color = #ffffff 12
 border_color = #d81e3c 100
 
-# background 3: other open windows (grey underline)
+# background 3: other open windows (grey line on the left)
 rounded = 0
-border_width = 2
-border_sides = B
+border_width = 3
+border_sides = L
 background_color = #000000 0
-border_color = #b89aa2 100
+border_color = #8a8a90 100
 
-# background 4: the Install button (cherry red)
+# background 4: the cherry button and the Install button (cherry red)
 rounded = 0
 border_width = 0
 background_color = #d81e3c 100
 border_color = #000000 0
 
-# background 5: the labels when you hover over something (flat white, cherry line on top)
+# background 5: the labels when you hover over something (flat white, cherry line on the left)
 rounded = 0
 border_width = 2
-border_sides = T
+border_sides = L
 background_color = #ffffff 100
 border_color = #d81e3c 100
 
@@ -1036,28 +1036,31 @@ tooltip_padding = 10 6
 tooltip_show_timeout = 0.4
 tooltip_hide_timeout = 0.1
 
+# For a side bar, panel_size is the length, then the width, and every
+# padding is the space above and below first, then the space at the sides
 panel_items = PLTSEEEEECP
-panel_size = 100% 40
-panel_position = bottom center horizontal
+panel_size = 100% 60
+panel_position = top left vertical
 panel_background_id = 1
-panel_padding = 6 0 6
+panel_padding = 0 0 0
 panel_layer = top
 mouse_effects = 1
 mouse_hover_icon_asb = 100 0 15
 
-# Launcher button: apps and search (or the Super key)
+# The cherry: apps and search (or the Super key)
 button = new
 button_icon = /usr/share/icons/hicolor/48x48/apps/cherrystone.png
 button_lclick_command = cherrystone-launcher
 button_tooltip = Apps and search
-button_max_icon_size = 26
-button_padding = 8 0
+button_max_icon_size = 30
+button_padding = 14 0
+button_background_id = 4
 
 # Pinned apps
-launcher_icon_size = 26
+launcher_icon_size = 30
 launcher_icon_theme = Papirus
 launcher_icon_theme_override = 1
-launcher_padding = 6 0 6
+launcher_padding = 10 0 12
 launcher_tooltip = 1
 launcher_item_app = /usr/share/applications/cherrystone-browser.desktop
 launcher_item_app = /usr/share/applications/cherrystone-gmail.desktop
@@ -1066,13 +1069,13 @@ launcher_item_app = /usr/share/applications/cherrystone-youtube.desktop
 launcher_item_app = /usr/share/applications/cherrystone-files.desktop
 launcher_item_app = /usr/share/applications/cherrystone-settings.desktop
 
-# Open windows: icons
-taskbar_padding = 6 0 4
+# Open windows: icons, under the pinned apps
+taskbar_padding = 0 0 2
 task_icon = 1
 task_text = 0
 task_tooltip = 1
-task_maximum_size = 40 40
-task_padding = 7 5 0
+task_maximum_size = 60 48
+task_padding = 15 8 0
 task_background_id = 3
 task_active_background_id = 2
 task_iconified_background_id = 3
@@ -1086,7 +1089,7 @@ execp_interval = 30
 execp_has_icon = 1
 execp_icon_w = 18
 execp_icon_h = 18
-execp_padding = 5 0
+execp_padding = 7 0
 execp_tooltip = On-screen keyboard
 execp_lclick_command = cherrystone-keyboard
 
@@ -1097,7 +1100,7 @@ execp_interval = 10
 execp_has_icon = 1
 execp_icon_w = 18
 execp_icon_h = 18
-execp_padding = 5 0
+execp_padding = 7 0
 execp_tooltip = Bluetooth
 execp_lclick_command = cherrystone-bluetooth
 
@@ -1107,7 +1110,7 @@ execp_interval = 5
 execp_has_icon = 1
 execp_icon_w = 18
 execp_icon_h = 18
-execp_padding = 5 0
+execp_padding = 7 0
 execp_tooltip = Wi-Fi
 execp_lclick_command = cherrystone-wifi
 
@@ -1117,7 +1120,7 @@ execp_interval = 2
 execp_has_icon = 1
 execp_icon_w = 18
 execp_icon_h = 18
-execp_padding = 5 0
+execp_padding = 7 0
 execp_tooltip = Scroll to change the volume, click to mute
 execp_lclick_command = cherrystone-volume mute
 execp_uwheel_command = cherrystone-volume up
@@ -1129,7 +1132,7 @@ execp_interval = 30
 execp_has_icon = 1
 execp_icon_w = 18
 execp_icon_h = 18
-execp_padding = 5 0
+execp_padding = 7 0
 execp_tooltip = Battery
 execp_lclick_command = cherrystone-quick
 
@@ -1137,24 +1140,24 @@ execp_lclick_command = cherrystone-quick
 # removes this block otherwise)
 #INSTALL{
 button = new
-button_icon = /usr/share/cherrystone/shelf/install.svg
 button_text = Install
-button_font = sans bold 9
+button_font = sans bold 8
 button_font_color = #ffffff 100
 button_background_id = 4
 button_lclick_command = cherrystone-installer
 button_tooltip = Put Cherrystone on this computer: it starts faster and keeps your stuff
-button_max_icon_size = 18
-button_padding = 10 0 6
+button_padding = 10 0
 #}INSTALL
 
-systray_padding = 4 2 4
+systray_padding = 6 0 6
 systray_icon_size = 18
 # blueman's own coloured tray icon is hidden (the white Bluetooth icon replaces it)
 systray_name_filter = lueman
 
 time1_format = %H:%M
 time1_font = sans bold 10
+time2_format = %a %-d
+time2_font = sans 8
 clock_font_color = #ffffff 100
 clock_padding = 8 0
 clock_tooltip = %A, %B %-d, %Y
@@ -1165,8 +1168,8 @@ button = new
 button_icon = @AVATAR@
 button_lclick_command = cherrystone-power
 button_tooltip = Shut down, restart or sign out
-button_max_icon_size = 24
-button_padding = 8 0
+button_max_icon_size = 28
+button_padding = 10 0
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-shelf <<'EOF'
@@ -1177,9 +1180,9 @@ face=/usr/share/icons/hicolor/48x48/apps/cherrystone-shutdown.png
 [ -f "$HOME/.face" ] && face="$HOME/.face"
 d=~/.config/tint2
 mkdir -p "$d"
-# From the USB stick: a red Install button next to the status icons
+# From the USB stick: a red Install button above the status icons
 if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ]; then
-	edit='s/^panel_items = PLTSEEEECP$/panel_items = PLTPSEEEECP/'
+	edit='s/^panel_items = PLTS/panel_items = PLTPS/'
 else
 	edit='/^#INSTALL{$/,/^#}INSTALL$/d'
 fi
@@ -1190,7 +1193,7 @@ s="${CHERRYSTONE_SCALE:-1.00}"
 if [ "$s" != 1.00 ]; then
 	awk -v s="$s" '
 		function r(x) { return int(x * s + 0.5) }
-		/^(panel_size|[a-z0-9_]*padding|[a-z0-9_]*icon_size|execp_icon_[wh]) = / {
+		/^(panel_size|task_maximum_size|[a-z0-9_]*padding|[a-z0-9_]*icon_size|execp_icon_[wh]) = / {
 			n = split($0, a, " "); out = a[1] " ="
 			for (i = 3; i <= n; i++) out = out " " (a[i] ~ /%$/ ? a[i] : r(a[i]))
 			print out; next
@@ -1477,7 +1480,7 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/dunst/dunstrc <<'EOF'
     width = 300
     height = 120
     origin = bottom-right
-    offset = 8x48
+    offset = 8x8
     gap_size = 6
     padding = 12
     horizontal_padding = 14
