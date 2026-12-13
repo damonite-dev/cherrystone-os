@@ -164,24 +164,26 @@ def apply():
     conf = read_conf()
     need_pin(conf, req.get("pin"))
     new = dict(conf)
-    for k in ("mode", "idle_minutes", "wifi_name", "wifi_password"):
+    for k in ("mode", "idle_minutes"):
         if k in req:
             new[k] = str(req[k])
-    if not req.get("wifi_name"):
-        new.pop("wifi_name", None)
-        new.pop("wifi_password", None)
+    # Wi-Fi: only when a name is given (empty keeps what's saved)
+    if str(req.get("wifi_name") or "").strip():
+        new["wifi_name"] = str(req["wifi_name"]).strip()
+        new["wifi_password"] = str(req.get("wifi_password") or "")
     pin = str(req.get("new_pin") or "")
     if pin:
         if not re.fullmatch(r"\d{4,12}", pin):
             fail("the PIN has to be 4 to 12 numbers")
         new["pin"] = hash_pin(pin)
-    new = check_conf(new)
-    if new["mode"] == "classroom" and not new.get("pin"):
+    if new.get("mode") == "classroom" and not new.get("pin"):
         fail("Classroom mode needs a PIN")
+    new = check_conf(new)
     if req.get("startpage"):
         copy_page(str(req["startpage"]))
     write_conf(new)
-    set_wifi(new)
+    if str(req.get("wifi_name") or "").strip():
+        set_wifi(new)
     print("ok")
 
 
