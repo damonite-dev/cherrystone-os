@@ -134,12 +134,12 @@ def set_wifi(conf):
 
 def copy_page(src):
     """The start page from the Start Page Maker. Only from the person's
-    Downloads or a USB stick, an HTML file, not too big."""
+    home folder or a USB stick, an HTML file, not too big."""
     real = os.path.realpath(src)
     home = os.path.realpath(os.path.expanduser("~" + caller)) if caller else None
-    allowed = [d for d in ((home + "/Downloads/") if home else None, "/run/media/", "/media/") if d]
+    allowed = [d for d in ((home + "/") if home else None, "/run/media/", "/media/") if d]
     if not any(real.startswith(d) for d in allowed):
-        fail("that start page isn't in Downloads or on a USB stick")
+        fail("that start page isn't in your folders or on a USB stick")
     if not real.endswith(".html") or not os.path.isfile(real) or os.path.getsize(real) > 2 * 1024 * 1024:
         fail("that isn't a start page")
     with open(real, encoding="utf-8", errors="replace") as f:

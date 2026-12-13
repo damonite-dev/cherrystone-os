@@ -130,6 +130,13 @@ def has_app(cmd):
     return cmd in lines(os.path.expanduser("~/.config/cherrystone/extras"))
 
 
+def classroom():
+    # Settings stays on top of other windows, so it closes and lets the
+    # Classroom setup (and the Start Page Maker it opens) have the screen
+    run("cherrystone-classroom setup")
+    Gtk.main_quit()
+
+
 ADVANCED = [
     ("Backup", "drive-removable-media", "cherrystone-backup-app"),
     ("Save my stuff", "drive-removable-media", "cherrystone-save"),
@@ -137,7 +144,7 @@ ADVANCED = [
     ("Shortcuts", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
     ("Advanced tools", "utilities-terminal", "cherrystone-linuxapps"),
     ("Network details", "preferences-system-network network-wired", "nm-connection-editor"),
-    ("Classroom mode", "applications-education preferences-system", "cherrystone-classroom setup"),
+    ("Classroom mode", "applications-education preferences-system", classroom),
 ]
 # Running from the USB stick: Install comes first (it's how you keep Cherrystone)
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
@@ -146,7 +153,7 @@ if LIVE:
 GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "About")]
 # Classroom/Library mode: staff change it from here, with the PIN
 if os.environ.get("CHERRYSTONE_CLASSROOM"):
-    GUEST_ITEMS.append(("Classroom mode", "applications-education preferences-system", "cherrystone-classroom setup"))
+    GUEST_ITEMS.append(("Classroom mode", "applications-education preferences-system", classroom))
 
 
 def settings(start):

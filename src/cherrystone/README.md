@@ -166,7 +166,8 @@ clean for every person. No website or server needed.
 - **Start Page Maker:** an offline page (`/usr/share/cherrystone/startpage-maker.html`)
   with a form and a live preview: name, welcome message, colour, logo, up to 8
   links, opening hours or rules, and a search box. It saves one
-  `startpage.html` with no scripts in it; the setup picks it up from Downloads.
+  `startpage.html` with no scripts in it; the setup looks for it in
+  Downloads, your home folder, Desktop and Documents.
 - **Wi-Fi sign-in pages** (hotels, libraries, schools) open in the browser by
   themselves. This works in every mode.
 - **More computers:** the setup's last page has *Export settings to USB*. Plug
