@@ -1866,6 +1866,11 @@ NON_LATIN = {"gr", "ru", "ua", "by", "bg", "rs", "il", "ara", "in", "th"}
 
 STEPS = [("lang", "Language"), ("kb", "Keyboard"), ("tz", "Time zone"),
          ("account", "Account"), ("disk", "Disk"), ("edition", "Edition"), ("review", "Review")]
+# "Install for someone else (OEM)" in the stick's boot menu: only the disk and
+# the edition. The new owner does the rest, and makes their account, in the
+# full-screen setup the first time it starts.
+OEM_STEPS = [("disk", "Disk"), ("edition", "Edition"), ("review", "Review")]
+OEM = "cherrystone.oem" in read("/proc/cmdline").split()
 
 # Cherrystone or Cherrystone Bloom (picked in setup; plain hides these unless you add them)
 BLOOM = [("cherrystone-paint", "Paint", "Draw, and edit pictures.", "applications-graphics"),
@@ -2142,13 +2147,15 @@ def install():
     # Already installed? Ask first, like Windows Setup: upgrade it (keeps
     # everything) or a fresh install (the steps below)
     have = installed_copies()
-    if have and not os.environ.get("CHERRYSTONE_INSTALL_CMD"):
+    if have and not os.environ.get("CHERRYSTONE_INSTALL_CMD") and not OEM:
         upgrade_or_fresh(have, lambda: install_steps(found))
         return None
     return install_steps(found)
 
 
 def install_steps(found):
+    STEPS = OEM_STEPS if OEM else globals()["STEPS"]
+    step_names = [s[0] for s in STEPS]
     if not found:
         return message("Install Cherrystone", "No disk to install on",
                        "Cherrystone couldn't find a disk other than the USB stick it's running from.")
@@ -2162,7 +2169,7 @@ def install_steps(found):
     if st["tz"] == "UTC":
         st["tz"] = lang0[4]
 
-    win, box = window("Install Cherrystone", "cherrystone", 560)
+    win, box = window("Install for someone else" if OEM else "Install Cherrystone", "cherrystone", 560)
     title = box.get_children()[0]
 
     # Step indicator: a bar per step, then "Step 2 of 6: Keyboard"
@@ -2463,17 +2470,21 @@ def install_steps(found):
         kb_name = dict((layout_value(c), n) for c, n in KEYBOARDS).get(st["kb"], st["kb"])
         city, region = zone_name(st["tz"])
         d = st["disk"]
-        rows = [("Language", st["lang"][1], 0),
-                ("Keyboard", kb_name, 1),
-                ("Time zone", city + (", " + region if region else ""), 2),
-                ("Your name", full.get_text().strip(), 3),
-                ("Username", user.get_text().strip(), 3),
-                ("Password", "Yes" if pw1.get_text() else "None", 3),
-                ("Computer name", host.get_text().strip(), 3),
-                ("Sign in automatically", "Yes" if auto.get_active() else "No", 3),
-                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), 4),
-                ("Edition", "Cherrystone Bloom" if st["edition"] == "bloom" else "Cherrystone", 5)]
-        for r, (k, v, step) in enumerate(rows):
+        rows = [("Language", st["lang"][1], "lang"),
+                ("Keyboard", kb_name, "kb"),
+                ("Time zone", city + (", " + region if region else ""), "tz"),
+                ("Your name", full.get_text().strip(), "account"),
+                ("Username", user.get_text().strip(), "account"),
+                ("Password", "Yes" if pw1.get_text() else "None", "account"),
+                ("Computer name", host.get_text().strip(), "account"),
+                ("Sign in automatically", "Yes" if auto.get_active() else "No", "account"),
+                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), "disk"),
+                ("Edition", "Cherrystone Bloom" if st["edition"] == "bloom" else "Cherrystone", "edition")]
+        rows = [r for r in rows if r[2] in step_names]
+        if OEM:
+            rows.append(("Account", "Made by the new owner the first time it starts", "review"))
+        for r, (k, v, name) in enumerate(rows):
+            step = step_names.index(name)
             review.attach(label(k, "sub"), 0, r, 1, 1)
             val = label(v, "bold")
             val.set_hexpand(True)
@@ -2506,6 +2517,11 @@ def install_steps(found):
                        "Cherrystone will start from the disk, set up the way you picked.",
                        "sub", wrap=True), False, False, 0)
     stack.add_named(p, "done")
+    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    p.pack_start(label("Shut it down and take out the USB stick. The first time it starts, its new "
+                       "owner sets it up: their name, a password, Wi-Fi, and light or dark.",
+                       "sub", wrap=True), False, False, 0)
+    stack.add_named(p, "done-oem")
     err = label("", "sub", wrap=True)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     p.pack_start(err, False, False, 0)
@@ -2529,6 +2545,10 @@ def install_steps(found):
         "review": ("cool", "Here's everything. Nothing happens until you press Install, "
                            "so take your time."),
     }
+    if OEM:
+        SAYS["disk"] = ("excited", "Setting this computer up for someone else? I'll put Cherrystone on it, "
+                                   "and they'll make their account the first time it starts. "
+                                   "This disk gets wiped completely clean.")
 
     def show_step(i):
         st["i"] = i
@@ -2625,6 +2645,8 @@ def install_steps(found):
             ("name", full.get_text().strip()), ("user", user.get_text().strip()),
             ("host", host.get_text().strip()), ("autologin", "1" if auto.get_active() else "0"),
             ("password", pw1.get_text()), ("edition", st["edition"])))
+        if OEM:
+            settings = "edition=%s\noem=1\n" % st["edition"]
         cmd = os.environ.get("CHERRYSTONE_INSTALL_CMD")   # for trying the screens out
         cmd = cmd.split() if cmd else ["doas", "/usr/local/sbin/cherrystone-install"]
         proc = subprocess.Popen(cmd + [st["disk"]["dev"]], stdin=subprocess.PIPE,
@@ -2657,7 +2679,14 @@ def install_steps(found):
             good, errors = result
             st["running"] = False
             win.set_deletable(True)
-            if good:
+            if good and OEM:
+                st["done"] = True
+                prog.set_fraction(1.0)
+                finished("Ready for its new owner", "done-oem", "laughing",
+                         "All done! You can shut it down now.")
+                nav.pack_end(button("Shut down", "main", lambda: run(["cherrystone-power", "off"])),
+                             False, False, 0)
+            elif good:
                 st["done"] = True
                 prog.set_fraction(1.0)
                 finished("Cherrystone is installed!", "done", "laughing",
