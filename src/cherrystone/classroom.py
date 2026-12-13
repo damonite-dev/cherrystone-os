@@ -213,6 +213,8 @@ def setup():
     now = status()
     has_pin = now.get("pin") == "yes"
     answers = {"pin": "", "mode": now.get("mode", "normal"), "idle_minutes": int(now.get("idle_minutes", 5) or 5)}
+    if "--classroom" in sys.argv[2:]:      # from first-run setup: "Classroom or library" was picked
+        answers["mode"] = "classroom"
 
     win = Gtk.Window(title="Classroom mode")
     win.get_style_context().add_class("oobe")

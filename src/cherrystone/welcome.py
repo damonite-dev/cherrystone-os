@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# First-run setup (the "out-of-box experience"): walks through getting
-# online, keyboard and time zone, your name, a password and light or dark,
-# one page at a time, then says you're all set.
+# First-run setup (the "out-of-box experience"): walks through who it's for
+# (you, or a classroom or library), getting online, keyboard and time zone,
+# your name, a password and light or dark, one page at a time, then says
+# you're all set. For a classroom or library, the Classroom setup comes next.
 # "cherrystone-welcome --settings" shows only the keyboard and time zone page.
 import os
 import subprocess
@@ -105,6 +106,9 @@ window.oobe { background: #ffffff; }
 .oobe .swatch.light { background: #ffffff; }
 .oobe .swatch.dark { background: #18181a; }
 .oobe .chosen .swatch { border-color: #d81e3c; }
+.oobe .use { border: 2px solid #dadce0; padding: 12px 16px; min-width: 230px; }
+.oobe .use .head { font-size: 11.5pt; font-weight: bold; color: #202124; }
+.oobe .chosen .use { border-color: #d81e3c; }
 """
 
 # Dark: the same page in dark colours, swapped in the moment you pick Dark
@@ -117,6 +121,11 @@ window.oobe { background: #18181a; }
 .oobe button.link:hover { color: #ececef; }
 .oobe .swatch { border-color: #3a3a40; }
 .oobe .swatch.dark { border-color: #3a3a40; }
+.oobe .use { border-color: #3a3a40; }
+.oobe .use .head { color: #ececef; }
+/* this sheet wins over the light one, so the picked and current marks go again */
+.oobe .dot.on { background: #d81e3c; }
+.oobe .chosen .swatch, .oobe .chosen .use { border-color: #d81e3c; }
 .oobe entry, .oobe combobox button { background: #26262a; color: #ececef; border-color: #3a3a40; }
 .oobe headerbar, .oobe .titlebar { background: #18181a; color: #ececef; }
 """
@@ -240,6 +249,37 @@ if not SETTINGS:
     c.set_valign(Gtk.Align.CENTER)
     c.pack_start(Gtk.Image.new_from_file("/usr/share/cherrystone/stony/stony-excited-small.png"),
                  False, False, 0)
+
+    # Who it's for: you (and your family), or a classroom or library, where
+    # lots of people share it. The second goes on to the Classroom setup.
+    c = page("use", "#", "who's it for?",
+             "You can change this later in Settings > Advanced > Classroom mode.")
+    use = {"v": "personal"}
+    use_cards = {}
+    use_row = Gtk.Box(spacing=16)
+    use_row.set_homogeneous(True)
+    for v, head, text in (("personal", "Personal",
+                           "Just you, or your family. Your files and settings are kept."),
+                          ("classroom", "Classroom or library",
+                           "Lots of people share it. Every session starts clean, and nothing is kept.")):
+        b = Gtk.Button()
+        b.get_style_context().add_class("link")
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        card.get_style_context().add_class("use")
+        card.pack_start(lab(head, "head"), False, False, 0)
+        card.pack_start(lab(text, "sub", wrap=True), False, False, 0)
+        b.add(card)
+        use_cards[v] = b
+
+        def pick_use(_b, v=v):
+            use["v"] = v
+            for k, h in use_cards.items():
+                (h.get_style_context().add_class if k == v else h.get_style_context().remove_class)("chosen")
+            show(state["i"])               # the last button's words change
+        b.connect("clicked", pick_use)
+        use_row.pack_start(b, True, True, 0)
+    use_cards["personal"].get_style_context().add_class("chosen")
+    c.pack_start(use_row, False, False, 0)
 
     # Internet
     c = page("net", "#", "get online.",
@@ -389,6 +429,9 @@ if not SETTINGS:
              + ("\n\nRunning from the USB stick: your name and a password come when you install "
                 "Cherrystone. These settings are kept on the stick, so next time you start "
                 "straight away." if LIVE else ""))
+    classroom_note = lab("Next comes Classroom mode: the start page, Wi-Fi and a staff PIN.", "sub", wrap=True)
+    classroom_note.set_no_show_all(True)
+    c.pack_start(classroom_note, False, False, 0)
     tour = Gtk.Button(label="Take the tour")
     tour.get_style_context().add_class("link")
     tour.set_halign(Gtk.Align.START)
@@ -411,8 +454,11 @@ def show(i):
     name_, _, can_skip = pages[i]
     stack.set_visible_child_name(name_)
     last = i == len(pages) - 1
-    nextb.set_label(("Apply" if SETTINGS else "Get started") if last else "Next")
+    nextb.set_label(("Apply" if SETTINGS else
+                     "Set up Classroom mode" if classroom_next() else "Get started") if last else "Next")
     backb.set_visible(i > 0)
+    if not SETTINGS:
+        classroom_note.set_visible(classroom_next())
     skipb.set_visible(can_skip)
     dots.set_visible(len(pages) > 1)
     for k, d in enumerate(dots.get_children()):
@@ -438,11 +484,17 @@ def remember_on_stick():
         pass
 
 
+def classroom_next():
+    return not SETTINGS and use["v"] == "classroom"
+
+
 def finish():
     os.makedirs(CONF, exist_ok=True)
     open(os.path.join(CONF, "welcomed"), "a").close()
     if LIVE and not SETTINGS:
         remember_on_stick()
+    if classroom_next():
+        subprocess.Popen(["cherrystone-classroom", "setup", "--classroom"], start_new_session=True)
     Gtk.main_quit()
 
 
