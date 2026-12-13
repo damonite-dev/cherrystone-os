@@ -146,6 +146,39 @@ stops it opening by itself.)
   "Woah there!" warning, your password and typing `ERASE`. Forgot the password? Then nothing in
   Cherrystone can reset it: reinstall (Install to disk from the USB stick) or reformat the save drive.
 
+## Classroom & Library mode
+
+For a school or library: set a computer up in a few minutes, and it starts
+clean for every person. No website or server needed.
+
+- **Turn it on:** Settings > Advanced > Classroom mode. Five steps: Normal or
+  Classroom/Library, the start page, Wi-Fi (optional), how many idle minutes
+  before it starts over (5 by default), and a staff PIN.
+- **Every session starts clean.** Each one is a guest session whose home folder
+  is in memory and wiped at sign-out: no saved logins, history, cookies or
+  downloads carry over.
+- **Walked away?** After the idle time, a 30-second warning shows, then it
+  starts over on the start page. Sound playing (a video) counts as someone
+  being there.
+- **Locked down:** Add apps, Phone transfer, Backup, Install, Advanced tools and
+  the Terminal are hidden. Staff change the settings from Settings > Classroom
+  mode with the PIN.
+- **Start Page Maker:** an offline page (`/usr/share/cherrystone/startpage-maker.html`)
+  with a form and a live preview: name, welcome message, colour, logo, up to 8
+  links, opening hours or rules, and a search box. It saves one
+  `startpage.html` with no scripts in it; the setup picks it up from Downloads.
+- **Wi-Fi sign-in pages** (hotels, libraries, schools) open in the browser by
+  themselves. This works in every mode.
+- **More computers:** the setup's last page has *Export settings to USB*. Plug
+  that stick into a new computer before its first sign-in and it asks *Found
+  Classroom settings. Use these?* The Wi-Fi password is plain text on the stick,
+  so use a guest network's password.
+- **Where it's kept:** `/etc/cherrystone/classroom.conf` (root only) and
+  `/etc/cherrystone/startpage.html`. The PIN is stored as a salted PBKDF2 hash.
+  `cherrystone-classroom-admin` reads and writes them.
+- Updates still work: the update check is left to staff (Settings > About), so
+  students don't see update popups.
+
 ## Keeping your stuff
 Running from a USB stick, Cherrystone forgets everything when it shuts down, unless:
 - **Install to disk** (Settings): erases a disk in the computer and installs Cherrystone on it. It
