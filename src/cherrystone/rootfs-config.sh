@@ -77,6 +77,9 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-session <<'EOF'
 # (/etc/cherrystone-user). Auto-login (/etc/cherrystone-autologin, a switch
 # in the installer) skips the sign-in screen the first time after starting,
 # not after signing out.
+# Installed for someone else: the account they made in the first-start
+# setup is made now, before anyone signs in
+[ -f /etc/cherrystone-oem-pending ] && /usr/local/sbin/cherrystone-oem-apply >/dev/tty12 2>&1
 user="$(cat /etc/cherrystone-user 2>/dev/null)"
 grep -q "^$user:" /etc/passwd 2>/dev/null && [ -n "$user" ] || user=cherrystone
 auto=""
@@ -898,6 +901,22 @@ if grep -qw cherrystone.recovery /proc/cmdline; then
 	pcmanfm --daemon-mode &
 	while :; do cherrystone-recovery; sleep 1; done
 fi
+# "Install for someone else (OEM)" in the stick's boot menu: just the installer
+if grep -qw cherrystone.oem /proc/cmdline; then
+	feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone/arc.png
+	dunst &
+	while :; do cherrystone-installer; sleep 1; done
+fi
+# Installed for someone else, and they haven't made their account yet: the
+# full-screen setup and nothing else. It ends by signing out, and
+# cherrystone-session makes the account before starting again.
+if [ -f /etc/cherrystone-oem ]; then
+	feh --no-fehbg --bg-fill /usr/share/backgrounds/cherrystone-plain.png
+	dunst &
+	cherrystone-welcome --oem
+	openbox --exit
+	exit 0
+fi
 # How long the computer took to start (shown in Settings > About)
 [ -f /tmp/cherrystone-started ] || cut -d. -f1 /proc/uptime > /tmp/cherrystone-started
 # Sound server (64-bit only: newer laptops and Chromebooks need it for
@@ -975,6 +994,11 @@ if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ] && [ ! -f ~/.
 fi
 # A new computer: a USB stick with Classroom settings on it gets an offer to use them
 [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ] && cherrystone-classroom firstrun >/dev/null 2>&1 &
+# picked "Classroom or library" in the setup after an install for someone else
+if [ -f ~/.config/cherrystone/classroom-next ]; then
+	rm -f ~/.config/cherrystone/classroom-next
+	cherrystone-classroom setup --classroom &
+fi
 (if [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ]; then cherrystone-welcome; fi
  [ "$(cat ~/.config/cherrystone/open-browser 2>/dev/null)" = off ] || cherrystone-browser) &
 # The rest can wait: on a single-core netbook the desktop gets the

@@ -201,6 +201,11 @@ EOF
 # Reads key=value lines on stdin:
 #   lang=de_DE.UTF-8  keyboard=de  timezone=Europe/Berlin  name=Your Name
 #   user=yourname  host=yourname-pc  autologin=1  password=... (may be empty)
+#   hash=$6$...  the password already made into a hash (instead of password)
+#   oem=1        an install for someone else: no account yet, and the first
+#                start is the full-screen setup where they make it
+#   inplace=1    UPPER is the running system (/): the setup session's home
+#                folder becomes theirs (cherrystone-oem-apply)
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-setup-account <<'EOF'
 #!/bin/sh
 set -e
@@ -208,6 +213,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 up="$1"; lo="${2:-/media/.ro}"
 [ -d "$up" ] && [ -f "$lo/etc/passwd" ] || die "usage: cherrystone-setup-account UPPER [CLEAN]"
 lang=""; kb=""; tz=""; name=""; user=""; host=""; auto=""; pw=""; edition=""
+given=""; oem=""; inplace=""
 while IFS= read -r line; do
 	case "$line" in
 		lang=*) lang="${line#*=}" ;;
@@ -219,6 +225,9 @@ while IFS= read -r line; do
 		autologin=*) auto="${line#*=}" ;;
 		password=*) pw="${line#*=}" ;;
 		edition=*) edition="${line#*=}" ;;
+		hash=*) given="${line#*=}" ;;
+		oem=*) oem="${line#*=}" ;;
+		inplace=*) inplace="${line#*=}" ;;
 	esac
 done
 matches() { printf '%s' "$1" | grep -Eqx "$2"; }
@@ -242,7 +251,9 @@ uid="$(awk -F: '$1 == "cherrystone" { print $3 }' "$lo/etc/passwd")"
 gid="$(awk -F: '$1 == "cherrystone" { print $4 }' "$lo/etc/passwd")"
 [ -n "$uid" ] && [ -n "$gid" ] || die "the system image has no cherrystone account"
 hash=""
-if [ -n "$pw" ]; then
+if [ -n "$given" ]; then
+	case "$given" in '$6$'*) hash="$given" ;; *) die "bad password hash" ;; esac
+elif [ -n "$pw" ]; then
 	hash="$(printf '%s\n' "$pw" | cryptpw -P 0 -m sha512)"
 	case "$hash" in '$6$'*) ;; *) die "couldn't make the password" ;; esac
 fi
@@ -286,7 +297,11 @@ awk -F: -v OFS=: -v u="$user" -v h="$hash" \
 	"$lo/etc/shadow" > "$up/etc/shadow.new"
 for f in passwd group shadow; do cat "$up/etc/$f.new" > "$up/etc/$f"; rm -f "$up/etc/$f.new"; done
 echo "$user" > "$up/etc/cherrystone-user"
-if [ "$auto" = 1 ]; then touch "$up/etc/cherrystone-autologin"; fi
+if [ "$auto" = 1 ]; then touch "$up/etc/cherrystone-autologin"; else rm -f "$up/etc/cherrystone-autologin"; fi
+# for someone else: straight into the setup where they make their account
+if [ "$oem" = 1 ]; then
+	touch "$up/etc/cherrystone-oem" "$up/etc/cherrystone-autologin"
+fi
 # sudo asks for the password only when there is one (as cherrystone-setpass)
 if [ -n "$hash" ]; then
 	dir etc/doas.d
@@ -298,7 +313,15 @@ fi
 # things look there)
 dir home
 h="$up/home/$user"
-if [ "$user" != cherrystone ]; then
+if [ "$user" != cherrystone ] && [ "$inplace" = 1 ]; then
+	# the setup session's folder, with the choices made in setup (copied:
+	# overlayfs can't rename a folder that comes from the system image)
+	if [ ! -L "$up/home/cherrystone" ]; then
+		cp -a "$up/home/cherrystone" "$h"
+		rm -rf "$up/home/cherrystone"
+	fi
+	ln -sfn "$user" "$up/home/cherrystone"
+elif [ "$user" != cherrystone ]; then
 	cp -a "$lo/home/cherrystone" "$h"
 	ln -s "$user" "$up/home/cherrystone"
 else
@@ -307,11 +330,66 @@ fi
 mkdir -p "$h/.config/cherrystone"
 [ -n "$name" ] && echo "$name" > "$h/.config/cherrystone/name"
 [ -n "$kb" ] && echo "$kb" > "$h/.config/cherrystone/keyboard"
-# the installer asked everything the welcome screen would
-touch "$h/.config/cherrystone/welcomed"
+# the installer asked everything the welcome screen would (not for someone
+# else: they get it the first time it starts)
+[ "$oem" = 1 ] || touch "$h/.config/cherrystone/welcomed"
 chown -R "$uid:$gid" "$h"
 [ -d "$h/.config" ] && chmod 0755 "$h/.config"
 exit 0
+EOF
+
+# cherrystone-oem-account: the new owner's account, from the full-screen
+# setup after an install for someone else (key=value lines on stdin: name,
+# user, host, autologin, password). Checked and kept, with the password as
+# a hash, until the desktop next starts, where cherrystone-oem-apply makes it.
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-oem-account <<'EOF'
+#!/bin/sh
+set -e
+die() { echo "ERROR: $*" >&2; exit 1; }
+[ -f /etc/cherrystone-oem ] || die "this computer is already set up"
+name=""; user=""; host=""; auto=""; pw=""
+while IFS= read -r line; do
+	case "$line" in
+		name=*) name="${line#*=}" ;;
+		user=*) user="${line#*=}" ;;
+		host=*) host="${line#*=}" ;;
+		autologin=*) auto="${line#*=}" ;;
+		password=*) pw="${line#*=}" ;;
+	esac
+done
+matches() { printf '%s' "$1" | grep -Eqx "$2"; }
+matches "$user" '[a-z_][a-z0-9_-]{0,31}' || die "the username can only have small letters, numbers, - and _"
+if [ "$user" != cherrystone ] && cut -d: -f1 /etc/passwd | grep -qx "$user"; then
+	die "the username $user is already used by the system"
+fi
+[ -n "$host" ] || host="$user-pc"
+matches "$host" '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?' || die "the computer name can only have small letters, numbers and -"
+name="$(printf '%s' "$name" | tr -d ':,\n\r' | cut -c1-40)"
+hash=""
+if [ -n "$pw" ]; then
+	hash="$(printf '%s\n' "$pw" | cryptpw -P 0 -m sha512)"
+	case "$hash" in '$6$'*) ;; *) die "couldn't make the password" ;; esac
+fi
+[ "$auto" = 1 ] || auto=0
+umask 077
+printf 'name=%s\nuser=%s\nhost=%s\nautologin=%s\nhash=%s\ninplace=1\n' \
+	"$name" "$user" "$host" "$auto" "$hash" > /etc/cherrystone-oem-pending
+EOF
+
+# cherrystone-oem-apply: run by cherrystone-session before anyone signs in.
+# Makes the account kept by cherrystone-oem-account: "cherrystone" renamed
+# to theirs, their password, and the setup's choices in their home folder.
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-oem-apply <<'EOF'
+#!/bin/sh
+p=/etc/cherrystone-oem-pending
+[ -f /etc/cherrystone-oem ] && [ -f "$p" ] || exit 0
+# whatever the setup session left running (its home folder is about to move)
+pkill -KILL -u cherrystone 2>/dev/null
+if /usr/local/sbin/cherrystone-setup-account / < "$p"; then
+	rm -f /etc/cherrystone-oem
+	rm -f /run/cherrystone-started       # so "sign in automatically" counts now
+fi
+rm -f "$p"
 EOF
 
 # cherrystone-efiboot PARTITION: put the UEFI boot files (GRUB, its menu,
@@ -396,5 +474,6 @@ echo "Install|system-software-install|cherrystone-installer" >> "$tmp"/usr/share
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-setpass
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-install
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-oem-account
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-make-save
 EOF

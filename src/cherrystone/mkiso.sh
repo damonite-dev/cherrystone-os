@@ -253,6 +253,12 @@ LABEL recovery
 	KERNEL /boot/vmlinuz
 	INITRD /boot/initramfs
 	APPEND $CMDLINE cherrystone.recovery
+
+LABEL oem
+	MENU LABEL Install for someone else (OEM)
+	KERNEL /boot/vmlinuz
+	INITRD /boot/initramfs
+	APPEND $CMDLINE cherrystone.oem
 EOF
 
 # ---- grub (UEFI) start: the same look as the BIOS menu above
@@ -370,6 +376,10 @@ menuentry "Recovery (repair an installed Cherrystone)" {
 linux	/boot/vmlinuz $CMDLINE cherrystone.recovery
 initrd	/boot/initramfs
 }
+menuentry "Install for someone else (OEM)" {
+linux	/boot/vmlinuz $CMDLINE cherrystone.oem
+initrd	/boot/initramfs
+}
 EOF
 # Installed computers: the same menu from a small FAT partition labelled
 # CHERRYBOOT (GRUB can't read the ext4 system partition). The installer
@@ -389,7 +399,7 @@ grub-mkimage \
 	search_label efi_gop efi_uga fat cat echo ls test true help gzio \
 	font gfxterm gfxterm_background gfxmenu png
 # (no menu on an installed computer: there's only one thing to start. Esc or
-# Shift while it starts still shows it)
+# Shift while it starts still shows it. Recovery and OEM, after it, are left out)
 sed -e 's/ cherrystone\.live//' "$ISO/boot/grub/grub.cfg" |
 	awk '/^menuentry "Recovery/ { skip = 1 } !skip { print } /^set timeout=/ { print "set timeout_style=hidden" }' \
 	> "$ISO/boot/grub/disk.cfg"
