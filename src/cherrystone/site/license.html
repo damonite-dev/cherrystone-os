@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>License and credits - cherrystone</title>
+<link rel="icon" href="/img/favicon.png">
+<style>
+  /* License and credits: which license Cherrystone uses, and the free
+     software it is built from. */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; color: #202124;
+         font-family: "Segoe UI", "Selawik", Cantarell, "Helvetica Neue", Arial, sans-serif; font-size: 17px; line-height: 1.5; }
+  a { color: #b3122f; }
+  header { background: #d81e3c; color: #ffffff; }
+  header .in, main { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+  header .in { display: flex; align-items: center; gap: 10px; padding-top: 18px; padding-bottom: 18px; }
+  header a { color: #ffffff; text-decoration: none; font-weight: 600; font-size: 19px; display: flex; align-items: center; gap: 10px; }
+  header img { width: 30px; height: 30px; background: #fff; padding: 3px; }
+  .hero { background: #d81e3c; color: #ffffff; padding: 8px 0 30px; }
+  .hero .in { max-width: 680px; margin: 0 auto; padding: 0 20px; display: flex; gap: 18px; align-items: center; }
+  .hero img { width: 72px; height: auto; image-rendering: pixelated; flex: none; }
+  h1 { font-weight: 300; font-size: 32px; line-height: 1.15; margin: 0 0 6px; }
+  .hero p { margin: 0; opacity: .92; }
+  main { padding-top: 24px; padding-bottom: 40px; }
+  .card { border-left: 4px solid #d81e3c; background: #f8f9fa; padding: 14px 18px; margin: 0 0 14px; }
+  .card h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; color: #5f6368; }
+  .card h2 q { color: #202124; quotes: none; }
+  .card ol { margin: 0; padding-left: 20px; }
+  .card li + li { margin-top: 6px; }
+  kbd { background: #ffffff; border: 1px solid #dadce0; padding: 0 6px; font-family: inherit; font-size: 15px; }
+  code { background: #ffffff; border: 1px solid #dadce0; padding: 0 5px; font-size: 15px; }
+  .last { color: #5f6368; font-size: 15px; margin-top: 26px; }
+  .card p { margin: 0 0 8px; }
+  .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+  .card ul { margin: 0; padding-left: 20px; }
+  .card li + li { margin-top: 4px; }
+</style>
+</head>
+<body>
+<header><div class="in"><a href="/"><img src="/img/cherrystone.png" alt="">Cherrystone</a></div></header>
+<div class="hero"><div class="in">
+  <img src="/img/stony.png" alt="">
+  <div>
+    <h1>License and credits</h1>
+    <p>Cherrystone is free, and it's built from other free software.</p>
+  </div>
+</div></div>
+<main>
+  <div class="card">
+    <h2>License</h2>
+    <p>Cherrystone's own code, art and sounds are under the
+      <a href="https://github.com/damonite-dev/cherrystone-os/blob/main/LICENSE">GNU General Public License, version 3</a>
+      (GPL-3.0).</p>
+    <p>You can use it, change it and share it. If you share a changed version, share its source code
+      too, under the same license.</p>
+    <p>The source code is on <a href="https://github.com/damonite-dev/cherrystone-os">GitHub</a>.</p>
+  </div>
+  <div class="card">
+    <h2>Built with</h2>
+    <p>Each of these keeps its own license. Thanks to everyone who works on them.</p>
+    <ul>
+      <li><a href="https://alpinelinux.org/">Alpine Linux</a> and the <a href="https://kernel.org/">Linux</a> kernel</li>
+      <li><a href="http://openbox.org/">Openbox</a> for windows, <a href="https://gitlab.com/o9000/tint2">tint2</a> for the side bar,
+        <a href="https://github.com/davatorium/rofi">rofi</a> for the launcher, <a href="https://github.com/yshui/picom">picom</a> for animations
+        and <a href="https://dunst-project.org/">dunst</a> for notifications</li>
+      <li><a href="https://hacktivis.me/projects/badwolf">Badwolf</a> on <a href="https://webkitgtk.org/">WebKitGTK</a>, and
+        <a href="https://www.mozilla.org/firefox/enterprise/">Firefox ESR</a> on newer computers</li>
+      <li><a href="https://github.com/lxde/pcmanfm">PCManFM</a> for files, <a href="https://docs.xfce.org/apps/mousepad/start">Mousepad</a> for
+        notes and <a href="https://mpv.io/">mpv</a> for videos</li>
+      <li><a href="https://networkmanager.dev/">NetworkManager</a> for Wi-Fi, <a href="https://pipewire.org/">PipeWire</a> for sound and
+        <a href="https://www.bluez.org/">BlueZ</a> for Bluetooth</li>
+      <li><a href="https://www.python.org/">Python</a> and <a href="https://www.gtk.org/">GTK</a> for Cherrystone's own apps</li>
+      <li><a href="https://github.com/PapirusDevelopmentTeam/papirus-icon-theme">Papirus</a> icons, and the
+        <a href="https://gitlab.gnome.org/GNOME/cantarell-fonts">Cantarell</a> and <a href="https://dejavu-fonts.github.io/">DejaVu</a> fonts</li>
+      <li><a href="https://www.x.org/">X.Org</a>, <a href="https://www.freedesktop.org/wiki/Software/udisks/">udisks</a> and the rest of the
+        Alpine packages listed in the <a href="https://github.com/damonite-dev/cherrystone-os/blob/main/src/cherrystone/packages">package list</a></li>
+    </ul>
+  </div>
+  <p class="last"><a href="/">Back to Cherrystone</a></p>
+</main>
+</body>
+</html>
