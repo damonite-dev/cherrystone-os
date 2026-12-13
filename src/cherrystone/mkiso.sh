@@ -388,8 +388,11 @@ grub-mkimage \
 	all_video disk part_gpt part_msdos linux normal configfile search \
 	search_label efi_gop efi_uga fat cat echo ls test true help gzio \
 	font gfxterm gfxterm_background gfxmenu png
+# (no menu on an installed computer: there's only one thing to start. Esc or
+# Shift while it starts still shows it)
 sed -e 's/ cherrystone\.live//' "$ISO/boot/grub/grub.cfg" |
-	awk '/^menuentry "Recovery/ { skip = 1 } !skip' > "$ISO/boot/grub/disk.cfg"
+	awk '/^menuentry "Recovery/ { skip = 1 } !skip { print } /^set timeout=/ { print "set timeout_style=hidden" }' \
+	> "$ISO/boot/grub/disk.cfg"
 # ---- grub (UEFI) end
 mformat -i "$ISO/boot/grub/efi.img" -C -f 1440 -N 0 ::
 mcopy -i "$ISO/boot/grub/efi.img" -s "$ISO/efi" ::
