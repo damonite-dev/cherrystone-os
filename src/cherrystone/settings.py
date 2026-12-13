@@ -137,12 +137,16 @@ ADVANCED = [
     ("Shortcuts", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
     ("Advanced tools", "utilities-terminal", "cherrystone-linuxapps"),
     ("Network details", "preferences-system-network network-wired", "nm-connection-editor"),
+    ("Classroom mode", "applications-education preferences-system", "cherrystone-classroom setup"),
 ]
 # Running from the USB stick: Install comes first (it's how you keep Cherrystone)
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
 if LIVE:
     EVERYDAY.insert(0, ("Install", "system-software-install drive-harddisk", "cherrystone-installer"))
 GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "About")]
+# Classroom/Library mode: staff change it from here, with the PIN
+if os.environ.get("CHERRYSTONE_CLASSROOM"):
+    GUEST_ITEMS.append(("Classroom mode", "applications-education preferences-system", "cherrystone-classroom setup"))
 
 
 def settings(start):
