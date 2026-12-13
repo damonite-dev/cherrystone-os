@@ -1,5 +1,5 @@
---- a/badwolf.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/badwolf.c	2026-12-07 07:23:58.089312122 -0800
+--- a/badwolf.c	2026-12-13 09:42:47.535729951 -0800
++++ b/badwolf.c	2026-12-13 09:44:32.474528022 -0800
 @@ -2,6 +2,9 @@
  // SPDX-FileCopyrightText: 2019-2023 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause
@@ -728,7 +728,59 @@
  void
  content_managerCb_ready(GObject *UNUSED(store), GAsyncResult *result, gpointer user_data)
  {
-@@ -1082,8 +1632,12 @@
+@@ -1044,6 +1594,51 @@
+ 	}
+ }
+ 
++/* Cherrystone: turning content-filters.json into WebKit's own format takes a
++ * long time on an old computer (a minute or more on a netbook), and pages
++ * crawl while it runs. Badwolf did it at every start; this does it only when
++ * the list is newer than the one made last time, and otherwise loads that. */
++static GFile *cherry_filters_json = NULL;
++
++static gboolean
++cherry_filters_fresh(const gchar *filters_dir, GFile *json)
++{
++	gchar *compiled = g_build_filename(filters_dir, "ContentRuleList-a", NULL);
++	GFile *made     = g_file_new_for_path(compiled);
++	GFileInfo *a =
++	    g_file_query_info(made, G_FILE_ATTRIBUTE_TIME_MODIFIED, G_FILE_QUERY_INFO_NONE, NULL, NULL);
++	GFileInfo *b =
++	    g_file_query_info(json, G_FILE_ATTRIBUTE_TIME_MODIFIED, G_FILE_QUERY_INFO_NONE, NULL, NULL);
++	gboolean fresh = a != NULL && b != NULL &&
++	                 g_file_info_get_attribute_uint64(a, G_FILE_ATTRIBUTE_TIME_MODIFIED) >=
++	                     g_file_info_get_attribute_uint64(b, G_FILE_ATTRIBUTE_TIME_MODIFIED);
++	if(a != NULL) g_object_unref(a);
++	if(b != NULL) g_object_unref(b);
++	g_object_unref(made);
++	g_free(compiled);
++	return fresh;
++}
++
++static void
++cherryCb_filters_loaded(GObject *UNUSED(store), GAsyncResult *result, gpointer user_data)
++{
++	struct Window *window = (struct Window *)user_data;
++	WebKitUserContentFilter *filter =
++	    webkit_user_content_filter_store_load_finish(window->content_store, result, NULL);
++	if(filter != NULL)
++	{
++		webkit_user_content_manager_add_filter(window->content_manager, filter);
++		webkit_user_content_filter_unref(filter);
++	}
++	else /* unreadable, or made by an older WebKit: make it again */
++		webkit_user_content_filter_store_save_from_file(window->content_store,
++		                                                "a",
++		                                                cherry_filters_json,
++		                                                NULL,
++		                                                (GAsyncReadyCallback)storeCb_finish,
++		                                                window);
++}
++
+ int
+ main(int argc, char *argv[])
+ {
+@@ -1082,8 +1677,12 @@
  	g_object_ref(bookmarks_completion_model);
  
  	window->main_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -742,7 +794,28 @@
  	window->downloads_tab   = badwolf_downloads_tab_new();
  	window->content_manager = webkit_user_content_manager_new();
  
-@@ -1107,7 +1661,7 @@
+@@ -1097,17 +1696,22 @@
+ 	gchar *filtersPath = g_build_filename(g_get_user_cache_dir(), g_get_prgname(), "filters", NULL);
+ 	window->content_store = webkit_user_content_filter_store_new(filtersPath);
+ 
+-	webkit_user_content_filter_store_save_from_file(window->content_store,
+-	                                                "a",
+-	                                                contentFilterFile,
+-	                                                NULL,
+-	                                                (GAsyncReadyCallback)storeCb_finish,
+-	                                                window);
++	cherry_filters_json = contentFilterFile;
++	if(cherry_filters_fresh(filtersPath, contentFilterFile))
++		webkit_user_content_filter_store_load(
++		    window->content_store, "a", NULL, cherryCb_filters_loaded, window);
++	else
++		webkit_user_content_filter_store_save_from_file(window->content_store,
++		                                                "a",
++		                                                contentFilterFile,
++		                                                NULL,
++		                                                (GAsyncReadyCallback)storeCb_finish,
++		                                                window);
+ 
  	gtk_window_set_default_size(
  	    GTK_WINDOW(window->main_window), BADWOLF_DEFAULT_WIDTH, BADWOLF_DEFAULT_HEIGHT);
  	gtk_window_set_role(GTK_WINDOW(window->main_window), "browser");
@@ -751,7 +824,7 @@
  
  	gchar *provider_path_app = g_build_filename(DATADIR, "interface.css", NULL);
  	/* flawfinder: ignore, just a presence check */
-@@ -1136,7 +1690,7 @@
+@@ -1136,7 +1740,7 @@
  	}
  	g_free(provider_path_user);
  
@@ -760,7 +833,7 @@
  
  	gtk_notebook_set_action_widget(GTK_NOTEBOOK(window->notebook), window->new_tab, GTK_PACK_END);
  	gtk_notebook_set_scrollable(GTK_NOTEBOOK(window->notebook), TRUE);
-@@ -1154,12 +1708,13 @@
+@@ -1154,12 +1758,13 @@
  	g_signal_connect(window->main_window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
  	g_signal_connect(window->new_tab, "clicked", G_CALLBACK(new_tabCb_clicked), window);
  	g_signal_connect(window->notebook, "switch-page", G_CALLBACK(notebookCb_switch__page), window);
@@ -776,8 +849,8 @@
  	else
  		for(int i = 1; i < argc; ++i)
  			badwolf_new_tab(GTK_NOTEBOOK(window->notebook), new_browser(window, argv[i], NULL), FALSE);
---- a/downloads.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/downloads.c	2026-12-07 07:23:57.957176034 -0800
+--- a/downloads.c	2026-12-13 09:42:47.536797678 -0800
++++ b/downloads.c	2026-12-13 09:44:32.421516334 -0800
 @@ -193,6 +193,7 @@
  	gtk_widget_set_name(scrolled_window, "browser__scrollwin_downloads");
  	gtk_container_add(GTK_CONTAINER(scrolled_window), window->downloads_tab);
@@ -808,8 +881,8 @@
  
  	gtk_widget_show_all(tab_box);
  }
---- a/keybindings.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/keybindings.c	2026-12-07 07:23:58.046087232 -0800
+--- a/keybindings.c	2026-12-13 09:42:47.537890313 -0800
++++ b/keybindings.c	2026-12-13 09:44:32.421753047 -0800
 @@ -84,6 +84,7 @@
  		{
  			switch(((GdkEventKey *)event)->keyval)
@@ -891,8 +964,8 @@
  			return TRUE;
  		}
  		if((((GdkEventKey *)event)->keyval >= GDK_KEY_0) &&
---- a/uri.c	2023-09-18 22:59:03.000000000 -0700
-+++ b/uri.c	2026-12-07 07:23:57.957878742 -0800
+--- a/uri.c	2026-12-13 09:42:47.538840524 -0800
++++ b/uri.c	2026-12-13 09:44:32.422797536 -0800
 @@ -2,6 +2,7 @@
  // SPDX-FileCopyrightText: 2019-2022 Badwolf Authors <https://hacktivis.me/projects/badwolf>
  // SPDX-License-Identifier: BSD-3-Clause
