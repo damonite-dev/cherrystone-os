@@ -158,7 +158,7 @@ def picture(path, size):
 
 def face_path():
     p = os.path.join(HOME, ".face")
-    return p if os.path.isfile(p) else "/usr/share/icons/hicolor/128x128/apps/cherrystone.png"
+    return p if os.path.isfile(p) else "/usr/share/cherrystone/avatar-default.png"
 
 
 def window(title, icon_name="cherrystone", width=440, heading=None):
