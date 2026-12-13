@@ -4,17 +4,23 @@
 # your name, a password and light or dark, one page at a time, then says
 # you're all set. For a classroom or library, the Classroom setup comes next.
 # "cherrystone-welcome --settings" shows only the keyboard and time zone page.
+# "cherrystone-welcome --oem" is the first start after an install for someone
+# else: full screen, and the new owner makes their account in it (then it
+# signs out, and cherrystone-session makes the account before starting again).
 import os
+import re
 import subprocess
 import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 GLib.set_prgname("CherryWelcome")   # window class Cherry*: the window manager focuses it
 SETTINGS = "--settings" in sys.argv[1:]
+OEM = "--oem" in sys.argv[1:]
 # From the USB stick (not installed): no name or password yet (those come
 # with Install), and the answers are kept on the stick for next time
 try:
@@ -111,6 +117,17 @@ window.oobe { background: #ffffff; }
 .oobe .chosen .use { border-color: #d81e3c; }
 """
 
+# Full screen (--oem): a big card in the middle of a dark screen, Stony on
+# the accent colour on its left and the questions on its right
+CSS += b"""
+window.oobe.full { background: #1d0a10; }
+.oobe .card { background: #ffffff; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45); }
+.oobe .side { background: alpha(#d81e3c, 0.1); }
+.oobe .side .brand { color: #d81e3c; font-size: 13pt; font-weight: 300; }
+.oobe .field-entry { min-height: 34px; }
+.oobe switch:checked { background: #d81e3c; border-color: #d81e3c; }
+"""
+
 # Dark: the same page in dark colours, swapped in the moment you pick Dark
 DARK_CSS = b"""
 window.oobe { background: #18181a; }
@@ -126,6 +143,9 @@ window.oobe { background: #18181a; }
 /* this sheet wins over the light one, so the picked and current marks go again */
 .oobe .dot.on { background: #d81e3c; }
 .oobe .chosen .swatch, .oobe .chosen .use { border-color: #d81e3c; }
+window.oobe.full { background: #0c0c0e; }
+.oobe .card { background: #18181a; }
+.oobe .side { background: alpha(#d81e3c, 0.16); }
 .oobe entry, .oobe combobox button { background: #26262a; color: #ececef; border-color: #3a3a40; }
 .oobe headerbar, .oobe .titlebar { background: #18181a; color: #ececef; }
 """
@@ -169,7 +189,7 @@ win = Gtk.Window(title="Keyboard and time zone" if SETTINGS else "Set up Cherrys
 win.get_style_context().add_class("oobe")
 win.set_icon_name("cherrystone")
 win.set_position(Gtk.WindowPosition.CENTER)
-win.set_resizable(False)
+win.set_resizable(OEM)
 win.set_default_size(620, 440)
 win.connect("destroy", Gtk.main_quit)
 
@@ -177,7 +197,20 @@ root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 band = Gtk.Box()
 band.get_style_context().add_class("band")
 band.set_size_request(-1, 6)
-root.pack_start(band, False, False, 0)
+if not OEM:
+    root.pack_start(band, False, False, 0)
+
+# Full screen: Stony on the left of the card, looking different on each page
+side_stony = Gtk.Image()
+
+
+def stony_mood(mood):
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file("/usr/share/cherrystone/stony/stony-%s.png" % mood)
+        side_stony.set_from_pixbuf(pb.scale_simple(pb.get_width() * 2, pb.get_height() * 2,
+                                                   GdkPixbuf.InterpType.NEAREST))
+    except GLib.Error:
+        pass
 
 stack = Gtk.Stack()
 stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
@@ -244,11 +277,14 @@ def save_region():
 
 if not SETTINGS:
     c = page("hello", "", "hi there.",
-             "Let's get your computer ready. It only takes a minute, and you can change "
-             "all of this later in Settings.")
+             ("Let's set up your new computer. It takes a few minutes, and you can change "
+              "all of it later in Settings." if OEM else
+              "Let's get your computer ready. It only takes a minute, and you can change "
+              "all of this later in Settings."))
     c.set_valign(Gtk.Align.CENTER)
-    c.pack_start(Gtk.Image.new_from_file("/usr/share/cherrystone/stony/stony-excited-small.png"),
-                 False, False, 0)
+    if not OEM:                            # full screen: Stony is already on the left
+        c.pack_start(Gtk.Image.new_from_file("/usr/share/cherrystone/stony/stony-excited-small.png"),
+                     False, False, 0)
 
     # Who it's for: you (and your family), or a classroom or library, where
     # lots of people share it. The second goes on to the Classroom setup.
@@ -311,7 +347,75 @@ for r, (t, w) in enumerate((("Keyboard layout", kb_box), ("Time zone", tz_box)))
     grid.attach(w, 1, r, 1, 1)
 c.pack_start(grid, False, False, 0)
 
-if not SETTINGS and not LIVE:
+if OEM:
+    # Their account: name, username (made from the name until they type
+    # one), a password and signing in automatically. Made after setup, by
+    # cherrystone-oem-account and cherrystone-oem-apply.
+    taken = set()
+    try:
+        taken = {l.split(":")[0] for l in open("/etc/passwd")} - {"cherrystone"}
+    except OSError:
+        pass
+    acct = {"user_typed": False}
+    full, uname, pw1, pw2 = Gtk.Entry(), Gtk.Entry(), Gtk.Entry(), Gtk.Entry()
+    full.set_max_length(40)
+    uname.set_max_length(32)
+    auto_sw = Gtk.Switch()
+    auto_sw.set_halign(Gtk.Align.START)
+    acct_err = lab("", "error", wrap=True)
+
+    def suggest(*_):
+        if not acct["user_typed"]:
+            u = re.sub(r"[^a-z0-9]", "", full.get_text().strip().split(" ")[0].lower())
+            if u and u[0].isdigit():
+                u = "u" + u
+            uname.set_text(u[:32])
+
+    def typed_user(*_):
+        acct["user_typed"] = uname.has_focus() and bool(uname.get_text())
+    full.connect("changed", suggest)
+    uname.connect("changed", typed_user)
+
+    def check_account():
+        u = uname.get_text().strip()
+        problem = None
+        if not full.get_text().strip():
+            problem = (full, "Type your name.")
+        elif not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", u):
+            problem = (uname, "The username can only have small letters, numbers, - and _, "
+                              "and starts with a letter.")
+        elif u in taken:
+            problem = (uname, "%s is already used by the system. Pick another username." % u)
+        elif pw1.get_text() != pw2.get_text():
+            problem = (pw2, "The two passwords don't match.")
+        acct_err.set_text(problem[1] if problem else "")
+        if problem:
+            GLib.idle_add(problem[0].grab_focus)   # after the button click, so typing goes there
+        return not problem
+    c = page("account", "#", "make your account.",
+             "It's yours: your name is shown when you sign in. Leave the password empty if "
+             "nobody else uses this computer.", check_account)
+    grid = Gtk.Grid(column_spacing=16, row_spacing=8)
+    for r, (t, w, hint) in enumerate((("Your name", full, "Like Alex Smith"),
+                                      ("Username", uname, "Small letters and numbers"),
+                                      ("Password", pw1, ""), ("Type it again", pw2, ""))):
+        grid.attach(lab(t, "field"), 0, r, 1, 1)
+        w.set_hexpand(True)
+        w.set_placeholder_text(hint)
+        w.get_style_context().add_class("field-entry")
+        grid.attach(w, 1, r, 1, 1)
+    for e in (pw1, pw2):
+        e.set_visibility(False)
+    grid.attach(lab("Sign in automatically", "field"), 0, 4, 1, 1)
+    grid.attach(auto_sw, 1, 4, 1, 1)
+    c.pack_start(grid, False, False, 0)
+    c.pack_start(acct_err, False, False, 0)
+    full.connect("activate", lambda *_: uname.grab_focus())
+    uname.connect("activate", lambda *_: pw1.grab_focus())
+    pw1.connect("activate", lambda *_: pw2.grab_focus())
+    pw2.connect("activate", lambda *_: go(1))
+
+if not SETTINGS and not LIVE and not OEM:
     # Name
     name = Gtk.Entry()
     name.set_max_length(40)
@@ -425,7 +529,9 @@ if not SETTINGS:
 
     # Done
     c = page("done", "", "you're all set.",
-             "Press the cherry (or the Super key) to see your apps. The tour shows the rest."
+             ("Press Get started to make your account and start Cherrystone. After that, press "
+              "the cherry (or the Super key) to see your apps." if OEM else
+              "Press the cherry (or the Super key) to see your apps. The tour shows the rest.")
              + ("\n\nRunning from the USB stick: your name and a password come when you install "
                 "Cherrystone. These settings are kept on the stick, so next time you start "
                 "straight away." if LIVE else ""))
@@ -436,7 +542,10 @@ if not SETTINGS:
     tour.get_style_context().add_class("link")
     tour.set_halign(Gtk.Align.START)
     tour.connect("clicked", lambda *_: (subprocess.Popen(["cherrystone-browser", "file:///usr/share/cherrystone/tour.html"]), finish()))
-    c.pack_start(tour, False, False, 0)
+    if not OEM:                            # no browser yet: the account comes first
+        c.pack_start(tour, False, False, 0)
+    oem_err = lab("", "error", wrap=True)
+    c.pack_start(oem_err, False, False, 0)
 
 # ------------------------------------------------------------- moving along
 
@@ -468,6 +577,11 @@ def show(i):
         name.grab_focus()
     elif name_ == "pass":
         pw1.grab_focus()
+    elif name_ == "account":
+        full.grab_focus()
+    if OEM:
+        stony_mood({"hello": "excited", "use": "thinking", "net": "happy", "region": "sleepy",
+                    "account": "wink", "look": "cool", "done": "laughing"}.get(name_, "happy"))
 
 
 def remember_on_stick():
@@ -488,12 +602,32 @@ def classroom_next():
     return not SETTINGS and use["v"] == "classroom"
 
 
+def make_account():
+    """OEM: hand the account to cherrystone-oem-account; it's made after signing out."""
+    data = "".join("%s=%s\n" % kv for kv in (
+        ("name", full.get_text().strip()), ("user", uname.get_text().strip()),
+        ("host", uname.get_text().strip() + "-pc"),
+        ("autologin", "1" if auto_sw.get_active() else "0"), ("password", pw1.get_text())))
+    r = subprocess.run(["doas", "/usr/local/sbin/cherrystone-oem-account"], input=data.encode(),
+                       capture_output=True)
+    if r.returncode != 0:
+        msg = [l[7:] for l in r.stderr.decode(errors="replace").splitlines() if l.startswith("ERROR: ")]
+        oem_err.set_text("Couldn't make the account: %s. Go back and change it." %
+                         (msg[0] if msg else "something went wrong"))
+        return False
+    if classroom_next():
+        write(os.path.join(CONF, "classroom-next"), "")
+    return True
+
+
 def finish():
+    if OEM and not make_account():
+        return
     os.makedirs(CONF, exist_ok=True)
     open(os.path.join(CONF, "welcomed"), "a").close()
     if LIVE and not SETTINGS:
         remember_on_stick()
-    if classroom_next():
+    if classroom_next() and not OEM:     # OEM: once they're in their account
         subprocess.Popen(["cherrystone-classroom", "setup", "--classroom"], start_new_session=True)
     Gtk.main_quit()
 
@@ -511,7 +645,38 @@ def go(step, skip=False):
 nextb.connect("clicked", lambda *_: go(1))
 skipb.connect("clicked", lambda *_: go(1, skip=True))
 backb.connect("clicked", lambda *_: go(-1))
-win.add(root)
+if OEM:
+    # the card: as big as fits, up to 980 x 580
+    geo = Gdk.Display.get_default().get_monitor(0).get_geometry()
+    cw, ch = min(geo.width - 64, 980), min(geo.height - 48, 580)
+    class Card(Gtk.Box):
+        # exactly this size, however wide a page would like to be
+        def do_get_preferred_width(self):
+            return cw, cw
+
+        def do_get_preferred_height(self):
+            return ch, ch
+    card = Card()
+    card.get_style_context().add_class("card")
+    win.get_style_context().add_class("full")
+    card.set_halign(Gtk.Align.CENTER)
+    card.set_valign(Gtk.Align.CENTER)
+    side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    side.get_style_context().add_class("side")
+    side.set_size_request(int(cw * 0.36), -1)
+    side_stony.set_vexpand(True)
+    side.pack_start(side_stony, True, True, 0)
+    brand = lab("Cherrystone", "brand")
+    brand.set_xalign(0.5)
+    brand.set_margin_bottom(24)
+    side.pack_end(brand, False, False, 0)
+    card.pack_start(side, False, False, 0)
+    card.pack_start(root, True, True, 0)
+    win.add(card)
+    win.fullscreen()
+    win.set_keep_above(False)
+else:
+    win.add(root)
 win.show_all()
 if not SETTINGS:
     refresh()
