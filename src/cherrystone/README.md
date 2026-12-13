@@ -151,7 +151,8 @@ stops it opening by itself.)
 For a school or library: set a computer up in a few minutes, and it starts
 clean for every person. No website or server needed.
 
-- **Turn it on:** Settings > Advanced > Classroom mode. Five steps: Normal or
+- **Turn it on:** pick "Classroom or library" in the first setup, or later in
+  Settings > Advanced > Classroom mode. Five steps: Normal or
   Classroom/Library, the start page, Wi-Fi (optional), how many idle minutes
   before it starts over (5 by default), and a staff PIN.
 - **Every session starts clean.** Each one is a guest session whose home folder
