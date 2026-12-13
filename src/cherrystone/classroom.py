@@ -155,11 +155,9 @@ def admin(*args, data=""):
 
 
 def status():
-    try:
-        out = subprocess.run([ADMIN, "status"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        out = ""
-    return dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    # through doas: the settings file is readable only by root
+    ok, out = admin("status")
+    return dict(l.split("=", 1) for l in out.splitlines() if "=" in l) if ok else {}
 
 
 def sticks_with_settings():
@@ -303,8 +301,10 @@ def setup():
                            "No start page in Downloads yet. Without one, the normal Cherrystone home page is used.")
             found.get_style_context().remove_class("good")
     row = Gtk.Box(spacing=8)
-    row.pack_start(button("Open the Start Page Maker", "plain",
-                          lambda: subprocess.Popen(["cherrystone-browser", MAKER])), False, False, 0)
+    def open_maker():
+        subprocess.Popen(["cherrystone-browser", MAKER])
+        win.iconify()          # out of the way; it's on the side bar to come back to
+    row.pack_start(button("Open the Start Page Maker", "plain", open_maker), False, False, 0)
     row.pack_start(button("Look again", "link", look), False, False, 0)
     body.pack_start(row, False, False, 0)
     body.pack_start(found, False, False, 0)
