@@ -2030,30 +2030,44 @@ start() {
 	left=$(( (w - iw) / 2 )); top=$(( (h - ih) / 2 ))
 	[ "$left" -ge 0 ] && [ "$top" -ge 0 ] || return 0
 	printf 'IMG_LEFT=%s\nIMG_TOP=%s\n' "$left" "$top" > /run/fbsplash.cfg
-	# a thin cherry bar under the logo that fills up while it starts (if
+	# a thin cherry bar under the logo that fills up as it starts (if
 	# there's room for it under the logo)
 	bw=$(( iw - 40 )); bl=$(( left + 20 )); bt=$(( top + ih + 28 ))
 	if [ $(( bt + 4 )) -lt "$h" ]; then
-		printf 'BAR_LEFT=%s\nBAR_TOP=%s\nBAR_WIDTH=%s\nBAR_HEIGHT=4\nBAR_R=216\nBAR_G=30\nBAR_B=60\n' \
+		# (fbsplash fills the done part light grey, and the rest in this colour)
+		printf 'BAR_LEFT=%s\nBAR_TOP=%s\nBAR_WIDTH=%s\nBAR_HEIGHT=4\nBAR_R=52\nBAR_G=52\nBAR_B=56\n' \
 			"$bl" "$bt" "$bw" >> /run/fbsplash.cfg
 	fi
 	printf '\033[2J\033[?25l' > /dev/tty1
 	rm -f /run/fbsplash.fifo
 	mkfifo /run/fbsplash.fifo || { fbsplash -c -s "$img" -i /run/fbsplash.cfg >/dev/null 2>&1; return 0; }
 	fbsplash -c -s "$img" -i /run/fbsplash.cfg -f /run/fbsplash.fifo >/dev/null 2>&1 &
-	# Fill the bar over ~25 seconds, slowing down near the end; it's done
-	# (and gone) as soon as the desktop's screen is up
+	# The bar shows how far starting up really is: how many of the boot and
+	# desktop services have started (up to 95), then full and gone as soon
+	# as the desktop's screen is up. It eases towards the real number
+	# instead of jumping. (fbsplash takes a bare number, 0 to 100, or "exit".)
 	(
 		exec 3>/run/fbsplash.fifo
-		p=0
-		while [ ! -e /tmp/.X0-lock ] && [ "$p" -lt 600 ]; do
-			p=$((p + 1))
-			echo "write $(( 95 - 95 * 40 / (40 + p) ))" >&3
-			sleep 0.25
+		set -- /etc/runlevels/boot/* /etc/runlevels/default/*
+		total=$#
+		shown=0; n=0
+		while [ ! -e /tmp/.X0-lock ] && [ "$n" -lt 1500 ]; do
+			n=$((n + 1))
+			up=0
+			for f in /etc/runlevels/boot/* /etc/runlevels/default/*; do
+				[ -e "/run/openrc/started/${f##*/}" ] && up=$((up + 1))
+			done
+			target=$(( up * 95 / total ))
+			[ "$target" -gt 95 ] && target=95
+			if [ "$shown" -lt "$target" ]; then
+				shown=$(( shown + (target - shown + 2) / 3 ))
+				echo "$shown" >&3
+			fi
+			sleep 0.1
 		done
-		echo "write 100" >&3
-		sleep 0.2
-		echo "exit" >&3
+		echo 100 >&3
+		sleep 0.3
+		echo exit >&3
 	) >/dev/null 2>&1 &
 	return 0
 }
