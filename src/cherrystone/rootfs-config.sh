@@ -1086,7 +1086,7 @@ tooltip_hide_timeout = 0.1
 
 # For a side bar, panel_size is the length, then the width, and every
 # padding is the space above and below first, then the space at the sides
-panel_items = ELTSEEEEEECP
+panel_items = ELTSEEEEECE
 panel_size = 100% 60
 panel_position = top left vertical
 panel_background_id = 1
@@ -1216,13 +1216,17 @@ clock_padding = 8 0
 clock_tooltip = %A, %B %-d, %Y
 clock_lclick_command = cherrystone-quick
 
-# Your picture: power, restart, sign out
-button = new
-button_icon = @AVATAR@
-button_lclick_command = cherrystone-power
-button_tooltip = Shut down, restart or sign out
-button_max_icon_size = 28
-button_padding = 10 0
+# Your picture: power, restart, sign out (an executor, like the cherry, so
+# it's centred; cherrystone-shelf draws it)
+execp = new
+execp_command = echo @AVATAR@
+execp_interval = 0
+execp_has_icon = 1
+execp_icon_w = 60
+execp_icon_h = 48
+execp_padding = 0 0
+execp_tooltip = Shut down, restart or sign out
+execp_lclick_command = cherrystone-power
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-shelf <<'EOF'
@@ -1233,6 +1237,25 @@ face=/usr/share/cherrystone/avatar-default.png
 [ -f "$HOME/.face" ] && face="$HOME/.face"
 d=~/.config/tint2
 mkdir -p "$d"
+# drawn round and in the middle of a picture as wide as the side bar (tint2
+# doesn't centre icons in a side bar)
+python3 - "$face" "$d/face.png" "${CHERRYSTONE_SCALE:-1.00}" <<'PY' && face="$d/face.png"
+import io, math, sys
+import cairo, gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+src, out, scale = sys.argv[1], sys.argv[2], float(sys.argv[3])
+w, h, size = round(60 * scale), round(48 * scale), round(28 * scale)
+pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(src, size, size, False)   # any picture type
+pic = cairo.ImageSurface.create_from_png(io.BytesIO(pb.save_to_bufferv("png", [], [])[1]))
+s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+c = cairo.Context(s)
+c.arc(w / 2, h / 2, size / 2, 0, 2 * math.pi)
+c.clip()
+c.set_source_surface(pic, (w - size) // 2, (h - size) // 2)
+c.paint()
+s.write_to_png(out)
+PY
 # From the USB stick: a red Install button above the status icons
 if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ]; then
 	edit='s/^panel_items = ELTS/panel_items = ELTPS/'
