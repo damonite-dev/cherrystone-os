@@ -927,6 +927,8 @@ if grep -qw cherrystone.live /proc/cmdline && [ "$USER" != guest ] && [ ! -f ~/.
 		touch ~/.config/cherrystone/welcomed
 	fi
 fi
+# A new computer: a USB stick with Classroom settings on it gets an offer to use them
+[ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ] && cherrystone-classroom firstrun >/dev/null 2>&1 &
 (if [ "$USER" != guest ] && [ ! -f ~/.config/cherrystone/welcomed ]; then cherrystone-welcome; fi
  [ "$(cat ~/.config/cherrystone/open-browser 2>/dev/null)" = off ] || cherrystone-browser) &
 # The rest can wait: on a single-core netbook the desktop gets the

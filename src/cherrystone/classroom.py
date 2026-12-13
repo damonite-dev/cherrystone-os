@@ -2,6 +2,8 @@
 # Classroom/Library mode, the part you see.
 #   cherrystone-classroom setup          the setup (Settings > Classroom mode);
 #                                        asks for the staff PIN once there is one
+#   cherrystone-classroom firstrun       a new computer: if a USB stick with
+#                                        Classroom settings shows up, offer them
 #   cherrystone-classroom idle MINUTES   start over after MINUTES with nobody
 #                                        using the computer (a warning first)
 # The settings themselves are kept by cherrystone-classroom-admin (as root).
@@ -158,6 +160,27 @@ def status():
     except (OSError, subprocess.TimeoutExpired):
         out = ""
     return dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+
+
+def sticks_with_settings():
+    try:
+        out = subprocess.run([ADMIN, "find"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [l for l in out.splitlines() if l]
+
+
+def sticks():
+    """Mounted USB sticks and SD cards this person can write to."""
+    base = "/run/media/" + os.environ.get("USER", "")
+    try:
+        return [os.path.join(base, d) for d in sorted(os.listdir(base)) if os.path.isdir(os.path.join(base, d))]
+    except OSError:
+        return []
+
+
+WIFI_WARNING = ("The Wi-Fi password goes on the stick as plain text, so anyone with the stick can read it. "
+                "Use a guest network's password, not a private one.")
 
 
 def newest_startpage():
@@ -373,17 +396,83 @@ def setup():
             done_nav.pack_end(button("Sign out now", "next", lambda: subprocess.run(["openbox", "--exit"])),
                               False, False, 0)
             done_nav.pack_end(button("Later", "link", win.destroy), False, False, 0)
+            if on:
+                add_export(done_body, req.get("new_pin") or answers["pin"])
         done_nav.show_all()
+
+    def add_export(box, pin):
+        """Export settings to USB: set up more computers the same way."""
+        exp_msg = lab(WIFI_WARNING, "sub")
+
+        def do_export():
+            found = sticks()
+            if not found:
+                exp_msg.set_text("Plug in a USB stick first, then try again. " + WIFI_WARNING)
+                return
+            ok, msg = admin("export", found[0], data=pin + "\n")
+            if ok:
+                exp_msg.set_text("Saved to %s. Plug it into the next computer before setting it up, "
+                                 "and it offers to use these settings." % os.path.basename(found[0]))
+            else:
+                exp_msg.set_text("Couldn't save to the stick. (%s)" % (msg.splitlines() or ["unknown error"])[-1])
+        box.pack_start(button("Export settings to USB", "plain", do_export), False, False, 6)
+        box.pack_start(exp_msg, False, False, 0)
+        box.show_all()
 
     win.show_all()
     go("pin" if has_pin else "mode")
     Gtk.main()
 
 
+def firstrun():
+    """A new computer (no Classroom settings yet): watch for a USB stick
+    with settings on it for a couple of minutes after signing in, and ask
+    once."""
+    asked = os.path.expanduser("~/.config/cherrystone/classroom-asked")
+    if os.environ.get("USER") == "guest" or os.path.exists(asked) or status().get("pin") == "yes":
+        return
+    state = {"tries": 0}
+
+    def look():
+        state["tries"] += 1
+        found = sticks_with_settings()
+        if found:
+            ask(found[0])
+            return False
+        return state["tries"] < 24          # every 5 seconds for 2 minutes
+
+    def ask(d):
+        os.makedirs(os.path.dirname(asked), exist_ok=True)
+        open(asked, "w").close()
+        dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.YES_NO,
+                                text="Found Classroom settings. Use these?")
+        dlg.format_secondary_text("A USB stick has Classroom/Library mode settings on it. With them, this computer "
+                                  "starts clean for every person and uses the same start page, Wi-Fi and staff PIN.")
+        dlg.set_keep_above(True)
+        answer = dlg.run()
+        dlg.destroy()
+        if answer == Gtk.ResponseType.YES:
+            ok, msg = admin("import", d, data="\n")
+            done = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO if ok else Gtk.MessageType.ERROR,
+                                     buttons=Gtk.ButtonsType.OK,
+                                     text="Done. Sign out to start Classroom mode." if ok else "That didn't work")
+            if not ok:
+                done.format_secondary_text("Nothing was changed. (%s)" % (msg.splitlines() or ["unknown error"])[-1])
+            done.run()
+            done.destroy()
+        Gtk.main_quit()
+
+    if look():
+        GLib.timeout_add_seconds(5, look)
+        Gtk.main()
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["setup"]:
         setup()
+    elif args[:1] == ["firstrun"]:
+        firstrun()
     elif args[:1] == ["idle"]:
         try:
             minutes = int(args[1]) if len(args) > 1 else 5
@@ -395,7 +484,7 @@ def main():
             sys.stderr.write("cherrystone-classroom: can't watch for idle: %s\n" % e)
             sys.exit(1)
     else:
-        sys.stderr.write("usage: cherrystone-classroom setup | idle MINUTES\n")
+        sys.stderr.write("usage: cherrystone-classroom setup | firstrun | idle MINUTES\n")
         sys.exit(2)
 
 
