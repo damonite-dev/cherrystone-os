@@ -277,8 +277,12 @@ EOF
 # and without cherrystone.live (used by the installer and Repair)
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-bootcfg <<'EOF'
 #!/bin/sh
+# The boot menu for an installed computer: the stick's, without Recovery, and
+# hidden (there's only one thing to start). Pressing a key while it starts
+# still shows it.
 sed 's/ cherrystone\.live//' /media/.boot/boot/syslinux/syslinux.cfg |
-	awk '/^LABEL / { skip = ($2 == "recovery") } !skip'
+	awk '/^LABEL / { skip = ($2 == "recovery") } !skip { print }
+		/^UI / { print "MENU HIDDEN"; print "MENU AUTOBOOT Starting Cherrystone..." }'
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-recover <<'EOF'
