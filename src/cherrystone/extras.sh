@@ -39,6 +39,12 @@ EOF
 # shows it too.
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-home <<'EOF'
 #!/bin/sh
+# Classroom/Library mode: the start page staff made instead
+if [ -n "$CHERRYSTONE_CLASSROOM" ] && [ -f /etc/cherrystone/startpage.html ]; then
+	mkdir -p ~/.local/share/cherrystone
+	cp /etc/cherrystone/startpage.html ~/.local/share/cherrystone/home.html
+	exit 0
+fi
 mode="$(cherrystone-mode)"
 tiles=~/.config/cherrystone/tiles-$mode
 [ -f "$tiles" ] || { mkdir -p ~/.config/cherrystone; cp /usr/share/cherrystone/tiles-$mode "$tiles"; }
@@ -1029,7 +1035,7 @@ while sleep 3; do
 
 	# Updates: once, about 2 minutes after starting (only says something
 	# if there is a new Cherrystone)
-	[ "$tick" = 40 ] && cherrystone-update --quiet &
+	[ "$tick" = 40 ] && [ -z "$CHERRYSTONE_CLASSROOM" ] && cherrystone-update --quiet &
 
 	# Battery, every 30 seconds
 	if [ $((tick % 10)) = 0 ]; then

@@ -49,7 +49,7 @@ libqrencode-tools  # Phone transfer: the QR code
 gpicview       # image viewer
 mpv            # media player
 htop           # task manager (in the terminal)
-py3-gobject3 py3-cairo   # Cherrystone's own apps (Settings, Notes, Paint, ...) are Python + GTK
+py3-gobject3 py3-cairo libxscrnsaver   # Cherrystone's own apps (Settings, Notes, Paint, ...) are Python + GTK
 
 # Network + sound
 networkmanager networkmanager-wifi networkmanager-cli network-manager-applet
