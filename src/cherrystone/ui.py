@@ -1625,6 +1625,9 @@ def about():
         ver = time.strftime("%-d %B %Y", time.strptime(ver, "%Y%m%d"))
     except ValueError:
         ver = ver or "unknown"
+    build = read("/etc/cherrystone-build").split()   # time, then commit
+    if build:
+        ver += ", " + ", ".join(build)
     rel = read("/etc/cherrystone-release").strip().replace("-", " ")
     if rel:
         ver = "%s (built %s)" % (rel, ver)
