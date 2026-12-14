@@ -40,14 +40,19 @@ export BOX HERE OUT ARCH ALPINE
 export CHERRYSTONE_QUICK="${CHERRYSTONE_QUICK:-}"   # 1 = fast test build (see mkiso.sh)
 # When it was built and from which commit (Settings > About), to tell apart
 # builds from the same day. "+" after the commit: with changes not committed.
-CHERRYSTONE_BUILD="$(date +%H:%M) $(git -c safe.directory='*' -C "$HERE" describe --always --dirty=+ 2>/dev/null)"
-export CHERRYSTONE_BUILD
+# The date and time are this computer's (the build box's clock is UTC).
+g() { git -c safe.directory='*' -C "$HERE" "$@" 2>/dev/null; }
+commit="$(g rev-parse --short HEAD)"
+[ -n "$commit" ] && ! g diff --quiet HEAD && commit="$commit+"
+CHERRYSTONE_DATE="$(date +%Y%m%d)"
+CHERRYSTONE_BUILD="$(date +%H:%M) $commit"
+export CHERRYSTONE_DATE CHERRYSTONE_BUILD
 exec unshare -m sh -ec '
 	mount --bind "$HERE" "$BOX/src"
 	mount --bind "$OUT" "$BOX/out"
 	mount -t proc proc "$BOX/proc"
 	mount --bind /dev "$BOX/dev"
 	exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
-		ARCH="$ARCH" ALPINE="$ALPINE" CHERRYSTONE_QUICK="$CHERRYSTONE_QUICK" CHERRYSTONE_BUILD="$CHERRYSTONE_BUILD" \
+		ARCH="$ARCH" ALPINE="$ALPINE" CHERRYSTONE_QUICK="$CHERRYSTONE_QUICK" CHERRYSTONE_BUILD="$CHERRYSTONE_BUILD" CHERRYSTONE_DATE="$CHERRYSTONE_DATE" \
 		chroot "$BOX" /bin/sh /src/mkiso.sh
 '
