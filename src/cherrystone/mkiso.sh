@@ -85,6 +85,8 @@ mkdir -p "$R/usr/share/icons/default"
 printf '[Icon Theme]\nInherits=Cherrystone\n' > "$R/usr/share/icons/default/index.theme"
 # The version (the build date): Settings > About, and the update check
 date +%Y%m%d > "$R/etc/cherrystone-version"
+# the time and commit, to tell apart builds from the same day (build-wsl.sh)
+printf '%s\n' "${CHERRYSTONE_BUILD:-}" > "$R/etc/cherrystone-build"
 # the version name (like 0.4-beta), for Settings > About and the update check
 tr -d ' \r' < "$SRC/VERSION" | head -n1 > "$R/etc/cherrystone-release"
 cp "$R/etc/cherrystone-version" "$OUT/version.txt"
