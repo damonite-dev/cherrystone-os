@@ -38,12 +38,16 @@ mkdir -p "$BOX/src" "$BOX/out"
 # Private mount namespace: every mount below disappears when the build exits.
 export BOX HERE OUT ARCH ALPINE
 export CHERRYSTONE_QUICK="${CHERRYSTONE_QUICK:-}"   # 1 = fast test build (see mkiso.sh)
+# When it was built and from which commit (Settings > About), to tell apart
+# builds from the same day. "+" after the commit: with changes not committed.
+CHERRYSTONE_BUILD="$(date +%H:%M) $(git -c safe.directory='*' -C "$HERE" describe --always --dirty=+ 2>/dev/null)"
+export CHERRYSTONE_BUILD
 exec unshare -m sh -ec '
 	mount --bind "$HERE" "$BOX/src"
 	mount --bind "$OUT" "$BOX/out"
 	mount -t proc proc "$BOX/proc"
 	mount --bind /dev "$BOX/dev"
 	exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
-		ARCH="$ARCH" ALPINE="$ALPINE" CHERRYSTONE_QUICK="$CHERRYSTONE_QUICK" \
+		ARCH="$ARCH" ALPINE="$ALPINE" CHERRYSTONE_QUICK="$CHERRYSTONE_QUICK" CHERRYSTONE_BUILD="$CHERRYSTONE_BUILD" \
 		chroot "$BOX" /bin/sh /src/mkiso.sh
 '
