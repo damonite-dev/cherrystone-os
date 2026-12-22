@@ -57,19 +57,17 @@
   .me img { width: 72px; image-rendering: pixelated; flex: none; margin-top: 6px; }
   .me p { font-size: 20px; font-weight: 300; margin: 0 0 12px; }
 
-  /* the tour: live tiles, like a Windows 8 start screen. Each tile has a few
-     faces and slides to the next one every few seconds. */
+  /* the tour: flat tiles, like a Windows 8 start screen. Only the big
+     screenshot tile changes, slowly, to show the different screens. */
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 160px; gap: 8px; margin-top: 30px; }
   .tile { position: relative; overflow: hidden; color: #ffffff; background: var(--cherry);
-          box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: transform 150ms ease-out, background-color 900ms; }
-  .tile:hover { transform: translateY(-3px); }
+          }
   .tile.wide { grid-column: span 2; }
   .tile.big { grid-column: span 2; grid-row: span 2; }
   .face { position: absolute; inset: 0; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end;
-          transform: translateY(100%); transition: transform 700ms cubic-bezier(.1, .9, .2, 1); }
-  .face.on { transform: none; }
-  .face.off { transform: translateY(-100%); }
-  .face b { display: block; font-size: 52px; font-weight: 200; letter-spacing: -1.5px; line-height: 1; }
+          opacity: 0; transition: opacity 600ms; }
+  .face.on { opacity: 1; }
+  .face b { display: block; font-size: 44px; font-weight: 200; letter-spacing: -1.5px; line-height: 1; }
   .face span { font-size: 15px; margin-top: 6px; opacity: .92; }
   .face.pic { padding: 0; }
   .face.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
@@ -86,13 +84,6 @@
   .light .face img { width: auto; height: 104px; image-rendering: pixelated; }
   .light .face span { margin-top: 8px; }
 
-  /* Stony pops up by the headings as you scroll to them */
-  h2 .pop { width: auto; height: 52px; image-rendering: pixelated; vertical-align: -10px; margin-right: 12px;
-            opacity: 0; transform: translateY(18px) scale(.5); }
-  h2 .pop.in { opacity: 1; transform: none;
-               transition: opacity 300ms, transform 500ms cubic-bezier(.2, .9, .3, 1.5); }
-  h2:hover .pop.in { animation: hop 400ms ease-out; }
-  @keyframes hop { 40% { transform: translateY(-10px); } }
 
   ul { padding-left: 20px; margin: 0; }
   li { margin-bottom: 8px; }
@@ -133,7 +124,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .face, .tile, h2 .pop.in { transition: none; animation: none; }
+    .face { transition: none; }
   }
 </style>
 </head>
@@ -181,7 +172,7 @@
   </section>
 
   <section id="tour">
-    <h2><img class="pop" src="img/stony/excited.png" alt="">What's in it</h2>
+    <h2>What's in it</h2>
 
     <div class="tiles">
       <div class="tile big dark">
@@ -192,71 +183,59 @@
         <div class="face pic"><img src="img/sign-in.png" alt="The sign-in screen"><span>sign in</span></div>
       </div>
       <div class="tile dark">
-        <div class="face"><b>1 GB</b><span>of RAM is enough</span></div>
-        <div class="face"><b>2012</b><span>PCs from about 2012 or newer</span></div>
-        <div class="face"><b>32 or 64</b><span>bit, both work</span></div>
+        <div class="face"><b>1 GB</b><span>of RAM is enough, on a PC from about 2012 or newer, 32 or 64-bit</span></div>
       </div>
       <div class="tile green">
-        <div class="face"><b>$0</b><span>it's free</span></div>
-        <div class="face"><b>no account</b><span>nothing to sign up for</span></div>
+        <div class="face"><b>free</b><span>and there's no account to make</span></div>
       </div>
-      <div class="tile wide" id="accent">
-        <div class="face"><b>7 colours</b><span>pick your accent colour, light or dark mode</span></div>
+      <div class="tile wide">
+        <div class="face"><b>7 colours</b><span>pick an accent colour, and light or dark mode</span></div>
       </div>
       <div class="tile wide blue">
-        <div class="face"><b>Notes</b><span>apps</span></div>
-        <div class="face"><b>Paint</b><span>apps</span></div>
-        <div class="face"><b>Calculator</b><span>apps</span></div>
-        <div class="face"><b>Photos</b><span>apps</span></div>
-        <div class="face"><b>Backup</b><span>apps</span></div>
-        <div class="face"><b>Phone transfer</b><span>apps</span></div>
-        <div class="face"><span>Spotify, Discord, WhatsApp, Office, Canva and Scratch are one click to add</span></div>
+        <div class="face"><b>apps</b><span>Notes, Paint, Calculator, Photos, Backup and Phone transfer. Spotify, Discord, WhatsApp, Office, Canva and Scratch are one click to add.</span></div>
       </div>
       <div class="tile light" id="stony" title="click him">
         <div class="face on"><img src="img/stony/happy.png" alt="Stony"><span>Stony</span></div>
       </div>
       <div class="tile purple">
-        <div class="face"><b>Firefox</b><span>with an ad blocker</span></div>
-        <div class="face"><b>Cherry Run</b><span>a game for when there's no wifi</span></div>
+        <div class="face"><b>Firefox</b><span>with an ad blocker, plus Cherry Run for when the wifi's out</span></div>
       </div>
       <div class="tile wide orange">
-        <div class="face"><b>can't really break</b><span>a password, guest mode and a reset button</span></div>
-        <div class="face"><img class="st" src="img/stony/sad.png" alt=""><b>Recovery</b><span>for when it won't start</span></div>
+        <div class="face"><b>can't really break</b><span>there's a password, guest mode, a reset button, and Recovery for when it won't start</span></div>
       </div>
       <div class="tile wide teal">
-        <div class="face"><b>first start</b><span>it asks a few things the first time and that's it</span></div>
-        <div class="face"><b>USB stick</b><span>run it off a stick, and it can save your files on there</span></div>
+        <div class="face"><b>USB stick</b><span>it runs off a stick and can keep your files on there. the first time it starts it asks a few things, and that's it.</span></div>
       </div>
     </div>
   </section>
 
   <section id="classroom" class="narrow">
-    <h2><img class="pop" src="img/stony/cool.png" alt="">Classroom &amp; Library mode</h2>
-    <p>For schools and libraries. Set a computer up in a few minutes, and it cleans itself up for every new person.</p>
+    <h2>Classroom &amp; Library mode</h2>
+    <p>For schools and libraries. You set up a computer in a few minutes, and it cleans itself up after every person.</p>
     <ul>
-      <li><b>Starts over by itself.</b> Every session starts clean, and when someone walks away it resets after a few minutes.</li>
-      <li><b>Your own start page.</b> A Start Page Maker built in: your name, links, opening hours. No website needed.</li>
-      <li><b>Guest Wi-Fi.</b> Wi-Fi sign-in pages open by themselves.</li>
-      <li><b>Copy it with a USB stick.</b> Set up one computer, export to a stick, and the next one asks to use the same settings.</li>
+      <li>Every session starts clean, and if someone walks away it resets after a few minutes.</li>
+      <li>There's a Start Page Maker, so you can make a start page with your name, links and opening hours, even if you don't have a website.</li>
+      <li>Wi-Fi sign-in pages, like the ones at libraries, open by themselves.</li>
+      <li>Set up one computer, save its settings to a USB stick, and the next computer can copy them.</li>
     </ul>
   </section>
 
   <section class="two">
     <div>
-      <h2><img class="pop" src="img/stony/happy.png" alt="">New in 0.6</h2>
+      <h2>New in 0.6</h2>
       <ul>
-        <li>Install asks: plain Cherrystone for older computers, or Bloom with Firefox, Paint, the media player and widgets</li>
-        <li>The shelf moved to a side bar on the left, so web pages get more height</li>
-        <li>Classroom &amp; Library mode, with a Start Page Maker and copying settings by USB stick</li>
+        <li>When you install, you pick plain Cherrystone for older computers, or Bloom, which adds Firefox, Paint, the media player and widgets</li>
+        <li>The shelf moved to the left side, so web pages get more room</li>
+        <li>Classroom &amp; Library mode</li>
         <li>Wi-Fi sign-in pages open by themselves</li>
-        <li>Install for someone else: the new owner makes their own account the first time it starts</li>
-        <li>Faster browsing on old computers: site lookups are remembered and the ad-block list is ready sooner</li>
-        <li>Installed computers start straight into Cherrystone, without the boot menu</li>
-        <li>The start-up bar actually fills, and Settings &gt; About shows when your copy was built</li>
+        <li>You can install it for someone else, and they make their own account the first time it starts</li>
+        <li>Browsing is faster on old computers</li>
+        <li>Installed computers go straight into Cherrystone, without the boot menu</li>
+        <li>The start-up bar actually fills now, and Settings &gt; About shows when your copy was built</li>
       </ul>
     </div>
     <div class="known">
-      <h2><img class="pop" src="img/stony/sad.png" alt="">Known problems</h2>
+      <h2>Known problems</h2>
       <ul>
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
         <li>Updating from 0.5: start from a 0.6 stick and choose Recovery, then Update. Your settings and files are kept.</li>
@@ -267,7 +246,7 @@
   </section>
 
   <section id="install" class="narrow">
-    <h2><img class="pop" src="img/stony/thinking.png" alt="">Install</h2>
+    <h2>Install</h2>
     <ol>
       <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
         Otherwise, write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
@@ -280,7 +259,7 @@
   </section>
 
   <section id="faq" class="narrow">
-    <h2><img class="pop" src="img/stony/surprised.png" alt="">Questions</h2>
+    <h2>Questions</h2>
     <dl>
       <dt>What do I need?</dt>
       <dd>A PC from about 2012 or newer with 1 GB of RAM, and a USB stick of 1 GB or more.</dd>
@@ -329,23 +308,16 @@
 (function () {
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // live tiles: each one slides to its next face every few seconds, at its own pace
+  // every tile shows its first face; the screenshot tile goes to the next screen every 5 seconds
   Array.prototype.forEach.call(document.querySelectorAll(".tile"), function (tile) {
     var faces = tile.querySelectorAll(".face"), i = 0;
     faces[0].classList.add("on");
     if (faces.length < 2 || still) return;
-    setTimeout(function next() {
-      var a = faces[i], b = faces[i = (i + 1) % faces.length];
-      b.style.transition = "none"; b.classList.remove("off", "on"); void b.offsetWidth; b.style.transition = "";
-      a.classList.remove("on"); a.classList.add("off");
-      b.classList.add("on");
-      setTimeout(next, 3500 + Math.random() * 3000);
-    }, 1500 + Math.random() * 4000);
+    setInterval(function () {
+      faces[i].classList.remove("on");
+      faces[i = (i + 1) % faces.length].classList.add("on");
+    }, 5000);
   });
-
-  // the colour tile goes through the real accent colours
-  var ACCENTS = ["#d81e3c", "#2b6fd6", "#2e9b4f", "#e0701c", "#6b4bc9", "#0f8f8a", "#c43e8a"], c = 0;
-  if (!still) setInterval(function () { document.getElementById("accent").style.backgroundColor = ACCENTS[c = (c + 1) % 7]; }, 2200);
 
   // Stony's tile: click him and he changes mood
   var MOODS = ["happy", "excited", "wink", "laughing", "cool", "love", "surprised", "thinking", "sleepy"], m = 0;
@@ -353,19 +325,6 @@
   document.getElementById("stony").addEventListener("click", function () {
     face.src = "img/stony/" + MOODS[m = (m + 1) % MOODS.length] + ".png";
   });
-
-  // Stony pops up by each heading the first time you scroll to it
-  var pops = document.querySelectorAll("h2 .pop");
-  if (!("IntersectionObserver" in window) || still) {
-    Array.prototype.forEach.call(pops, function (el) { el.classList.add("in"); });
-    return;
-  }
-  var seen = new IntersectionObserver(function (list) {
-    list.forEach(function (e) {
-      if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
-    });
-  }, { rootMargin: "0px 0px -15% 0px" });
-  Array.prototype.forEach.call(pops, function (el) { seen.observe(el); });
 })();
 </script>
 
