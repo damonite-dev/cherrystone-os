@@ -1,6 +1,7 @@
 // Cloudflare Worker that serves the Cherrystone website (src/cherrystone/site).
-// Deploy:  npx wrangler login   (once)
-//          npx wrangler deploy
+// Deploys by itself from the main branch on GitHub (Cloudflare Workers Builds).
+// By hand:  npx wrangler login   (once)
+//           npx wrangler deploy
 {
   "name": "cherrystone",
   "compatibility_date": "2025-10-01",
