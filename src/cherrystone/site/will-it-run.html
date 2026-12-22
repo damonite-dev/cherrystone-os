@@ -39,6 +39,19 @@
   .opts button:hover { background: #e6e8ea; }
   .opts button[aria-pressed="true"] { background: var(--cherry); color: #ffffff; }
 
+  /* the lookup: type a name, AI guesses the specs, you can fix them below */
+  .look { display: flex; gap: 8px; margin: 0 0 8px; }
+  .look input { flex: 1; min-width: 0; font: inherit; font-size: 18px; border: 2px solid #ccc; padding: 13px 14px; border-radius: 0; }
+  .look input:focus { outline: none; border-color: var(--cherry); }
+  .look button { font: inherit; font-size: 18px; font-weight: 600; border: 0; cursor: pointer; background: var(--cherry); color: #fff; padding: 0 26px; }
+  .look button:disabled { opacity: .6; cursor: default; }
+  .found { display: none; background: #f1f3f4; padding: 16px 20px; margin: 14px 0 0; }
+  .found.show { display: block; }
+  .found .nm { font-size: 24px; font-weight: 300; line-height: 1.2; }
+  .found .sp { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+  .found .sp span { background: #fff; padding: 3px 10px; font-size: 15px; }
+  .found small { color: var(--dim); font-size: 14px; }
+  .or { font-size: 15px; color: var(--dim); margin: 30px 0 18px; padding-top: 18px; border-top: 1px solid var(--line); }
   .answer { display: none; color: #ffffff; padding: 22px 26px; margin-top: 6px; }
   .answer.show { display: block; }
   .answer b { display: block; font-size: 40px; font-weight: 200; letter-spacing: -1px; line-height: 1.1; margin-bottom: 8px; }
@@ -78,13 +91,17 @@
       <a href="https://damonite.com/">damonite.com</a>
     </nav>
     <h1>Will it run Cherrystone?</h1>
-    <p>Answer three questions about your computer and you'll know before you make a USB stick.</p>
+    <p>Type your computer's name and you'll know before you make a USB stick.</p>
   </div>
 </div>
 
 <div class="page">
   <section id="check">
     <h2>Check your computer</h2>
+    <form class="look" id="look"><input id="model" maxlength="80" autocomplete="off" placeholder="like Acer Aspire One D255 or Dell Latitude E6420" aria-label="your computer's name"><button id="go">look it up</button></form>
+    <p class="how" style="font-size:15px;color:var(--dim);margin:0">The model name is usually on a sticker underneath. On Windows it's in Settings &gt; System &gt; About.</p>
+    <div class="found" id="found" aria-live="polite"></div>
+    <p class="or">The lookup fills these in for you. You can also tap them yourself, or fix anything it got wrong.</p>
 
     <div class="q" data-q="age">
       <h3>About how old is it?</h3>
@@ -165,10 +182,53 @@
     });
   });
 
+  // pick an answer tile in one of the three questions, like a tap would
+  function choose(q, v) {
+    var row = document.querySelector('.q[data-q="' + q + '"]');
+    row.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o.dataset.v === v ? "true" : "false"); });
+    picked[q] = v;
+  }
+  function clearAll() {
+    picked = {};
+    document.querySelectorAll(".q button").forEach(function (o) { o.setAttribute("aria-pressed", "false"); });
+    document.getElementById("answer").className = "answer";
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  document.getElementById("look").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = document.getElementById("model").value.trim(), box = document.getElementById("found"), go = document.getElementById("go");
+    if (name.length < 3) return;
+    go.disabled = true; go.textContent = "looking…";
+    box.className = "found show"; box.innerHTML = "<small>looking it up…</small>";
+    fetch("/api/specs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.error) throw new Error(d.error);
+        clearAll();
+        if (!d.found) { box.innerHTML = "<small>Couldn't find that one. Try the exact model from the sticker, or answer the questions below yourself.</small>"; return; }
+        var sp = [];
+        if (d.year) sp.push("about " + d.year);
+        if (d.ram_gb) sp.push((d.ram_gb < 1 ? Math.round(d.ram_gb * 1024) + " MB" : d.ram_gb + " GB") + " RAM");
+        if (d.cpu) sp.push(d.cpu);
+        if (d.bits) sp.push(d.bits + "-bit");
+        box.innerHTML = '<div class="nm">' + esc(d.name || name) + '</div><div class="sp">' + sp.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("") + "</div>" +
+          "<small>" + (d.confident ? "This is AI's guess at the usual specs. Yours might have more RAM if someone upgraded it." :
+                                     "AI isn't sure about this exact model, so check these against the sticker or Settings.") + " If anything's wrong, tap the right answer below.</small>";
+        picked.bits = d.bits || 0;
+        if (d.year) choose("age", d.year >= 2012 ? "new" : d.year >= 2008 ? "mid" : "old"); else choose("age", "idk");
+        if (d.ram_gb) choose("ram", d.ram_gb >= 2 ? "2" : d.ram_gb >= 1 ? "1" : "0"); else choose("ram", "idk");
+        choose("kind", { pc: "pc", chromebook: "cb", mac: "mac" }[d.kind] || "other");
+        answer();
+      })
+      .catch(function () { clearAll(); box.innerHTML = "<small>The lookup isn't working right now. Answer the questions below instead.</small>"; })
+      .then(function () { go.disabled = false; go.textContent = "look it up"; });
+  });
+
   function answer() {
     if (!picked.age || !picked.ram || !picked.kind) return;
     var a = picked.age, r = picked.ram, k = picked.kind, cls, title, text = [];
-    var get = (a === "new" && r === "2")
+    var get = (picked.bits !== 32 && (picked.bits === 64 ? r === "2" : (a === "new" && r === "2")))
       ? 'Get the <a href="' + X64 + '">64-bit download</a>. If that one won\'t start, use the <a href="' + X86 + '">32-bit one</a>.'
       : 'Get the <a href="' + X86 + '">32-bit download</a>. It works on almost any PC.';
 
