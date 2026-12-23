@@ -147,10 +147,10 @@
         <p class="lead">Cherrystone is an OS for computers that got left behind by modern companies. It comes with a browser and some other extras. And it's FREE! It's surprisingly easy to use, and if you mess something up you can reset it. No account needed.</p>
       </div>
       <div class="get" id="download">
-        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86.iso">Download 0.6 beta</a>
-        <p>588 MB. This is the 32-bit one, for older PCs. Newer PC?
-          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86_64.iso">Get the 64-bit one</a> (684 MB).</p>
-        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (about 600 MB) and puts it on a USB stick for you. It erases the stick first.</p>
+        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86_64.iso">Download 0.6 beta</a>
+        <p>684 MB, 64-bit, for most PCs. Really old PC, or it won't start?
+          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86.iso">Get the 32-bit one</a> (588 MB).</p>
+        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 700 MB) and puts it on a USB stick for you. It erases the stick first.</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
         <p>Trying it on a modern Windows laptop? You'll probably have to turn off Secure Boot, and then BitLocker can lock you out of Windows.
           <a href="#secure-boot">Save your recovery key first</a>.</p>
@@ -279,7 +279,7 @@
       <li><b>Save it somewhere that isn't this laptop.</b> Write it down, or take a photo of it with your phone.</li>
       <li><b>Turn off Secure Boot.</b> In Windows, hold Shift and click Restart. Choose Troubleshoot, Advanced options, UEFI Firmware Settings, then Restart.
         Find Secure Boot (often under Security or Boot), set it to Disabled, then save and exit.</li>
-      <li><b>Start from the stick, and don't click Install.</b> Use the 64-bit download, the 32-bit one won't start on most modern laptops. Running it from the stick leaves Windows and your files alone. Install erases them.</li>
+      <li><b>Start from the stick, and don't click Install.</b> Use the 64-bit download (the big button), the 32-bit one won't start on most modern laptops. Running it from the stick leaves Windows and your files alone. Install erases them.</li>
     </ol>
     <p>If Windows shows a blue BitLocker screen later, type in the key and it opens like normal. When you're done with Cherrystone, turn
       Secure Boot back on. It might ask for the key again, so hang on to it.</p>
@@ -317,7 +317,7 @@
       <dd>If you install it, yes. From the stick, it forgets everything when it turns off, unless you set up a second USB stick or SD card in Settings &gt; Advanced &gt; Save my stuff. That erases the second stick.</dd>
       <dt id="checksums">How do I check the download isn't broken?</dt>
       <dd>Compare its SHA-256 checksum with the one here. On Windows, open PowerShell in your Downloads folder and run
-        <span class="sum">Get-FileHash cherrystone-x86.iso</span> (or the 64-bit file name). On Linux or a Mac, run
+        <span class="sum">Get-FileHash cherrystone-x86_64.iso</span> (or the 32-bit file name). On Linux or a Mac, run
         <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
         If they don't match, download it again.<br>
         32-bit: <span class="sum">405322736dd91b4bf19ea8b7626eaa81f002ea056b91be67688bc29404aa7116</span><br>
