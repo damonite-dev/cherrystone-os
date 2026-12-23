@@ -21,7 +21,7 @@ else
 	APKCACHE="--no-cache"
 	SQUASH_LEVEL=19
 fi
-ALPINE="${ALPINE:-3.22}"
+ALPINE="${ALPINE:-3.25}"
 SRC="${SRC:-/src}"
 OUT="${OUT:-/out}"
 WORK="${WORK:-/var/tmp/cherrystone-$ARCH}"
@@ -276,7 +276,7 @@ grub-mkimage \
 	--format="$GRUB_FMT" \
 	--compression="xz" \
 	all_video disk part_gpt part_msdos linux normal configfile search \
-	search_label efi_gop efi_uga fat iso9660 cat echo ls test true help gzio multiboot2 \
+	search_label efi_gop fat iso9660 cat echo ls test true help gzio multiboot2 \
 	font gfxterm gfxterm_background gfxmenu png
 
 # Theme: dark cherry with the logo above the middle of the screen, the
@@ -398,7 +398,7 @@ grub-mkimage \
 	--format="$GRUB_FMT" \
 	--compression="xz" \
 	all_video disk part_gpt part_msdos linux normal configfile search \
-	search_label efi_gop efi_uga fat cat echo ls test true help gzio \
+	search_label efi_gop fat cat echo ls test true help gzio \
 	font gfxterm gfxterm_background gfxmenu png
 # (no menu on an installed computer: there's only one thing to start. Esc or
 # Shift while it starts still shows it. Recovery and OEM, after it, are left out)

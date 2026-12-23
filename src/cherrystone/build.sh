@@ -6,7 +6,7 @@ set -e
 # No docker? Use ./build-wsl.sh instead.
 
 ARCH="${1:-x86_64}"
-ALPINE="${ALPINE_VERSION:-3.22}"      # change to a newer stable release if you like
+ALPINE="${ALPINE_VERSION:-3.25}"      # change to a newer stable release if you like
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/out"
 mkdir -p "$OUT"
