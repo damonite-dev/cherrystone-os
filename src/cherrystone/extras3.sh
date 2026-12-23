@@ -41,9 +41,9 @@ canvas { display: block; touch-action: none; image-rendering: -webkit-optimize-c
 h1 { font-size: 22px; font-weight: normal; margin: 16px 0 2px; }
 .url { color: #5f6368; word-break: break-all; font-size: 14px; }
 p { color: #3c4043; margin: 8px 0 0; font-size: 14px; }
-.b { display: inline-block; margin: 12px 8px 0 0; padding: 8px 16px; border-radius: 0;
+.b { display: inline-block; margin: 12px 8px 0 0; padding: 8px 16px; border-radius: 4px;
      text-decoration: none; font-size: 14px; cursor: pointer; border: none; font-family: inherit; }
-.main { background: #d81e3c; color: #ffffff; }
+.main { background: #d81e3c; color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 .other { background: #f1f3f4; color: #202124; }
 </style></head>
 <body><div id="game"><canvas id="c" width="320" height="160" data-room="70"></canvas></div>
@@ -118,13 +118,13 @@ body { background: #ffffff; color: #202124; font-family: Cantarell, "DejaVu Sans
 .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 24px; font-weight: normal; margin: 0 0 16px; }
 .bar { display: flex; gap: 10px; margin-bottom: 18px; }
-input { flex: 1; border: none; background: #f1f3f4; border-radius: 0; padding: 9px 16px;
+input { flex: 1; border: none; background: #f1f3f4; border-radius: 4px; padding: 9px 16px;
         font-size: 14px; font-family: inherit; outline: none; }
 input:focus { background: #fff; box-shadow: 0 0 0 2px #d81e3c; }
-.clear { background: #f1f3f4; color: #202124; border-radius: 0; padding: 9px 16px;
+.clear { background: #f1f3f4; color: #202124; border-radius: 4px; padding: 9px 16px;
          text-decoration: none; font-size: 14px; white-space: nowrap; }
 h2 { font-size: 13px; color: #5f6368; font-weight: bold; margin: 22px 0 6px; }
-a.row { display: flex; gap: 14px; padding: 7px 10px; border-radius: 0; text-decoration: none; color: #202124; }
+a.row { display: flex; gap: 14px; padding: 7px 10px; border-radius: 4px; text-decoration: none; color: #202124; }
 a.row:hover { background: #fde4e8; }
 .t { color: #5f6368; font-size: 13px; width: 44px; flex: none; }
 .n { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -187,12 +187,12 @@ os.makedirs(DIR, exist_ok=True)
 CSS = b"""
 window { background: #ffffff; }
 .side { background: #f1f3f4; }
-.side row { padding: 8px 12px; border-radius: 0; margin: 2px 6px; }
+.side row { padding: 8px 12px; border-radius: 4px; margin: 2px 6px; }
 .side row:selected { background: #d81e3c; color: #ffffff; }
 .side row:selected label { color: #ffffff; }
 .when { font-size: 9px; color: #5f6368; }
 button.new { background: #d81e3c; background-image: none; color: #ffffff; border: none;
-             border-radius: 0; padding: 6px 14px; box-shadow: none; margin: 10px; }
+             border-radius: 4px; padding: 6px 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); margin: 10px; }
 button.new label { color: #ffffff; }
 button.del { background: none; background-image: none; border: none; box-shadow: none; color: #5f6368; }
 textview, textview text { background: #ffffff; color: #202124; font-size: 13px; }
@@ -394,8 +394,8 @@ CSS = b"""
 window { background: #ffffff; }
 .screen { font-size: 30px; color: #202124; padding: 10px 6px; }
 .prev { font-size: 12px; color: #5f6368; }
-button { background: #f1f3f4; background-image: none; border: none; border-radius: 0;
-         font-size: 17px; min-height: 46px; box-shadow: none; color: #202124; }
+button { background: #f1f3f4; background-image: none; border: none; border-radius: 4px;
+         font-size: 17px; min-height: 46px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); color: #202124; }
 button:hover { background: #fde4e8; }
 button.op { background: #fde4e8; color: #b3122f; }
 button.eq { background: #d81e3c; color: #ffffff; }

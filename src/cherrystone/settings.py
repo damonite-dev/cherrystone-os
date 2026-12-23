@@ -12,12 +12,12 @@ GUEST = os.environ.get("USER") == "guest"
 
 CSS = b"""
 window.cherry { background: #ffffff; }
-window.pop { border-top: 3px solid #d81e3c; }
+window.floating { border-radius: 8px; }
 .title { font-size: 18pt; font-weight: 300; color: #202124; }
 .clock { font-size: 25.5pt; font-weight: 300; color: #202124; }
 .sub { color: #5f6368; }
 .small { font-size: 8.5pt; color: #3c4043; }
-button.tile { background: none; background-image: none; border: none; border-radius: 0;
+button.tile { background: none; background-image: none; border: none; border-radius: 4px;
               padding: 6px 10px; box-shadow: none; }
 /* the same size in every state, and only the background fades (no growing text) */
 button.tile, button.tile:hover, button.tile:active, button.tile:focus {
@@ -34,12 +34,15 @@ button.round.on { background: #d81e3c; }
 button.round.on image { color: #ffffff; }
 button.link { background: none; background-image: none; border: none; box-shadow: none;
               color: #d81e3c; padding: 4px 8px; }
+scale trough, scale highlight { min-height: 4px; border: none; border-radius: 100px; }
 scale highlight { background: #d81e3c; }
-scale slider { background: #ffffff; border: 2px solid #d81e3c; }
+scale slider { background: #d81e3c; background-image: none; border: none; border-radius: 100px;
+               min-width: 16px; min-height: 16px; margin: -6px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 button { transition: background-color 150ms ease-out, color 150ms ease-out; }
 button.tile:active, button.round:active { background: #f9c9d2; }
 button.round.on:active { background: #b3122f; }
-.note { background: #f1f3f4; border-left: 3px solid #d81e3c; padding: 8px 12px; }
+.note { background: #f1f3f4; border-radius: 8px; padding: 8px 12px; margin: 1px 3px 4px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 .note .app { font-size: 8.5pt; color: #5f6368; }
 .note .what { font-weight: bold; color: #202124; }
 .note .body { color: #3c4043; }
@@ -288,6 +291,10 @@ def quick():
 
     win = Gtk.Window(title="Quick settings")
     win.set_wmclass("CherryQuick", "CherryQuick")
+    screen = win.get_screen()
+    if screen.is_composited() and screen.get_rgba_visual():   # round corners need see-through ones
+        win.set_visual(screen.get_rgba_visual())
+        win.get_style_context().add_class("floating")
     win.set_decorated(False)
     win.set_skip_taskbar_hint(True)
     win.set_keep_above(True)
@@ -442,7 +449,8 @@ def quick():
             bar = int(60 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
         except ValueError:
             bar = 60
-        win.move(g.x + bar, g.y + g.height - h)   # next to the side bar
+        gap = bar * 8 // 60                       # a small gap, so it floats like a card
+        win.move(g.x + bar + gap, g.y + g.height - h - gap)   # next to the side bar
         return False
 
     win.add(box)

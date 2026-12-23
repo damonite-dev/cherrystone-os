@@ -43,19 +43,19 @@ window.media, .media .page { background: #000000; }
 .media .bar label { color: #e8eaed; font-size: 9.5pt; }
 .media .title { color: #ffffff; font-size: 10.5pt; }
 .media .bar button { background: transparent; background-image: none; border: none; box-shadow: none;
-                     border-radius: 0; color: #ffffff; min-width: 36px; min-height: 36px; padding: 0; }
+                     border-radius: 4px; color: #ffffff; min-width: 36px; min-height: 36px; padding: 0; }
 .media .bar button:hover { background: rgba(255, 255, 255, 0.10); }
 .media .bar button image { color: #ffffff; }
 .media .bar button.play { background: ACCENT; border-radius: 999px; min-width: 48px; min-height: 48px; }
 .media .bar button.play:hover { background: ACCENT_DARK; }
-.media scale trough { background: #4a4a50; min-height: 4px; border: none; border-radius: 0; }
-.media scale highlight { background: ACCENT; border: none; border-radius: 0; }
+.media scale trough { background: #4a4a50; min-height: 4px; border: none; border-radius: 100px; }
+.media scale highlight { background: ACCENT; border: none; border-radius: 100px; }
 .media scale slider { background: #ffffff; border: none; min-width: 14px; min-height: 14px;
                       border-radius: 999px; box-shadow: none; }
 .media .big { color: #ffffff; font-size: 26pt; font-weight: 300; }
 .media .soft { color: #a0a0a6; font-size: 11pt; }
 .media button.open { background: ACCENT; background-image: none; color: #ffffff; border: none;
-                     border-radius: 0; padding: 10px 22px; box-shadow: none; }
+                     border-radius: 4px; padding: 10px 22px; box-shadow: none; }
 .media button.open label { color: #ffffff; font-size: 11pt; }
 .media button.open:hover { background: ACCENT_DARK; }
 """).replace("ACCENT_DARK", ACCENT_DARK).replace("ACCENT", ACCENT).encode()
