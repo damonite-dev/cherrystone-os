@@ -137,11 +137,11 @@ window.oobe { background: #ffffff; }
 .oobe .sub { font-size: 10.5pt; color: #5f6368; }
 .oobe .error { color: #c5221f; }
 .oobe .good { color: #188038; }
-.oobe button.next { background: #d81e3c; color: #ffffff; border: none; border-radius: 0; padding: 8px 22px; box-shadow: none; }
+.oobe button.next { background: #d81e3c; color: #ffffff; border: none; border-radius: 4px; padding: 8px 22px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 .oobe button.next:hover { background: #b8172f; }
 .oobe button.link { background: none; border: none; box-shadow: none; color: #5f6368; }
 .oobe button.link:hover { color: #202124; }
-.oobe button.plain { border-radius: 0; }
+.oobe button.plain { border-radius: 4px; }
 """
 
 

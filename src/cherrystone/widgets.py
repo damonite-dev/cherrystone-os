@@ -121,7 +121,7 @@ window.note { background: #fff1a8; color: #3c3a2a; }
 .calendar .other { opacity: 0.3; }
 .note .head { font-size: 9pt; opacity: 0.7; }
 .note textview, .note textview text { background: #fff1a8; color: #3c3a2a; font-size: 10.5pt; }
-.pick button { border-radius: 0; padding: 10px 14px; }
+.pick button { border-radius: 4px; padding: 10px 14px; }
 """))
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
                                          Gtk.STYLE_PROVIDER_PRIORITY_USER + 2)

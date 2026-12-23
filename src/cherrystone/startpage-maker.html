@@ -22,14 +22,14 @@
   .sec h2 { font-size: 12px; font-weight: 600; color: #5f6368; text-transform: uppercase; letter-spacing: .5px; margin: 8px 0 8px; }
   label { display: block; font-size: 13px; color: #5f6368; margin: 10px 0 4px; }
   input[type=text], input[type=url], textarea { width: 100%; font: inherit; padding: 8px 10px; background: #f1f3f4;
-         border: 0; border-bottom: 2px solid #dadce0; border-radius: 0; color: #202124; }
+         border: 0; border-bottom: 2px solid #dadce0; border-radius: 4px; color: #202124; }
   input:focus, textarea:focus { outline: none; border-bottom-color: #d81e3c; }
   textarea { resize: vertical; min-height: 64px; }
   .row { display: flex; gap: 6px; align-items: center; }
   .row input[type=text] { flex: 1; }
   .tile { background: #f8f9fa; padding: 8px 10px; margin-bottom: 6px; border-left: 3px solid #d81e3c; }
   .tile .row + .row { margin-top: 6px; }
-  button { font: inherit; border: 0; border-radius: 0; cursor: pointer; padding: 7px 12px; background: #e8eaed; color: #202124; }
+  button { font: inherit; border: 0; border-radius: 4px; cursor: pointer; padding: 7px 12px; background: #e8eaed; color: #202124; }
   button:hover { background: #dadce0; }
   button.main { background: #d81e3c; color: #fff; padding: 10px 18px; }
   button.main:hover { background: #b8172f; }
@@ -178,8 +178,8 @@ function build(c) {
     ".logo { max-height: 72px; max-width: 220px; background: #fff; padding: 8px; margin-bottom: 14px; }\n" +
     "h1 { font-weight: 300; font-size: 34px; margin: 0 0 8px; }\n.top p { margin: 0; font-size: 16px; opacity: .95; }\n" +
     ".s { display: flex; max-width: 520px; margin: 22px auto 0; }\n" +
-    ".s input { flex: 1; font: inherit; font-size: 15px; padding: 11px 14px; border: 0; border-radius: 0; }\n" +
-    ".s button { font: inherit; border: 0; border-radius: 0; padding: 0 18px; background: #202124; color: #fff; cursor: pointer; }\n" +
+    ".s input { flex: 1; font: inherit; font-size: 15px; padding: 11px 14px; border: 0; border-radius: 4px; }\n" +
+    ".s button { font: inherit; border: 0; border-radius: 4px; padding: 0 18px; background: #202124; color: #fff; cursor: pointer; }\n" +
     ".wrap { max-width: 760px; margin: 0 auto; padding: 26px 20px 40px; }\n" +
     ".tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }\n" +
     ".t { display: flex; flex-direction: column; justify-content: flex-end; min-height: 96px; padding: 12px 14px; background: " + c.colour + "; color: #fff; text-decoration: none; }\n" +

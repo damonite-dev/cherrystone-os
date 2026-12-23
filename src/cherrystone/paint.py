@@ -32,7 +32,7 @@ except Exception:
 CSS = b"""
 window.paint { background: #ffffff; }
 .tools { background: #f1f3f4; padding: 5px 10px; }
-.tools button { background: transparent; background-image: none; border: none; border-radius: 0;
+.tools button { background: transparent; background-image: none; border: none; border-radius: 4px;
                 box-shadow: none; padding: 4px 10px; color: #202124; min-height: 28px; }
 .tools button:hover { background: #e8eaed; }
 .tools button.on { background: #202124; color: #ffffff; }

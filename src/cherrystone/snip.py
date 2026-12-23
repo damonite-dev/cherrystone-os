@@ -29,8 +29,8 @@ except OSError:
     pass
 
 CSS = ("""
-.bar { background: #ffffff; padding: 4px; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
-.bar button { background: transparent; background-image: none; border: none; border-radius: 0;
+.bar { background: #ffffff; padding: 4px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+.bar button { background: transparent; background-image: none; border: none; border-radius: 4px;
               box-shadow: none; color: #202124; padding: 8px 16px; font-size: 10.5pt; }
 .bar button:hover { background: #f1f3f4; }
 .bar button.on, .bar button.on:hover { background: ACCENT; color: #ffffff; }

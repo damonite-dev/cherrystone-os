@@ -86,7 +86,8 @@ body { background: #ffffff; color: #202124; font-family: Cantarell, "DejaVu Sans
 .top { background: #d81e3c; color: #ffffff; padding: 1px 0 28px; }
 .top .date { color: #fbe3e8; }
 .wall .top { background: #d81e3c; }
-.wall .wrap { background: rgba(255, 255, 255, 0.94); width: 680px; margin: 30px auto; border-radius: 0;
+.wall .wrap { background: rgba(255, 255, 255, 0.94); width: 680px; margin: 30px auto; border-radius: 8px;
+              overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
               padding: 0 0 4px; }
 .date { color: #5f6368; font-size: 14px; margin: -14px 0 20px; }
 .off { background: #d81e3c; color: #fff; padding: 9px; font-size: 14px; }
@@ -94,16 +95,17 @@ body { background: #ffffff; color: #202124; font-family: Cantarell, "DejaVu Sans
 .logo { margin-top: 36px; width: 48px; height: 48px; padding: 8px; background: #ffffff; }
 h1 { font-weight: 300; font-size: 34px; margin: 6px 0 22px; letter-spacing: -0.5px; }
 input { width: 480px; padding: 12px 18px; font-size: 15px; color: #202124;
-        background: #f1f3f4; border: 1px solid #f1f3f4; border-radius: 0; outline: none;
-        box-shadow: none; }
+        background: #f1f3f4; border: 1px solid #f1f3f4; border-radius: 4px; outline: none;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30); }
 input { background: #ffffff; border-color: #ffffff; }
 input:focus { background: #ffffff; border-color: #ffffff; outline: 3px solid #b3122f; }
-/* Flat colour tiles: icon top left, name bottom left */
-.apps { width: 600px; margin: 26px auto 0; text-align: left; }
-a.app { display: inline-block; position: relative; width: 140px; height: 104px; margin: 0 6px 6px 0;
+/* Colour tiles with a small shadow: icon top left, name bottom left */
+.apps { width: 600px; margin: 26px auto 0; text-align: left; font-size: 0; }   /* 0: no gaps from the spaces between tiles */
+a.app { display: inline-block; position: relative; width: 138px; height: 102px; margin: 0 8px 8px 0;
+        border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
         color: #ffffff; text-decoration: none; font-size: 15px; vertical-align: top;
-        transition: opacity 150ms ease-out; }
-a.app:hover, a.app:focus { opacity: 0.85; outline: 3px solid #202124; outline-offset: -3px; }
+        transition: opacity 150ms ease-out, box-shadow 150ms ease-out; }
+a.app:hover, a.app:focus { opacity: 0.9; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32); outline: 3px solid #202124; outline-offset: -3px; }
 a.app .t { position: absolute; left: 10px; bottom: 8px; right: 8px; }
 /* alive in motion: the tiles turn in one after another (short, so old PCs don't wait) */
 @keyframes in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
@@ -115,7 +117,7 @@ a.app:nth-child(n+8) { animation-delay: 210ms; }
 .i { position: absolute; left: 10px; top: 10px; width: 36px; height: 36px; line-height: 36px;
      font-size: 30px; font-weight: 300; color: #ffffff; text-align: left; }
 /* Live tiles: weather and a clock, two tiles wide, updating by themselves */
-a.live { width: 286px; overflow: hidden; }
+a.live { width: 284px; overflow: hidden; }
 a.live.weather { background: #2b6fd6; }
 a.live.clock { background: #d81e3c; }
 .big { position: absolute; left: 12px; top: 6px; font-size: 44px; font-weight: 300; letter-spacing: -1px; }
@@ -422,9 +424,9 @@ EOF
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/signin.css <<'EOF'
 window, dialog, .background { background-color: #2a0e16; color: #ffffff; }
 button { background: #3d1822; color: #ffffff; border: 1px solid #4a2a32;
-         box-shadow: none; text-shadow: none; padding: 8px 18px; }
+         box-shadow: none; text-shadow: none; border-radius: 4px; padding: 8px 18px; }
 button:hover, button:focus { background: #d81e3c; border-color: #d81e3c; }
-entry { background: #3d1822; color: #ffffff; border: 1px solid #4a2a32; padding: 6px; }
+entry { background: #3d1822; color: #ffffff; border: 1px solid #4a2a32; border-radius: 4px; padding: 6px; }
 entry:focus { border-color: #d81e3c; }
 EOF
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-signin <<'EOF'
@@ -506,17 +508,17 @@ CSS = b"""
 .greet { color: rgba(255, 255, 255, 0.8); font-size: 13pt; font-weight: 300; }
 .name { color: #ffffff; font-size: 30pt; font-weight: 300; }
 .oops { color: #ffd2d9; font-size: 10pt; }
-.pod entry { background: rgba(255, 255, 255, 0.95); color: #202124; border: none; border-radius: 0;
+.pod entry { background: rgba(255, 255, 255, 0.95); color: #202124; border: none; border-radius: 4px;
              padding: 8px 14px; box-shadow: none; min-height: 24px; }
 .pod entry:focus { box-shadow: inset 0 -3px #d81e3c; }
 button.go, button.go:focus { background: #d81e3c; background-image: none; color: #ffffff; border: none;
-            border-radius: 0; font-weight: bold; padding: 8px 18px; box-shadow: none; text-shadow: none;
+            border-radius: 4px; font-weight: bold; padding: 8px 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); text-shadow: none;
             outline-color: transparent; }
 button.go label { color: #ffffff; }
 button.go:hover { background: #b3122f; background-image: none; }
 button.go:active { background: #8e0f26; background-image: none; }
-.bar { background-color: rgba(0, 0, 0, 0.45); padding: 4px 8px; }
-.bar button { background: transparent; color: #ffffff; border: none; border-radius: 0;
+.bar { background-color: rgba(0, 0, 0, 0.45); border-radius: 8px; padding: 4px 8px; }
+.bar button { background: transparent; color: #ffffff; border: none; border-radius: 4px;
               box-shadow: none; text-shadow: none; padding: 6px 12px; }
 .bar button:hover, .bar button:focus { background: rgba(255, 255, 255, 0.14); }
 .status { color: #ffffff; font-size: 11pt; background-color: rgba(0, 0, 0, 0.45);

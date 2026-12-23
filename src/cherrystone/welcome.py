@@ -100,19 +100,19 @@ window.oobe { background: #ffffff; }
 .oobe .sub { font-size: 10.5pt; color: #5f6368; }
 .oobe .field { font-size: 10pt; color: #5f6368; }
 .oobe .error { color: #c5221f; }
-.oobe .dot { min-width: 8px; min-height: 8px; background: #dadce0; }
+.oobe .dot { min-width: 8px; min-height: 8px; border-radius: 100px; background: #dadce0; }
 .oobe .dot.on { background: #d81e3c; }
-.oobe button.next { background: #d81e3c; color: #ffffff; border: none; border-radius: 0;
-                    padding: 8px 22px; box-shadow: none; }
-.oobe button.next:hover { background: #b8172f; }
+.oobe button.next { background: #d81e3c; color: #ffffff; border: none; border-radius: 4px;
+                    padding: 8px 22px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
+.oobe button.next:hover { background: #b8172f; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30); }
 .oobe button.link { background: none; border: none; box-shadow: none; color: #5f6368; }
 .oobe button.link:hover { color: #202124; }
 .oobe radiobutton.pick, .oobe togglebutton.pick { padding: 0; }
-.oobe .swatch { min-width: 120px; min-height: 76px; border: 2px solid #dadce0; }
+.oobe .swatch { min-width: 120px; min-height: 76px; border: 2px solid #dadce0; border-radius: 8px; }
 .oobe .swatch.light { background: #ffffff; }
 .oobe .swatch.dark { background: #18181a; }
 .oobe .chosen .swatch { border-color: #d81e3c; }
-.oobe .use { border: 2px solid #dadce0; padding: 12px 16px; min-width: 230px; }
+.oobe .use { border: 2px solid #dadce0; border-radius: 8px; padding: 12px 16px; min-width: 230px; }
 .oobe .use .head { font-size: 11.5pt; font-weight: bold; color: #202124; }
 .oobe .chosen .use { border-color: #d81e3c; }
 """
@@ -505,7 +505,7 @@ if not SETTINGS:
         cb = Gtk.Button()
         cb.set_tooltip_text(an.capitalize())
         cpv = Gtk.CssProvider()
-        cpv.load_from_data(("button { background: %s; background-image: none; border-radius: 0; box-shadow: none;"
+        cpv.load_from_data(("button { background: %s; background-image: none; border-radius: 100px; box-shadow: none;"
                             " border: 3px solid transparent; min-width: 30px; min-height: 30px; }"
                             " button.picked { border-color: #202124; }" % ah).encode())
         cb.get_style_context().add_provider(cpv, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)

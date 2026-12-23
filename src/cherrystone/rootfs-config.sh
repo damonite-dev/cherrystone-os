@@ -414,57 +414,67 @@ checkbutton check:checked, radiobutton radio:checked, switch:checked { backgroun
 /* Flat, light toolbars and menus (Files, Photos) */
 menubar, toolbar { background: #ffffff; border-bottom: 1px solid #e8eaed; }
 toolbar { padding: 4px 6px; }
-toolbar button { border-radius: 0; }
+toolbar button { border-radius: 4px; }
 statusbar { background: #f8f9fa; color: #5f6368; }
 /* Plain dialogs (install, reset, save my stuff) in the same white look */
 window.background, dialog { background-color: #ffffff; }
-button { border-radius: 0; }
+button { border-radius: 4px; }
 button.suggested-action:hover { background: #b3122f; }
-entry { border-radius: 0; }
+entry { border-radius: 4px; }
 button.suggested-action { background: #d81e3c; background-image: none; color: #ffffff; border-color: #b3122f; }
 button, row, menuitem { transition: background-color 150ms ease-out, color 150ms ease-out; }
 button label, button image { transition: none; -gtk-icon-transform: none; }
-/* Flat: no bevels, gradients or shadows anywhere, square corners */
+/* A bit like Material: no bevels or gradients, slightly round corners, and a
+   small shadow under buttons with words */
 * { box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; }
-button, combobox button, spinbutton button, headerbar, menubar, toolbar, notebook > header, tab {
-	background-image: none; border-radius: 0; }
+button, combobox button, tab {
+	background-image: none; border-radius: 4px; }
+headerbar, menubar, toolbar, notebook > header { background-image: none; border-radius: 0; }
 button { background-color: #f1f3f4; border: 1px solid transparent; color: #202124; }
 button:hover { background-color: #e8eaed; }
 button:active, button:checked { background-color: #dadce0; }
 button.flat, button.image-button.flat { background-color: transparent; }
 button.suggested-action, button.suggested-action:hover { color: #ffffff; border-color: transparent; }
 /* Text boxes: filled, with a line underneath that turns cherry while you type */
-entry, spinbutton, combobox entry { background-image: none; background-color: #f1f3f4; border-radius: 0;
+entry, spinbutton, combobox entry { background-image: none; background-color: #f1f3f4; border-radius: 4px 4px 0 0;
 	border: none; border-bottom: 2px solid #dadce0; }
 entry:focus, spinbutton:focus { background-color: #f1f3f4; border-bottom-color: #d81e3c; }
 /* A little more room in buttons with words; lists light up under the mouse */
 button.text-button { padding: 6px 16px; }
+button.text-button:not(.flat):not(:disabled) { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
+button.text-button:not(.flat):hover:not(:disabled) { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30); }
+toolbar button.text-button, headerbar button.text-button, combobox button { box-shadow: none; }
 list row:hover:not(:selected) { background-color: #f1f3f4; }
-check, radio { background-image: none; background-color: #ffffff; border: 2px solid #5f6368; border-radius: 0; }
+check, radio { background-image: none; background-color: #ffffff; border: 2px solid #5f6368; border-radius: 2px; }
 radio { border-radius: 100px; }
 check:checked, radio:checked { border-color: #d81e3c; color: #ffffff; }
 /* Switches: black outline and knob when off, solid cherry when on (easy to see) */
-switch { background-image: none; border-radius: 0; border: 2px solid #202124; background-color: #ffffff;
+switch { background-image: none; border-radius: 100px; border: 2px solid #202124; background-color: #ffffff;
 	min-width: 44px; min-height: 20px; }
-switch slider { background-image: none; border-radius: 0; border: none; background-color: #202124;
+switch slider { background-image: none; border-radius: 100px; border: none; background-color: #202124;
 	min-width: 18px; min-height: 18px; margin: 1px; }
 switch:checked { background-color: #d81e3c; border-color: #d81e3c; }
 switch:checked slider { background-color: #ffffff; }
 switch:disabled { border-color: #bdc1c6; }
 switch:disabled slider { background-color: #bdc1c6; }
 menu, popover, popover.background, .csd popover, tooltip, tooltip.background { border-radius: 0; }
+popover, popover.background { border-radius: 8px; }
 tooltip, tooltip.background { background-color: #ffffff; border-top: 2px solid #d81e3c; }
 tooltip label { color: #202124; }
 menu, popover { border: 1px solid #dadce0; }
 headerbar, .titlebar { background-color: #ffffff; border-bottom: 1px solid #e8eaed; }
-scrollbar slider { border-radius: 0; min-width: 6px; min-height: 6px; background-color: #bdc1c6; }
-progressbar trough, progressbar progress, scale trough, scale highlight { border-radius: 0; }
+scrollbar slider { border-radius: 100px; min-width: 6px; min-height: 6px; background-color: #bdc1c6; }
+progressbar trough, progressbar progress, scale trough, scale highlight { border-radius: 100px; }
+scale slider { background-image: none; background-color: #d81e3c; border: none; border-radius: 100px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 EOF
 # Animations (picom): windows grow in and fade, the launcher and the side
 # bar popups slide out of the bar, notifications slide in from the right, and
 # the side bar slides in after you sign in. No shadows or blur here: this one is
 # for plain Cherrystone and old computers. Bloom uses picom-bloom.conf (made
-# from this one below), which adds soft shadows under windows and menus.
+# from this one below), which adds soft shadows. (No corner-radius: with
+# xrender it leaves windows half drawn unless use-damage is off, and that is slow.
+# The start menu, the popups and the notifications round their own corners.)
 # Big windows (the browser, videos) just appear, which keeps them fast.
 # Settings > Display > Animations turns it off. cherrystone-picom starts it.
 makefile root:root 0644 "$tmp"/etc/xdg/picom.conf <<'EOF'
@@ -627,15 +637,15 @@ EOF
 
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/launcher.rasi <<'EOF'
 configuration { icon-theme: "Papirus"; show-icons: true; }
-/* Start menu: Metro tiles with a Material search box. A cherry header with
-   your greeting, then square app tiles that fill with cherry when picked.
+/* Start menu, a bit like Material: a card with a cherry header with
+   your greeting, then round-cornered app tiles that fill with cherry when picked.
    Opens next to the side bar, beside the cherry button. */
 * {
     bg: #ffffff; field: #f1f3f4; fg: #202124; dim: #5f6368; hover: #fde4e8; cherry: #d81e3c;
     background-color: transparent; text-color: @fg; font: "Cantarell 10";
 }
 window {
-    location: north west; anchor: north west; x-offset: 60px; y-offset: 0;
+    location: north west; anchor: north west; x-offset: 68px; y-offset: 8px;
     width: 500px; height: 520px; background-color: @bg; border: 0; padding: 0;
 }
 mainbox { children: [ message, inputbar, listview, textbox-hint ]; spacing: 0; }
@@ -648,14 +658,14 @@ inputbar {
 }
 icon-search { expand: false; filename: "system-search-symbolic"; size: 16px; vertical-align: 0.5; }
 entry { placeholder: "Search apps or the web"; placeholder-color: @dim; vertical-align: 0.5; }
-/* The tiles: four across, square corners, big enough to hit on a touchpad */
+/* The tiles: four across, round corners, big enough to hit on a touchpad */
 listview {
     columns: 4; lines: 4; fixed-columns: true; fixed-height: false; dynamic: true;
-    spacing: 6px; padding: 0 20px; scrollbar: false; flow: horizontal;
+    spacing: 8px; padding: 0 20px; scrollbar: false; flow: horizontal;
 }
 element {
     orientation: vertical; padding: 12px 4px 10px; spacing: 7px;
-    background-color: @field; border-radius: 0;
+    background-color: @field; border-radius: 8px;
 }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active {
     background-color: @field; text-color: @fg;
@@ -729,13 +739,16 @@ if [ "$s" != 1.00 ]; then
 			print
 		}' "$rasi" > "$scaled" && rasi="$scaled"
 fi
+# round corners need the animations (picom) on; without them they'd be black
+round=""
+pgrep -x picom >/dev/null && round="window { border-radius: 8px; } message { border-radius: 8px 8px 0 0; }"
 # the cherry on the side bar turns the accent colour while this is open
 cherry="/tmp/cherrystone-cherry.$(id -u)/pipe"
 [ -p "$cherry" ] && { echo open > "$cherry" & }
 choice="$(while IFS='|' read -r name icon cmd; do
 		printf '%s\0icon\037%s\n' "$name" "$icon"
 	done < "$apps" |
-	rofi -dmenu -i -p "" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"})"
+	rofi -dmenu -i -p "" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"} ${round:+-theme-str "$round"})"
 [ -p "$cherry" ] && { echo shut > "$cherry" & }
 [ -n "$choice" ] || exit 0
 cmd="$(awk -F'|' -v n="$choice" '$1 == n { print $3; exit }' "$apps")"
@@ -1324,21 +1337,21 @@ makefile root:root 0644 "$tmp"/etc/skel/.local/share/badwolf/interface.css <<'EO
 /* Badwolf in Cherrystone: light, roomy tabs and address bar */
 /* same corners, greys and cherry as the rest of Cherrystone */
 notebook > header { background: #f1f3f4; border: none; padding: 4px 6px 0; box-shadow: none; }
-notebook > header tab { padding: 6px 12px; margin: 0 2px; border: none; border-radius: 0;
+notebook > header tab { padding: 6px 12px; margin: 0 2px; border: none; border-radius: 8px 8px 0 0;
                         background: transparent; color: #5f6368; box-shadow: none; min-height: 0; }
 notebook > header tab:hover { background: #e8eaed; }
 notebook > header tab:checked { background: #ffffff; color: #202124; box-shadow: none; }
-notebook > header tab button { padding: 0; min-width: 18px; min-height: 18px; border-radius: 0;
+notebook > header tab button { padding: 0; min-width: 18px; min-height: 18px; border-radius: 4px;
                                background: transparent; border: none; box-shadow: none; }
 notebook > header tab button:hover { background: #dadce0; }
 /* the "+" for a new tab, at the end of the tabs */
-notebook > header > button { margin: 2px 6px; padding: 4px; min-width: 24px; min-height: 24px; border-radius: 0;
+notebook > header > button { margin: 2px 6px; padding: 4px; min-width: 24px; min-height: 24px; border-radius: 4px;
                              color: #5f6368; background: transparent; border: none; box-shadow: none; }
 notebook > header > button:hover { background: #dadce0; color: #202124; }
 notebook > stack { border: none; }
-box > box > button { border-radius: 0; border: none; background: transparent; box-shadow: none; }
+box > box > button { border-radius: 4px; border: none; background: transparent; box-shadow: none; }
 box > box > button:hover { background: #f1f3f4; }
-entry { border-radius: 0; padding: 5px 14px; background: #f1f3f4; border: 1px solid transparent;
+entry { border-radius: 100px; padding: 5px 14px; background: #f1f3f4; border: 1px solid transparent;
         box-shadow: none; }
 entry:focus { background: #ffffff; border-color: #d81e3c; }
 entry progress { background: none; border-bottom: 2px solid #d81e3c; border-radius: 0; }
@@ -1588,7 +1601,7 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/dunst/dunstrc <<'EOF'
     frame_width = 0
     frame_color = "#202124"
     separator_color = frame
-    corner_radius = 0
+    corner_radius = 8
     font = Cantarell 10
     format = "<span size='large' weight='light'>%s</span>\n<span foreground='#bdc1c6'>%b</span>"
     progress_bar = true

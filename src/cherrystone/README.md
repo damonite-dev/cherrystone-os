@@ -84,7 +84,7 @@ stops it opening by itself.)
   Gmail, Docs, YouTube, Files, Settings) and open windows; network, volume, battery,
   the clock (quick settings) and your picture (shut down, restart, sign out) at the bottom.
 - **Start menu** (cherry button or the **Super/Windows key**): slides out of the side bar, with your
-  greeting, a search box and square app tiles. Type
+  greeting, a search box and app tiles. Type
   an app's name, a web address, or anything else to search the web. Web apps open as tabs.
 - **Quick settings** (click the clock): Wi-Fi, Bluetooth, volume and brightness sliders,
   notifications, battery saver (on computers with a battery), Settings, Lock, Sign out, Restart,
