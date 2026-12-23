@@ -16,23 +16,24 @@ GUEST = os.environ.get("USER") == "guest"
 
 CSS = b"""
 window.cherry { background: #ffffff; }
-window.pop { border-top: 3px solid #d81e3c; }
+window.floating { border-radius: 8px; }
 .title { font-size: 18pt; font-weight: 300; color: #202124; }
 .big { font-size: 22.5pt; font-weight: 300; color: #202124; }
 .sub { color: #5f6368; }
 .small { font-size: 8.5pt; color: #5f6368; }
 .error { color: #c5221f; }
 .bold { font-weight: bold; color: #202124; }
-.kbd { background: #f1f3f4; border-radius: 0; padding: 2px 8px; color: #202124; font-weight: bold; }
-.card { background: #f1f3f4; border-radius: 0; padding: 10px 14px; }
+.kbd { background: #f1f3f4; border-radius: 4px; padding: 2px 8px; color: #202124; font-weight: bold; }
+.card { background: #f1f3f4; border-radius: 8px; padding: 10px 14px; margin: 1px 3px 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 button.main { background: #d81e3c; background-image: none; color: #ffffff; border: none;
-              border-radius: 0; padding: 7px 18px; box-shadow: none; text-shadow: none; }
+              border-radius: 4px; padding: 7px 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); text-shadow: none; }
 button.main label { color: #ffffff; }
-button.main:hover { background: #b3122f; }
-button.main:disabled { background: #e8a3ae; }
-button.plain { background: #f1f3f4; background-image: none; border: none; border-radius: 0;
-               padding: 7px 18px; box-shadow: none; color: #202124; text-shadow: none; }
+button.main:hover { background: #b3122f; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30); }
+button.main:disabled { background: #e8a3ae; box-shadow: none; }
+button.plain { background: #f1f3f4; background-image: none; border: none; border-radius: 4px;
+               padding: 7px 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); color: #202124; text-shadow: none; }
 button.plain:hover { background: #fde4e8; }
+button.plain:disabled { box-shadow: none; }
 button.plain:disabled label { color: #9aa0a6; }
 button.link { background: none; background-image: none; border: none; box-shadow: none;
               color: #d81e3c; padding: 4px 6px; }
@@ -41,42 +42,44 @@ button.round { background: #f1f3f4; background-image: none; border: none; border
                min-width: 46px; min-height: 46px; padding: 0; box-shadow: none; }
 button.round:hover { background: #fde4e8; }
 button.icon { background: none; background-image: none; border: none; box-shadow: none;
-              border-radius: 0; padding: 4px; }
+              border-radius: 4px; padding: 4px; }
 button.icon:hover { background: #fde4e8; }
 radiobutton.seg, button.seg { background: #f1f3f4; background-image: none; border: none; box-shadow: none;
-              border-radius: 0; padding: 6px 14px; color: #202124; }
+              border-radius: 4px; padding: 6px 14px; color: #202124; }
 button.seg:checked { background: #d81e3c; color: #ffffff; }
 button.seg:checked label { color: #ffffff; }
 list.cherry, list.cherry row { background: #ffffff; }
-list.cherry row { padding: 8px 10px; border-radius: 0; }
+list.cherry row { padding: 8px 10px; border-radius: 4px; }
 list.cherry row:hover { background: #f8eef0; }
 list.cherry row:selected { background: #fde4e8; color: #202124; }
-entry { border-radius: 0; padding: 6px 14px; }
+entry { border-radius: 4px 4px 0 0; padding: 6px 14px; }
 entry:focus { border-color: #d81e3c; box-shadow: inset 0 0 0 1px #d81e3c; }
+scale trough, scale highlight { min-height: 4px; border: none; border-radius: 100px; }
 scale highlight { background: #d81e3c; }
-scale slider { background: #ffffff; border: 2px solid #d81e3c; }
-switch { background: #ffffff; border: 2px solid #202124; border-radius: 0; }
-switch slider { background: #202124; border: none; border-radius: 0; min-width: 18px; min-height: 18px; margin: 1px; }
+scale slider { background: #d81e3c; background-image: none; border: none; border-radius: 100px;
+               min-width: 16px; min-height: 16px; margin: -6px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
+switch { background: #ffffff; border: 2px solid #202124; border-radius: 100px; }
+switch slider { background: #202124; border: none; border-radius: 100px; min-width: 18px; min-height: 18px; margin: 1px; }
 switch:checked { background: #d81e3c; border-color: #d81e3c; }
 switch:checked slider { background: #ffffff; }
-flowbox flowboxchild { padding: 6px; border-radius: 0; }
+flowbox flowboxchild { padding: 6px; border-radius: 4px; }
 flowbox flowboxchild:hover { background: #f8eef0; }
 flowbox flowboxchild:selected { background: #fde4e8; }
-progressbar trough { min-height: 8px; border-radius: 0; background: #f1f3f4; border: none; }
-progressbar progress { min-height: 8px; border-radius: 0; background: #d81e3c; border: none; }
+progressbar trough { min-height: 8px; border-radius: 100px; background: #f1f3f4; border: none; }
+progressbar progress { min-height: 8px; border-radius: 100px; background: #d81e3c; border: none; }
 /* smooth hover and a darker press, like a real button */
 button, list.cherry row, flowbox flowboxchild { transition: background-color 150ms ease-out, color 150ms ease-out; }
 button label, button image { transition: none; -gtk-icon-transform: none; }
 button.main:active { background: #8e0f26; }
 button.plain:active, button.round:active, button.icon:active, list.cherry row:active { background: #f9c9d2; }
 /* the installer: step bars, Stony's speech, the "will be erased" box */
-.dot { min-height: 4px; background: #dadce0; }
+.dot { min-height: 4px; border-radius: 100px; background: #dadce0; }
 .dot.on { background: #d81e3c; }
 .code { font-family: "DejaVu Sans Mono", monospace; font-size: 13pt; color: #202124; }
 .stepno { font-size: 8.5pt; color: #d81e3c; font-weight: bold; }
-.bubble { background: #f1f3f4; padding: 8px 12px; color: #202124; }
+.bubble { background: #f1f3f4; border-radius: 8px; padding: 8px 12px; color: #202124; }
 button.mini { padding: 0 6px; min-height: 0; }
-.danger { background: #fde4e8; border-left: 4px solid #c5221f; padding: 10px 14px; }
+.danger { background: #fde4e8; border-left: 4px solid #c5221f; border-radius: 4px; padding: 10px 14px; }
 """
 
 
@@ -209,6 +212,10 @@ def popup(name, width=320):
     single(name)
     win = Gtk.Window(title=name)
     win.set_wmclass("CherryQuick", "CherryQuick")
+    screen = win.get_screen()
+    if screen.is_composited() and screen.get_rgba_visual():   # round corners need see-through ones
+        win.set_visual(screen.get_rgba_visual())
+        win.get_style_context().add_class("floating")
     win.set_decorated(False)
     win.set_skip_taskbar_hint(True)
     win.set_keep_above(True)
@@ -232,7 +239,8 @@ def popup(name, width=320):
             bar = int(60 * float(os.environ.get("CHERRYSTONE_SCALE", "1")) + 0.5)
         except ValueError:
             bar = 60
-        win.move(g.x + bar, g.y + g.height - h)   # next to the side bar
+        gap = bar * 8 // 60                       # a small gap, so it floats like a card
+        win.move(g.x + bar + gap, g.y + g.height - h - gap)   # next to the side bar
         win.present()
     return win, box, place
 
@@ -736,7 +744,7 @@ def wallpaper():
         b.set_size_request(34, 34)
         b.get_style_context().add_class("accent-chip")
         cp = Gtk.CssProvider()
-        cp.load_from_data(("button { background: %s; background-image: none; border-radius: 0; "
+        cp.load_from_data(("button { background: %s; background-image: none; border-radius: 100px; "
                            "border: 3px solid transparent; box-shadow: none; min-width: 28px; min-height: 28px; }"
                            "button.picked { border-color: #202124; }" % hexc).encode())
         b.get_style_context().add_provider(cp, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)
