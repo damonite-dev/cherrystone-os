@@ -152,6 +152,8 @@
           <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86_64.iso">Get the 64-bit one</a> (684 MB).</p>
         <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads it and puts it on a USB stick for you.</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
+        <p>Trying it on a modern Windows laptop? You'll probably have to turn off Secure Boot, and then BitLocker can lock you out of Windows.
+          <a href="#secure-boot">Save your recovery key first</a>.</p>
         <p><a href="https://github.com/damonite-dev/cherrystone-os/releases">All releases</a> &middot;
           <a href="https://github.com/damonite-dev/cherrystone-os">Source code</a> &middot;
           <a href="#checksums">Checksums</a></p>
@@ -254,9 +256,33 @@
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
         normal ISO mode when it asks.</li>
       <li>Plug it in, turn the computer on and pick the stick from the boot menu
-        (usually F12, F11 or Esc).</li>
-      <li>It runs from the stick without changing anything on the computer. To keep it, click Install on the taskbar.</li>
+        (usually F12, F11 or Esc). On a modern laptop, <a href="#secure-boot">do this first</a>.</li>
+      <li>It runs from the stick without changing anything on the computer. To keep it, click Install on the taskbar.
+        That erases the whole disk, Windows and your files too.</li>
     </ol>
+  </section>
+
+  <section id="secure-boot" class="narrow">
+    <h2>Trying it on a modern laptop</h2>
+    <p>Cherrystone won't start while Secure Boot is on, so you have to turn it off. That doesn't delete anything, but a lot of
+      newer Windows laptops are locked with BitLocker, sometimes without you ever turning it on. When Secure Boot changes, Windows can
+      ask for a 48-digit recovery key. <b>If you don't have the key, you can't get to your files</b>, and Microsoft can't get it back for you.</p>
+    <p>So do it in this order:</p>
+    <ol>
+      <li><b>Find your key.</b> Go to <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a> and sign in with the Microsoft account
+        you use on that laptop. If there's more than one key, step 2 shows which one is yours.</li>
+      <li><b>Check it, or get it from the laptop.</b> Right-click Start, open Terminal (Admin) or PowerShell (Admin), and run
+        <span class="sum" style="white-space: nowrap">manage-bde -protectors -get C:</span><br>
+        The key is the 48-digit number under Numerical Password, and the ID above it should match the one on the website.
+        If it says there are no key protectors, there's no key to save. If it's locked and you can't find a key, stop here.</li>
+      <li><b>Save it somewhere that isn't this laptop.</b> Write it down, or take a photo of it with your phone.</li>
+      <li><b>Turn off Secure Boot.</b> In Windows, hold Shift and click Restart. Choose Troubleshoot, Advanced options, UEFI Firmware Settings, then Restart.
+        Find Secure Boot (often under Security or Boot), set it to Disabled, then save and exit.</li>
+      <li><b>Start from the stick, and don't click Install.</b> Running it from the stick leaves Windows and your files alone. Install erases them.</li>
+    </ol>
+    <p>If Windows shows a blue BitLocker screen later, type in the key and it opens like normal. When you're done with Cherrystone, turn
+      Secure Boot back on. It might ask for the key again, so hang on to it.</p>
+    <p>If it's a work or school laptop, ask them before you change anything.</p>
   </section>
 
   <section id="faq" class="narrow">
@@ -282,7 +308,7 @@
       <dd>If you really want those things, Cherrystone is not for you. If you really, really, really need the terminal, it's in
         Settings → Advanced → Advanced tools. But if you're willing to go that far, just use something else.</dd>
       <dt>Will it erase my computer?</dt>
-      <dd>Only if you choose Install.</dd>
+      <dd>Only if you choose Install. On a modern laptop, <a href="#secure-boot">save your BitLocker key</a> before you try it.</dd>
       <dt>Something stopped working.</dt>
       <dd>Go to Settings &gt; Advanced &gt; Reset. If it won't start, boot from the stick and choose Recovery.</dd>
       <dt id="checksums">How do I check the download isn't broken?</dt>
