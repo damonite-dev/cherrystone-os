@@ -7,7 +7,7 @@ set -e
 # Needs: curl, tar, internet.   Output: ./out   (or $CHERRYSTONE_OUT)
 
 ARCH="${1:-x86_64}"
-ALPINE="${ALPINE_VERSION:-3.22}"
+ALPINE="${ALPINE_VERSION:-3.25}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${CHERRYSTONE_OUT:-$HERE/out}"
 BUILD="${CHERRYSTONE_BUILD:-/var/tmp/cherrystone-build}"
