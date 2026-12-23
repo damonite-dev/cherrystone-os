@@ -42,14 +42,15 @@ body { background: #ffffff; color: #202124; font-family: Cantarell, "DejaVu Sans
 .wrap { width: 640px; margin: 0 auto; padding: 36px 0 48px; }
 h1 { font-weight: normal; font-size: 26px; margin: 0 0 6px; }
 .sub { color: #5f6368; margin: 0 0 28px; }
-.step { background: #f8f9fa; border-left: 3px solid #d81e3c; border-radius: 0 8px 8px 0;
+.step { background: #f8f9fa; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
         padding: 14px 18px; margin: 0 0 12px; }
 .step b { display: block; font-size: 16px; margin-bottom: 4px; }
 .step span { color: #3c4043; font-size: 14px; line-height: 1.5; }
-kbd { background: #f1f3f4; border: 1px solid #dadce0; border-radius: 0; padding: 1px 6px;
+kbd { background: #f1f3f4; border: 1px solid #dadce0; border-radius: 4px; padding: 1px 6px;
       font-family: inherit; font-size: 13px; }
 a.go { display: inline-block; margin-top: 18px; background: #d81e3c; color: #fff;
-       text-decoration: none; padding: 11px 22px; font-size: 15px; border-radius: 0; }
+       text-decoration: none; padding: 11px 22px; font-size: 15px; border-radius: 4px;
+       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); }
 </style></head><body><div class="wrap">
 <img src="file:///usr/share/cherrystone/stony/stony-happy.png" alt="" style="width:64px;height:auto;image-rendering:pixelated;float:right;margin:0 0 8px 16px">
 <h1>Welcome to Cherrystone</h1>
