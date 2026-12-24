@@ -181,6 +181,25 @@ clean for every person. No website or server needed.
 - Updates still work: the update check is left to staff (Settings > About), so
   students don't see update popups.
 
+## Tablet mode
+For Surfaces and other tablets with a touchscreen. It's off until you turn it on (Settings >
+Tablet mode, or the button in quick settings on computers with a touchscreen), and it comes in two
+kinds:
+
+- **Full screen:** one app at a time, over the whole screen. Drag from the left edge for an
+  L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
+  cherry, which opens a full-screen Start. Settings, Calculator, Notes, Paint, Media Player and the
+  other Cherrystone apps get bigger buttons and fill the screen.
+- **Windows:** the normal desktop with taller title bars, so windows are easy to drag.
+
+In both, holding your finger still is a right click, and the on-screen keyboard comes up when you
+tap a text box. The sign-in and lock screens have their own keys on computers with a touchscreen.
+
+Touch works with the normal Linux kernel on the Surface 3, Surface Pro 1 to 3, Surface Go and
+Laptop Go. Newer Surface Pros, Books and Laptops need the
+[linux-surface](https://github.com/linux-surface/linux-surface/wiki/Supported-Devices-and-Features)
+kernel for touch, which Cherrystone doesn't have. The screen doesn't turn by itself yet.
+
 ## Keeping your stuff
 Running from a USB stick, Cherrystone forgets everything when it shuts down, unless:
 - **Install to disk** (Settings): erases a disk in the computer and installs Cherrystone on it. It
@@ -240,6 +259,9 @@ USB stick while it is running.
 
 Boot messages are hidden behind the splash; press Ctrl+Alt+F12 to see them. Ctrl+Alt+F2 is a rescue
 console (log in as `root`: no password, or your password once you've set one).
+- `tablet.py` is tablet mode (`cherrystone-tablet full|windows|off`): the bar and Start, and making
+  apps fill the screen. `touch.py` is what the other apps use to fit it, `press.py` is the long
+  press, and `keyboard/` is the on-screen keyboard's keys and colours (it runs on Onboard).
 
 ## Tuning for the oldest hardware
 - **Wi-Fi firmware:** included for Intel, Realtek, Atheros, Broadcom and Ralink chips.

@@ -17,6 +17,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
 
 GLib.set_prgname("CherryWelcome")   # window class Cherry*: the window manager focuses it
 SETTINGS = "--settings" in sys.argv[1:]
@@ -676,6 +678,7 @@ if OEM:
     win.set_keep_above(False)
 else:
     win.add(root)
+    touch.fit(win)                             # tablet mode: fills the screen
 win.show_all()
 if OEM:
     # Stony's side gets what the widest page leaves, up to a third or so

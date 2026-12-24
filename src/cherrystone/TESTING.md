@@ -58,7 +58,18 @@ Note how long each takes to become usable, roughly.
 - [ ] **Guest mode:** browse as guest, sign out, nothing the guest did is left.
 - [ ] **Reset:** after the warning, password and ERASE, it starts fresh.
 
-## 6. General feel
+## 6. Tablet mode (only with a touchscreen)
+- [ ] Settings > Tablet mode > Full screen: Start opens, and tapping a tile opens the app full size.
+- [ ] Dragging from the left edge brings out the bar, and it follows your finger.
+- [ ] The bar: switch between two apps, close one, Window mode, the cherry.
+- [ ] Holding your finger on a file, and on a link in the browser, opens the right-click menu.
+- [ ] Tapping a text box brings up the keyboard. Typing fast: does it miss letters? ____
+- [ ] Scrolling with a finger in the browser and in Settings.
+- [ ] Windows: drag a window by its title bar, and close it.
+- [ ] Lock the screen, then sign in with the keys on the screen.
+- [ ] Turning tablet mode off puts everything back to normal.
+
+## 7. General feel
 - How fast does it feel overall? (1 = painful, 5 = great) ____
 - What felt slow? ____
 - What was confusing? ____

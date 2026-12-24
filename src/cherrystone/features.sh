@@ -44,8 +44,12 @@ pgrep -f "cherrystone-signin --lock" >/dev/null && exit 0
 ready="/tmp/cherrystone-locked.$(id -u)"
 rm -f "$ready"
 dunstctl set-paused true 2>/dev/null       # no notifications over the lock
+# tablet mode: the bar and the keyboard stay away (this screen has its own keys)
+tablet="$(cherrystone-tablet status)"
+[ "$tablet" != off ] && { cherrystone-tablet lock; pkill -u "$(id -u)" -x onboard; }
 until cherrystone-signin --lock; do sleep 1; done
 rm -f "$ready"
+[ "$tablet" != off ] && { cherrystone-tablet unlock; cherrystone-keyboard restart >/dev/null 2>&1 & }
 dunstctl set-paused false 2>/dev/null
 EOF
 

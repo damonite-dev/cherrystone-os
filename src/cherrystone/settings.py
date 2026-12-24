@@ -8,6 +8,9 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
+
 GUEST = os.environ.get("USER") == "guest"
 
 CSS = b"""
@@ -114,6 +117,7 @@ EVERYDAY = [
     ("Password", "preferences-desktop-user-password dialog-password system-lock-screen", "cherrystone-lockpass"),
     ("Keyboard and time", "preferences-desktop-keyboard input-keyboard", "cherrystone-welcome --settings"),
     ("Touchpad", "input-touchpad preferences-desktop-peripherals", "cherrystone-touchpad"),
+    ("Tablet mode", "input-tablet preferences-desktop-peripherals", "cherrystone-ui tablet"),
     ("Home page", "user-home web-browser", "cherrystone-tiles"),
     ("Browser", "web-browser firefox", "cherrystone-ui browser"),
     ("About", "help-about dialog-information", "cherrystone-about"),
@@ -153,7 +157,8 @@ ADVANCED = [
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
 if LIVE:
     EVERYDAY.insert(0, ("Install", "system-software-install drive-harddisk", "cherrystone-installer"))
-GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "About")]
+GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "Tablet mode",
+                                              "About")]
 # Classroom/Library mode: staff change it from here, with the PIN
 if os.environ.get("CHERRYSTONE_CLASSROOM"):
     GUEST_ITEMS.append(("Classroom mode", "applications-education preferences-system", classroom))
@@ -199,6 +204,7 @@ def settings(start):
         stack.add_named(page("Settings", None, main, False), "main")
         stack.add_named(page("Advanced", "Backups, resetting and extras.", ADVANCED, True), "advanced")
     win.add(stack)
+    touch.fit(win)                                 # tablet mode: fills the screen
     win.show_all()
     if start == "advanced" and not GUEST:
         stack.set_visible_child_name("advanced")
@@ -406,7 +412,12 @@ def quick():
                      "notifications-disabled-symbolic" if paused else "preferences-system-notifications-symbolic",
                      "cherrystone-notifications", paused, shut),
     ] + ([round_button("Battery saver", "battery-caution-symbolic battery-low-symbolic",
-                       "cherrystone-batterysaver toggle", saver, shut)] if bat else []) + [
+                       "cherrystone-batterysaver toggle", saver, shut)] if bat else []) + (
+        # on a touchscreen, or once tablet mode is on: a way in, and a way back to full screen
+        [round_button("Full screen", "view-fullscreen-symbolic", "cherrystone-tablet full", False, shut)]
+        if touch.mode() == "windows" else
+        [round_button("Tablet mode", "input-tablet-symbolic", "cherrystone-tablet full", False, shut)]
+        if touch.mode() == "off" and touch.has_touchscreen() else []) + [
         round_button("Settings", "emblem-system-symbolic", "cherrystone-settings", False, shut),
     ]):
         row.attach(w, i, 0, 1, 1)

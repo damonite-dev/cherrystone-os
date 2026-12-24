@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Where the keys of Cherrystone.onboard go: 11 keys across, 4 rows -->
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="96" viewBox="0 0 264 96">
+  <rect id="a0" x="0.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a1" x="24.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a2" x="48.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a3" x="72.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a4" x="96.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a5" x="120.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a6" x="144.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a7" x="168.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a8" x="192.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="a9" x="216.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="back" x="240.9" y="0.9" width="22.2" height="22.2"/>
+  <rect id="b0" x="12.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b1" x="36.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b2" x="60.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b3" x="84.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b4" x="108.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b5" x="132.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b6" x="156.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b7" x="180.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="b8" x="204.9" y="24.9" width="22.2" height="22.2"/>
+  <rect id="enter" x="228.9" y="24.9" width="34.2" height="22.2"/>
+  <rect id="shift" x="0.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c0" x="24.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c1" x="48.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c2" x="72.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c3" x="96.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c4" x="120.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c5" x="144.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c6" x="168.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c7" x="192.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="c8" x="216.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="shift2" x="240.9" y="48.9" width="22.2" height="22.2"/>
+  <rect id="layer" x="0.9" y="72.9" width="34.2" height="22.2"/>
+  <rect id="d0" x="36.9" y="72.9" width="22.2" height="22.2"/>
+  <rect id="space" x="60.9" y="72.9" width="118.2" height="22.2"/>
+  <rect id="left" x="180.9" y="72.9" width="22.2" height="22.2"/>
+  <rect id="right" x="204.9" y="72.9" width="22.2" height="22.2"/>
+  <rect id="hide" x="228.9" y="72.9" width="34.2" height="22.2"/>
+</svg>

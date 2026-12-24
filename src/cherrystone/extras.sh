@@ -521,6 +521,10 @@ button.go:active { background: #8e0f26; background-image: none; }
 .bar button { background: transparent; color: #ffffff; border: none; border-radius: 4px;
               box-shadow: none; text-shadow: none; padding: 6px 12px; }
 .bar button:hover, .bar button:focus { background: rgba(255, 255, 255, 0.14); }
+.keys { background-color: rgba(0, 0, 0, 0.55); border-radius: 8px; padding: 8px; }
+.keys button { background: rgba(255, 255, 255, 0.16); background-image: none; color: #ffffff; border: none;
+               border-radius: 4px; box-shadow: none; text-shadow: none; padding: 0; font-size: 14pt; }
+.keys button:active { background: #d81e3c; }
 .status { color: #ffffff; font-size: 11pt; background-color: rgba(0, 0, 0, 0.45);
           padding: 5px 12px; border-bottom-left-radius: 0; }
 """
@@ -535,7 +539,14 @@ except Exception:
         return css
 
 
+_sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
+
 STONY = "/usr/share/cherrystone/stony/stony-%s.png"
+
+# The keyboard on a tablet: letters (Shift: capitals), numbers and signs
+LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
+SIGNS = ["1234567890", "!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?`~"]
 
 
 class SignIn(Gtk.Window):
@@ -716,6 +727,22 @@ class SignIn(Gtk.Window):
         overlay.add_overlay(bar)
         self.bar = bar
 
+        # No keyboard on a tablet: one on the screen to type the password with
+        self.keys = None
+        if self.has_password and (touch.has_touchscreen() or touch.mode() != "off"):
+            self.keys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            self.keys.get_style_context().add_class("keys")
+            self.keys.set_halign(Gtk.Align.CENTER)
+            self.keys.set_valign(Gtk.Align.END)
+            self.keys.set_no_show_all(True)
+            self.key_size = min(76, (w - 100) // 12), min(56, h // 14)
+            self.shift = self.signs = False
+            self.fill_keys()
+            overlay.add_overlay(self.keys)
+            show = Gtk.Button(label="Keyboard")
+            show.connect("clicked", lambda *a: self.show_keys(not self.keys.get_visible()))
+            bar.pack_end(show, False, False, 0)
+
         # Top-right corner: battery and the time
         self.status = Gtk.Label()
         self.status.get_style_context().add_class("status")
@@ -724,6 +751,72 @@ class SignIn(Gtk.Window):
         overlay.add_overlay(self.status)
         self.tick()
         GLib.timeout_add_seconds(5, self.tick)
+
+    def show_keys(self, on):
+        """The on-screen keyboard, above the bottom bar; the password box moves up for it."""
+        if self.keys is None:
+            return
+        self.keys.set_margin_bottom(self.bar.get_preferred_height()[1] + 12)
+        self.keys.set_visible(on)
+        self.pod.set_margin_bottom(self.keys.get_preferred_height()[1] if on else 0)
+        self.entry.grab_focus_without_selecting()
+
+    def fill_keys(self):
+        for c in self.keys.get_children():
+            c.destroy()
+        kw, kh = self.key_size
+
+        def add(row, text, act, wide=1):
+            b = Gtk.Button(label=text)
+            b.set_size_request(int(kw * wide), kh)
+            b.set_can_focus(False)                 # the password box keeps the cursor
+            b.connect("clicked", lambda *a: act())
+            row.pack_start(b, False, False, 0)
+
+        def flip(what):
+            setattr(self, what, not getattr(self, what))
+            GLib.idle_add(self.fill_keys)
+
+        rows = SIGNS if self.signs else LETTERS
+        for i, letters in enumerate(rows):
+            row = Gtk.Box(spacing=6)
+            row.set_halign(Gtk.Align.CENTER)
+            last = i == len(rows) - 1
+            if last and not self.signs:
+                add(row, "⇧", lambda: flip("shift"), 1.4)
+            for ch in letters:
+                ch = ch.upper() if self.shift and not self.signs else ch
+                add(row, ch, lambda c=ch: self.press(c))
+            if last and not self.signs:
+                add(row, "⌫", lambda: self.press(None), 1.4)
+            self.keys.pack_start(row, False, False, 0)
+        row = Gtk.Box(spacing=6)
+        row.set_halign(Gtk.Align.CENTER)
+        add(row, "abc" if self.signs else "?!#", lambda: flip("signs"), 1.4)
+        add(row, "", lambda: self.press(" "), 5)
+        if self.signs:
+            add(row, "⌫", lambda: self.press(None), 1.4)
+        add(row, "→", self.sign_in, 1.4)
+        self.keys.pack_start(row, False, False, 0)
+        for row in self.keys.get_children():
+            row.show_all()
+
+    def press(self, ch):
+        e = self.entry
+        if e.get_selection_bounds():
+            e.delete_selection()
+            if ch is None:
+                return
+        at = e.get_position()
+        if ch is None:
+            if at > 0:
+                e.delete_text(at - 1, at)
+            return
+        e.insert_text(ch, at)
+        e.set_position(at + 1)
+        if self.shift:                             # one capital, like on a phone
+            self.shift = False
+            GLib.idle_add(self.fill_keys)
 
     def tick(self):
         bat = battery()
@@ -853,6 +946,8 @@ class SignIn(Gtk.Window):
             self.curtain.hide()
             self.tick()
             self.focus_me.grab_focus()
+            if not first_key:                      # opened by a tap, not by typing
+                self.show_keys(True)
             if first_key and self.entry is not None:
                 self.entry.set_text(first_key)
                 self.entry.set_position(-1)
@@ -877,6 +972,11 @@ class SignIn(Gtk.Window):
             steps["n"] += 1
             self.set_opacity(max(0.0, 1 - steps["n"] / 12.0))
             if steps["n"] >= 12:
+                # let go before the window is gone: the X server can crash on
+                # the next touch if a window goes away while it has a grab
+                Gdk.Display.get_default().get_default_seat().ungrab()
+                self.hide()
+                Gdk.Display.get_default().sync()
                 Gtk.main_quit()
                 return False
             return True
