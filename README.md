@@ -12,11 +12,17 @@ Recovery. It runs on PCs from about 2008 or newer with 1 GB of RAM, 32-bit or 64
 
 On Linux or WSL, as root:
 
-    sh run-build.sh x86_64 x86      # both ISOs (what gets released)
+    sh run-build.sh x86_64 x86      # both ISOs (same as a release)
     sh run-build.sh quick           # fast 32-bit test build
 
 The ISOs end up in `~/cherrystone-build/out`. See [src/cherrystone/README.md](src/cherrystone/README.md)
 for more, including building with Docker.
+
+## Release
+
+Change `src/cherrystone/VERSION` and write what's new in `src/cherrystone/RELEASE.md`. Then on GitHub, go to
+Actions > Release Cherrystone > Run workflow. It builds both ISOs and publishes them. After that, change the
+download links on the website (`src/cherrystone/site`).
 
 ## What's where
 
