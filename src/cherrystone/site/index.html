@@ -158,10 +158,10 @@
         <button class="stop" type="button" hidden>pause the video</button>
       </div>
       <div class="get" id="download">
-        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86_64.iso">Download 0.6 beta</a>
-        <p>684 MB, 64-bit, for most PCs. Really old PC, or it won't start?
-          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86.iso">Get the 32-bit one</a> (588 MB).</p>
-        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 700 MB) and puts it on a USB stick for you. It erases the stick first.</p>
+        <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.7-beta/cherrystone-x86_64.iso">Download 0.7 beta</a>
+        <p>773 MB, 64-bit, for most PCs. Really old PC, or it won't start?
+          <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.7-beta/cherrystone-x86.iso">Get the 32-bit one</a> (545 MB).</p>
+        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 800 MB) and puts it on a USB stick for you. It erases the stick first.</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
         <p>Trying it on a modern Windows laptop? You'll probably have to turn off Secure Boot, and then BitLocker can lock you out of Windows.
           <a href="#secure-boot">Save your recovery key first</a>.</p>
@@ -237,23 +237,22 @@
 
   <section class="two">
     <div>
-      <h2>New in 0.6</h2>
+      <h2>New in 0.7</h2>
       <ul>
-        <li>When you install, you pick plain Cherrystone for older computers, or Bloom, which adds Firefox, Paint, the media player and widgets</li>
-        <li>The shelf moved to the left side, so web pages get more room</li>
-        <li>Classroom &amp; Library mode</li>
-        <li>Wi-Fi sign-in pages open by themselves</li>
-        <li>You can install it for someone else, and they make their own account the first time it starts</li>
-        <li>Browsing is faster on old computers</li>
-        <li>Installed computers go straight into Cherrystone, without the boot menu</li>
-        <li>The start-up bar actually fills now, and Settings &gt; About shows when your copy was built</li>
+        <li>Tablet mode, for Surfaces and other tablets. Apps fill the screen, and you drag from the left edge to switch between them. It's off until you turn it on</li>
+        <li>Or keep your windows in tablet mode, with bigger title bars you can grab with a finger</li>
+        <li>Hold your finger still to right-click</li>
+        <li>A new on-screen keyboard that comes up when you tap a text box</li>
+        <li>A new look, with round corners and little shadows</li>
+        <li>Newer browsers. Firefox went from 140 to 153</li>
       </ul>
     </div>
     <div class="known">
       <h2>Known problems</h2>
       <ul>
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
-        <li>Updating from 0.5: start from a 0.6 stick and choose Recovery, then Update. Your settings and files are kept.</li>
+        <li>Tablet mode hasn't been tried on a real tablet yet, and newer Surfaces might not have touch at all. If you try it, tell me how it goes.</li>
+        <li>Updating from 0.6: start from a 0.7 stick and choose Recovery, then Update. It should keep your settings and files, but nobody has tested that yet, so back up your stuff first.</li>
         <li>It's a beta. If you find a bug,
           <a href="https://github.com/damonite-dev/cherrystone-os/issues">tell me on GitHub</a>.</li>
       </ul>
@@ -331,8 +330,8 @@
         <span class="sum">Get-FileHash cherrystone-x86_64.iso</span> (or the 32-bit file name). On Linux or a Mac, run
         <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
         If they don't match, download it again.<br>
-        32-bit: <span class="sum">405322736dd91b4bf19ea8b7626eaa81f002ea056b91be67688bc29404aa7116</span><br>
-        64-bit: <span class="sum">1dc10d432255beda7d0809028da2da8351755bc184c3e3639545fa6512c49481</span></dd>
+        32-bit: <span class="sum">398353028a5491d8f1daf5b5264efc36f246072d6241702fe76eb617013c3233</span><br>
+        64-bit: <span class="sum">3a22064a8bc5cdc32d1698e93a8ce2c07a4a8733c747de14ac2a47c2825c9a93</span></dd>
       <dt>Where do I report bugs?</dt>
       <dd>Open an issue on <a href="https://github.com/damonite-dev/cherrystone-os/issues">GitHub</a>.
         Say which computer, which download and what happened.</dd>
