@@ -177,10 +177,12 @@ EOF
 # Notes are plain text files in Documents/Notes, saved as you type.
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-notes <<'EOF'
 #!/usr/bin/env python3
-import os, time
+import os, sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
 
 DIR = os.path.expanduser("~/Documents/Notes")
 os.makedirs(DIR, exist_ok=True)
@@ -243,6 +245,7 @@ class Notes(Gtk.Window):
         tsc.add(self.text)
         paned.pack_start(tsc, True, True, 0)
         self.add(paned)
+        touch.fit(self, back=False)            # tablet mode: bigger words and buttons
         self.connect("delete-event", lambda *_: self.save() or False)
         self.connect("destroy", Gtk.main_quit)
         self.refresh()
@@ -542,6 +545,13 @@ except Exception:
     p.load_from_data(_accent(CSS))
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 win.add(box)
+# tablet mode: the keys fill the screen
+_sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
+if touch.fit(win, fill=True):
+    win.get_style_context().add_class("calc")
+    box.set_child_packing(grid, True, True, 0, Gtk.PackType.START)
+    grid.set_row_homogeneous(True)
 win.show_all()
 screen.select_region(0, 0)          # don't open with the number highlighted
 win.set_focus(None)
