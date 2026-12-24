@@ -1257,6 +1257,10 @@ class Tablet:
                 # Cherrystone's own apps stay above other windows; here that
                 # would hide the app you switch to
                 x.state(w, False, "_NET_WM_STATE_ABOVE")
+            elif self.known is None:
+                # a small one from before tablet mode, like Settings: it can't
+                # fill the screen, but it shouldn't sit on top of Start
+                x.state(w, False, "_NET_WM_STATE_ABOVE")
         if self.start.get_visible() and self.known is not None and (fresh or now in apps):
             self.start.hide()
         # no handle over a full-screen video
