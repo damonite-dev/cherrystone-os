@@ -474,15 +474,17 @@ EOF
 # bar popups slide out of the bar, notifications slide in from the right, and
 # the side bar slides in after you sign in. No shadows or blur here: this one is
 # for plain Cherrystone and old computers. Bloom uses picom-bloom.conf (made
-# from this one below), which adds soft shadows. (No corner-radius: with
-# xrender it leaves windows half drawn unless use-damage is off, and that is slow.
-# The start menu, the popups and the notifications round their own corners.)
+# from this one below), which adds soft shadows. (No corner-radius:
+# the start menu, the popups and the notifications round their own corners.)
+# use-damage stays off, even if it would be faster: with it (picom 13, xrender),
+# windows are left half drawn after others move, open or close, whatever else
+# is set here.
 # Big windows (the browser, videos) just appear, which keeps them fast.
 # Settings > Display > Animations turns it off. cherrystone-picom starts it.
 makefile root:root 0644 "$tmp"/etc/xdg/picom.conf <<'EOF'
 backend = "xrender";
 vsync = false;
-use-damage = true;
+use-damage = false;
 unredir-if-possible = true;
 shadow = false;
 fading = true;
@@ -549,13 +551,6 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-picom <<'EOF'
 pgrep -x picom >/dev/null && exit 0
 conf=/etc/xdg/picom.conf
 [ "$(cherrystone-edition)" = bloom ] && conf=/etc/xdg/picom-bloom.conf
-# Tablet mode: draw the whole screen each time. With use-damage, windows that
-# move out from behind the keyboard or the big bar were left half drawn.
-if [ "$(cherrystone-tablet status)" != off ]; then
-	mkdir -p ~/.config/cherrystone
-	sed 's/^use-damage = true;/use-damage = false;/' "$conf" > ~/.config/cherrystone/picom.conf &&
-		conf=~/.config/cherrystone/picom.conf
-fi
 exec picom -b --config "$conf"
 EOF
 
