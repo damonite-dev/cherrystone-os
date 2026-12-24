@@ -11,6 +11,9 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+import sys
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
 
 GLib.set_prgname("CherryPaint")
 HOME = os.path.expanduser("~")
@@ -150,6 +153,7 @@ class Paint(Gtk.Window):
         self.area.connect("motion-notify-event", self.on_motion)
         self.area.connect("button-release-event", self.on_release)
         box.pack_start(self.area, True, True, 0)
+        touch.fit(self, back=False)            # tablet mode: bigger buttons
         self.connect("key-press-event", self.on_key)
         self.connect("delete-event", self.on_close)
         self.refresh_tools()

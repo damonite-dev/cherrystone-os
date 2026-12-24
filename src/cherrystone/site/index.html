@@ -27,6 +27,15 @@
   /* ---- top: the cherry band, like the home page in the OS ---- */
   .band { background: var(--cherry); color: #ffffff; padding-bottom: 150px; }
   .band a { color: #ffffff; }
+  /* Cherrystone being used, behind the text (the script at the end starts it) */
+  .band { position: relative; }
+  .band .page { position: relative; }
+  .film { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 800ms; }
+  .film.on { opacity: 1; }
+  .film video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .film::after { content: ""; position: absolute; inset: 0; background: rgba(176, 18, 46, .8); }
+  .stop { font: inherit; font-size: 14px; color: #ffffff; background: none; border: 0; padding: 8px 0; margin-top: 18px;
+          text-decoration: underline; cursor: pointer; }
   nav { display: flex; flex-wrap: wrap; align-items: center; gap: 26px; padding: 24px 0 0; font-size: 15px; }
   nav a { text-decoration: none; opacity: .85; }
   nav a:hover { opacity: 1; }
@@ -131,6 +140,7 @@
 <body>
 
 <div class="band">
+  <div class="film" aria-hidden="true"></div>
   <div class="page">
     <nav>
       <a class="name" href="/"><img src="img/cherrystone.png" alt="">Cherrystone</a>
@@ -145,6 +155,7 @@
       <div>
         <h1>Cherrystone</h1>
         <p class="lead">Cherrystone is an OS for computers that got left behind by modern companies. It comes with a browser and some other extras. And it's FREE! It's surprisingly easy to use, and if you mess something up you can reset it. No account needed.</p>
+        <button class="stop" type="button" hidden>pause the video</button>
       </div>
       <div class="get" id="download">
         <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.6-beta/cherrystone-x86_64.iso">Download 0.6 beta</a>
@@ -338,6 +349,34 @@
 <script>
 (function () {
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // The video behind the top. Not on phones, with less motion or data saver
+  // on, and it stops while you can't see it.
+  var film = document.querySelector(".film"), stop = document.querySelector(".stop"), paused = false, seen = true;
+  if (!still && innerWidth > 800 && !(navigator.connection && navigator.connection.saveData)) {
+    var v = document.createElement("video");
+    v.muted = v.loop = v.playsInline = true;
+    v.tabIndex = -1;
+    var go = function () {
+      if (paused || !seen || document.hidden) v.pause();
+      else { var p = v.play(); if (p) p.catch(function () {}); }
+    };
+    v.addEventListener("playing", function () { film.classList.add("on"); stop.hidden = false; });
+    stop.addEventListener("click", function () {
+      paused = !paused;
+      stop.textContent = paused ? "play the video" : "pause the video";
+      go();
+    });
+    document.addEventListener("visibilitychange", go);
+    if (window.IntersectionObserver)
+      new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; go(); }).observe(film);
+    film.appendChild(v);
+    // (all of it at once: it's small, and then it can always loop)
+    fetch("img/background.mp4").then(function (r) { return r.ok ? r.blob() : Promise.reject(); }).then(function (b) {
+      v.src = URL.createObjectURL(b);
+      go();
+    }).catch(function () {});
+  }
 
   // every tile shows its first face; the screenshot tile goes to the next screen every 5 seconds
   Array.prototype.forEach.call(document.querySelectorAll(".tile"), function (tile) {
