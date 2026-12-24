@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!-- Light keys on grey; cherry while your finger is on one. cherrystone-keyboard
+     swaps the colours for dark mode and your accent colour. -->
+<color_scheme name="Cherrystone" format="2.1">
+    <window type="key-popup">
+        <color element="border" rgb="#dadce0" opacity="1.0"/>
+    </window>
+    <layer> <color element="background" rgb="#dadce0" opacity="1.0"/> </layer>
+    <layer> <color element="background" rgb="#dadce0" opacity="1.0"/> </layer>
+    <layer> <color element="background" rgb="#dadce0" opacity="1.0"/> </layer>
+    <key_group>
+        <color element="fill"   rgb="#ffffff"/>
+        <color element="fill"   rgb="#ffffff" hover="true"/>
+        <color element="fill"   rgb="#d81e3c" pressed="true"/>
+        <color element="fill"   rgb="#fde4e8" active="true"/>
+        <color element="fill"   rgb="#d81e3c" locked="true"/>
+        <color element="stroke" rgb="#dadce0"/>
+        <color element="label"  rgb="#202124"/>
+        <color element="label"  rgb="#fefefe" pressed="true"/>
+        <color element="label"  rgb="#fefefe" locked="true"/>
+        <key_group>
+            <color element="fill"   rgb="#c4c7cc"/>
+            <color element="fill"   rgb="#c4c7cc" hover="true"/>
+            <color element="fill"   rgb="#d81e3c" pressed="true"/>
+            <color element="fill"   rgb="#fde4e8" active="true"/>
+            <color element="fill"   rgb="#d81e3c" locked="true"/>
+            LFSH, RTSH, BKSP, RTRN, LEFT, RGHT, TAB, ESC, DELE, DEL,
+            layer0, layer1, layer2, hide
+        </key_group>
+    </key_group>
+</color_scheme>

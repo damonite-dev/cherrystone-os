@@ -2,13 +2,16 @@
 # Cherrystone's small screens, all in the same look as Settings and the
 # sign-in screen. Installed as /usr/local/bin/cherrystone-ui:
 #   wifi | power | slider volume|brightness | password | notifications |
-#   profile | wallpaper | display | touchpad | about | shortcuts | tiles |
+#   profile | wallpaper | display | touchpad | tablet | about | shortcuts | tiles |
 #   message TITLE HEADING TEXT
 import atexit, json, os, re, shutil, signal, subprocess, sys, threading, time
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
+
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
 
 HOME = os.path.expanduser("~")
 CONF = os.path.join(HOME, ".config", "cherrystone")
@@ -179,6 +182,7 @@ def window(title, icon_name="cherrystone", width=440, heading=None):
     box.set_size_request(width, -1)
     box.pack_start(label(heading or title, "title"), False, False, 0)
     win.add(box)
+    touch.fit(win)                                 # tablet mode: fills the screen
     return win, box
 
 
@@ -1026,6 +1030,55 @@ def touchpad():
         box.pack_start(row, False, False, 0)
     setting("tap", "Tap to click", "A light tap clicks, no need to press down.")
     setting("natural", "Natural scrolling", "The page follows your fingers, like on a phone.")
+    buttons(box, button("Done", "main", win.destroy))
+    win.show_all()
+
+
+# --------------------------------------------------------------- tablet mode
+
+def tablet():
+    win, box = window("Tablet mode", "input-tablet preferences-desktop-peripherals", 440)
+    now = touch.mode()
+    row = Gtk.Box(spacing=12)
+    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    t.pack_start(label("Tablet mode", "bold"), False, False, 0)
+    t.pack_start(label("Easier to use with your fingers. The keyboard comes up when you tap a text box.",
+                       "small", wrap=True), False, False, 0)
+    row.pack_start(t, True, True, 0)
+    sw = Gtk.Switch()
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.set_active(now != "off")
+    row.pack_end(sw, False, False, 0)
+    box.pack_start(row, False, False, 0)
+
+    picks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    first = None
+    radios = {}
+    for mode, title, sub in (
+            ("full", "Full screen", "One app at a time, over the whole screen. Drag from the left edge for your "
+                                    "open apps and the cherry."),
+            ("windows", "Windows", "The normal desktop, with taller title bars so windows are easy to drag.")):
+        r = first = Gtk.RadioButton.new_from_widget(first)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        words.set_margin_start(6)
+        words.pack_start(label(title, "bold"), False, False, 0)
+        words.pack_start(label(sub, "small", wrap=True), False, False, 0)
+        r.add(words)
+        r.set_active(mode == now or (mode == "full" and now == "off"))
+        radios[mode] = r
+        picks.pack_start(r, False, False, 0)
+    picks.set_sensitive(now != "off")
+    box.pack_start(picks, False, False, 0)
+
+    def pick(*_):
+        picks.set_sensitive(sw.get_active())
+        mode = "off" if not sw.get_active() else next(m for m, r in radios.items() if r.get_active())
+        if mode != touch.mode():
+            run(["cherrystone-tablet", mode])
+            win.destroy()                          # it's drawn for the mode you were in
+    sw.connect("notify::active", pick)
+    for r in radios.values():
+        r.connect("toggled", lambda b: b.get_active() and pick())
     buttons(box, button("Done", "main", win.destroy))
     win.show_all()
 
@@ -3351,6 +3404,7 @@ def gallery():
 
 SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": notifications,
            "profile": profile, "wallpaper": wallpaper, "display": display, "touchpad": touchpad,
+           "tablet": tablet,
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
            "gallery": gallery, "battery": battery,

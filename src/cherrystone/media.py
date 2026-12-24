@@ -19,6 +19,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
 from gi.repository import Gtk, Gdk, GdkX11, GLib
+sys.path.insert(0, "/usr/lib/cherrystone")
+import touch
 
 GLib.set_prgname("cherrystone-media")
 Gdk.set_program_class("Cherrystone-media")
@@ -183,6 +185,7 @@ class Player(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER + 4)
         self.first = first
+        touch.fit(self, back=False)            # tablet mode: bigger buttons
         self.state = {"pause": True, "time-pos": 0, "duration": 0, "volume": 100, "mute": False,
                       "media-title": "", "vid": False, "idle-active": True}
         self.loaded = False
