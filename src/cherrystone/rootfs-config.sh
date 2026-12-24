@@ -188,6 +188,8 @@ if [ -f "$d/history.js" ] && [ "$(wc -l < "$d/history.js")" -gt 4000 ]; then
 	tail -n 3000 "$d/history.js" > "$d/history.js.new" && mv "$d/history.js.new" "$d/history.js"
 fi
 export CHERRYSTONE_HISTORY="file://$d/history.html"
+# Touchscreens: Firefox scrolls with your finger only with this on
+grep -qs 'ID_INPUT_TOUCHSCREEN=1' /run/udev/data/c13:* && export MOZ_USE_XINPUT2=1
 open_browser() {
 	[ $# -eq 0 ] && set -- "$home"   # no address given: the Cherrystone home page
 	for b in $browsers; do
@@ -519,8 +521,9 @@ rules = (
       { triggers = ["open"];
         offset-x = { duration = 0.3; start = -60; end = 0; curve = "cubic-bezier(0.2, 0.8, 0.3, 1)"; }; }
     ); },
-  # Big windows (the browser, videos) and the lock screen just appear: fast
-  { match = "class_g = 'Badwolf' || class_g = 'mpv' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop'";
+  # Big windows (the browser, videos) and the lock screen just appear: fast.
+  # Tablet mode's bar and Start move by themselves
+  { match = "class_g = 'Badwolf' || class_g = 'CherryTablet' || class_g = 'mpv' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop'";
     animations = (); fade = false; }
 );
 EOF
@@ -533,7 +536,7 @@ shadow-offset-y = -10;\
 shadow-opacity = 0.28;\
 shadow-color = "#12050a";/' \
     -e "s/^rules = ($/rules = (\\
-  { match = \"class_g = 'Tint2' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop' || window_type = 'dock' || fullscreen\"; shadow = false; },/" \
+  { match = \"class_g = 'Tint2' || class_g = 'CherryTablet' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop' || window_type = 'dock' || fullscreen\"; shadow = false; },/" \
     "$tmp"/etc/xdg/picom.conf > "$tmp"/etc/xdg/picom-bloom.conf
 chmod 0644 "$tmp"/etc/xdg/picom-bloom.conf
 grep -q '^shadow = true;' "$tmp"/etc/xdg/picom-bloom.conf && grep -q "class_g = 'Tint2' ||" "$tmp"/etc/xdg/picom-bloom.conf ||
@@ -544,10 +547,16 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-picom <<'EOF'
 # Starts the animations (picom) if they aren't running: with soft shadows on
 # Cherrystone Bloom, without on plain Cherrystone
 pgrep -x picom >/dev/null && exit 0
-if [ "$(cherrystone-edition)" = bloom ]; then
-	exec picom -b --config /etc/xdg/picom-bloom.conf
+conf=/etc/xdg/picom.conf
+[ "$(cherrystone-edition)" = bloom ] && conf=/etc/xdg/picom-bloom.conf
+# Tablet mode: draw the whole screen each time. With use-damage, windows that
+# move out from behind the keyboard or the big bar were left half drawn.
+if [ "$(cherrystone-tablet status)" != off ]; then
+	mkdir -p ~/.config/cherrystone
+	sed 's/^use-damage = true;/use-damage = false;/' "$conf" > ~/.config/cherrystone/picom.conf &&
+		conf=~/.config/cherrystone/picom.conf
 fi
-exec picom -b --config /etc/xdg/picom.conf
+exec picom -b --config "$conf"
 EOF
 
 makefile root:root 0644 "$tmp"/etc/skel/.icons/default/index.theme <<'EOF'
@@ -685,8 +694,13 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-launcher <<'EOF'
 #!/bin/sh
-# Pressing the button again closes the launcher
-pkill -x rofi && exit 0
+# (cherrystone-launcher --list: just the apps, one "Name|icon|command" a line)
+if [ "$1" != --list ]; then
+	# Tablet mode, full screen: Start instead
+	[ "$(cherrystone-tablet status)" = full ] && exec cherrystone-tablet start
+	# Pressing the button again closes the launcher
+	pkill -x rofi && exit 0
+fi
 apps="/tmp/cherrystone-apps.$(id -u)"
 if [ "$(cherrystone-edition)" = bloom ]; then
 	cat /usr/share/cherrystone/apps > "$apps"
@@ -703,6 +717,7 @@ grep -qw cherrystone.live /proc/cmdline || sed -i '/|cherrystone-installer$/d' "
 [ -f ~/.config/cherrystone/linux-apps ] && cat /usr/share/cherrystone/apps-linux >> "$apps"
 # web apps added in Add apps
 [ -f ~/.config/cherrystone/apps-user ] && cat ~/.config/cherrystone/apps-user >> "$apps"
+[ "$1" = --list ] && exec cat "$apps"
 # "Good evening, Sam" at the top
 h="$(date +%H)"
 case "$h" in 0[5-9]|1[01]) hi="Good morning" ;; 1[2-7]) hi="Good afternoon" ;; *) hi="Good evening" ;; esac
@@ -865,9 +880,12 @@ CHERRYSTONE_SCREEN_H="${h:-768}"
 export CHERRYSTONE_SCALE CHERRYSTONE_SCREEN_H
 [ "$scale" != 100 ] && export GDK_DPI_SCALE="$CHERRYSTONE_SCALE"
 # Window titles and the right-click menu: Openbox's font sizes, scaled
+# (tablet mode: taller title bars, the same as in cherrystone-tablet)
+title=8
+case "$(cat ~/.config/cherrystone/tablet 2>/dev/null)" in full|windows) title=14 ;; esac
 if [ -f ~/.config/openbox/rc.xml ]; then
-	awk -v s="$CHERRYSTONE_SCALE" '
-		/<font place="(Active|Inactive)Window">/ { base = 8 }
+	awk -v s="$CHERRYSTONE_SCALE" -v title="$title" '
+		/<font place="(Active|Inactive)Window">/ { base = title }
 		/<font place="(MenuHeader|MenuItem|ActiveOnScreenDisplay|InactiveOnScreenDisplay)">/ { base = 9 }
 		base && /<size>/ { sub(/<size>[0-9.]*<\/size>/, "<size>" int(base * s + 0.5) "</size>"); base = 0 }
 		{ print }' ~/.config/openbox/rc.xml > ~/.config/openbox/rc.xml.new &&
@@ -983,6 +1001,12 @@ cherrystone-home
 wg="$(cat ~/.config/cherrystone/widgets 2>/dev/null)"
 [ -n "$wg" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && wg=off || wg=on; }
 [ "$wg" = on ] && cherrystone-edition has cherrystone-widgets && cherrystone-widgets &
+# Tablet mode: the keyboard waits for you to tap a text box, and holding your
+# finger still is a right click
+if [ "$(cherrystone-tablet status)" != off ]; then
+	cherrystone-keyboard wait &
+	cherrystone-press &
+fi
 # plain Cherrystone: no widget items in the right-click menu unless you added them
 cherrystone-edition menu
 # The browser opens after signing in (after the welcome screen, the first
@@ -1268,6 +1292,8 @@ EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-shelf <<'EOF'
 #!/bin/sh
+# Tablet mode, full screen: no side bar, the one you drag out instead
+[ "$(cherrystone-tablet status)" = full ] && exec cherrystone-tablet run
 # Starts the shelf, with your picture (Settings > Your name and picture) at
 # the right end, or the power symbol if you haven't set one
 face=/usr/share/cherrystone/avatar-default.png
@@ -1513,6 +1539,8 @@ if [ -n "$DISPLAY" ]; then
 	openbox --reconfigure 2>/dev/null
 	cherrystone-home 2>/dev/null
 	[ "$USER" = guest ] || (cherrystone-shelf >/dev/null 2>&1 &)   # the shelf picks up the colour
+	# and so does the on-screen keyboard
+	pgrep -u "$(id -u)" -x onboard >/dev/null && (cherrystone-keyboard restart >/dev/null 2>&1 &)
 fi
 exit 0
 EOF
@@ -1671,6 +1699,11 @@ install -m 0755 "$BRAND"/../welcome.py "$tmp"/usr/local/bin/cherrystone-welcome
 # accent.py: Cherrystone's apps recolour themselves with it (Personalize > Accent colour)
 mkdir -p "$tmp"/usr/lib/cherrystone
 install -m 0644 "$BRAND"/../accent.py "$tmp"/usr/lib/cherrystone/accent.py
+# Tablet mode (Settings > Tablet mode, off by default): the mode itself, and
+# touch.py, which Cherrystone's own apps use to fill the screen in it
+install -m 0755 "$BRAND"/../tablet.py "$tmp"/usr/local/bin/cherrystone-tablet
+install -m 0755 "$BRAND"/../press.py "$tmp"/usr/local/bin/cherrystone-press
+install -m 0644 "$BRAND"/../touch.py "$tmp"/usr/lib/cherrystone/touch.py
 # Photos: pick a picture when opened without one (pick.py). Media Player:
 # a simple window with big controls around mpv (media.py). Paint, a small
 # drawing app
@@ -2206,22 +2239,69 @@ esac
 EOF
 
 # The on-screen keyboard (shelf button on touchscreens): show or hide it.
-# Docked along the bottom, full width, flat dark theme.
+# Docked along the bottom, full width, in Cherrystone's own layout and look
+# (the keyboard folder). In tablet mode it stays running and comes up when you
+# tap a text box ("wait": start it like that, hidden).
+for f in Cherrystone.onboard Cherrystone.svg; do
+	install -m 0644 "$BRAND"/../keyboard/$f "$tmp"/usr/share/onboard/layouts/$f
+done
+for f in Cherrystone.theme Cherrystone.colors; do
+	install -m 0644 "$BRAND"/../keyboard/$f "$tmp"/usr/share/onboard/themes/$f
+done
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-keyboard <<'EOF'
 #!/bin/sh
+tablet="$(cherrystone-tablet status)"
+if [ "$1" = restart ]; then      # new settings: stop it, and wait till it's really gone
+	n=0
+	while pkill -u "$(id -u)" -x onboard && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+fi
 if pgrep -u "$(id -u)" -x onboard >/dev/null; then
+	[ "$1" = wait ] && exit 0
+	[ "$tablet" != off ] && exec dbus-send --type=method_call --dest=org.onboard.Onboard \
+		/org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard.ToggleVisible
 	pkill -u "$(id -u)" -x onboard
 	exit 0
 fi
-if [ ! -f ~/.config/cherrystone/onboard-set ]; then
-	gsettings set org.onboard.window docking-enabled true 2>/dev/null
-	gsettings set org.onboard.window.landscape dock-expand true 2>/dev/null
-	gsettings set org.onboard.window force-to-top true 2>/dev/null
-	gsettings set org.onboard show-status-icon false 2>/dev/null
-	gsettings set org.onboard start-minimized false 2>/dev/null
-	mkdir -p ~/.config/cherrystone && : > ~/.config/cherrystone/onboard-set
-fi
-exec onboard --theme=Blackboard --layout=Compact
+set_() { gsettings set "org.onboard$1" "$2" "$3" 2>/dev/null; }
+set_ .window docking-enabled true
+set_ .window force-to-top true
+set_ .window.landscape dock-expand true
+set_ .window.portrait dock-expand true
+# no edges to drag: a finger near the top of it would make it smaller
+set_ .window window-handles "''"
+# as wide as the screen, whatever its shape
+set_ .window docking-aspect-change-range "[0.0, 10.0]"
+set_ "" show-status-icon false
+set_ "" show-tooltips false
+set_ "" start-minimized false
+# our look, not the one that goes with the GTK theme
+set_ "" system-theme-tracking-enabled false
+# a big letter over your finger, so you can see what you typed
+set_ .keyboard touch-feedback-enabled true
+set_ .keyboard long-press-delay 0.4
+# tall enough to hit the keys: about two fifths of the screen
+h="${CHERRYSTONE_SCREEN_H:-768}"
+set_ .window.landscape dock-height "$((h * 38 / 100))"
+set_ .window.portrait dock-height "$((h * 28 / 100))"
+# comes up by itself when you tap a text box (it finds out through GTK's and
+# Firefox's accessibility support)
+if [ "$tablet" = off ]; then auto=false; else auto=true; fi
+set_ .auto-show enabled "$auto"
+gsettings set org.gnome.desktop.interface toolkit-accessibility "$auto" 2>/dev/null
+# dark mode and the accent colour
+d=~/.local/share/onboard/themes
+mkdir -p "$d"
+cp /usr/share/onboard/themes/Cherrystone.theme /usr/share/onboard/themes/Cherrystone.colors "$d/"
+[ "$(cat ~/.config/cherrystone/theme 2>/dev/null)" = dark ] &&
+	sed -i -f /usr/share/cherrystone/theme/dark.sed "$d/Cherrystone.colors"
+[ -s ~/.config/cherrystone/accent.sed ] && sed -i -f ~/.config/cherrystone/accent.sed "$d/Cherrystone.colors"
+# letters that aren't Latin need more keys
+case "$(cat ~/.config/cherrystone/keyboard 2>/dev/null)" in
+	*ru*|*ua*|*by*|*bg*) layout=Phone ;;
+	*gr*|*rs*|*il*|*ara*|*in*|*th*) layout=Compact ;;
+	*) layout=Cherrystone ;;
+esac
+exec onboard --theme="$d/Cherrystone.theme" --layout="/usr/share/onboard/layouts/$layout.onboard"
 EOF
 
 # Quick settings, Wi-Fi picker, notification history, lock screen, web apps,
