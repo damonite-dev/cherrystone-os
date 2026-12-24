@@ -9,7 +9,7 @@
 # away, then tap to type some more), so that's here too, in a second process:
 # asking an app about its text boxes can be slow, and touches can't wait.
 #
-# Each touch comes here first. A tap, or a finger that starts moving, is handed
+# Each touch in an app's window comes here first. A tap, or a finger that starts moving, is handed
 # on to the app straight away, exactly as it happened; one that stays still
 # for HOLD is kept, and a right click is sent in its place. If this stops
 # running, touches just go to the apps as normal.
@@ -28,7 +28,9 @@ try:
 except ValueError:
     SCALE = 1.0
 STILL = 12 * SCALE              # a finger never stays perfectly still: pixels it may wander
-# These want every touch at once (keys have to feel instant), or have no menus
+# These want every touch at once (keys have to feel instant), or have no menus.
+# Only apps' windows are watched, not the whole screen: when it was, the first
+# touch after typing on the on-screen keyboard got lost.
 SKIP = (b"Onboard", b"CherryTablet", b"CherrySignin")
 
 BEGIN, UPDATE, END = 18, 19, 20                 # XI_TouchBegin, ...
@@ -36,6 +38,13 @@ RAW_MOTION = 17                                 # a mouse or touchpad (fingers d
 ACCEPT, REJECT = 6, 7                           # XIAcceptTouch, XIRejectTouch
 ALL_MASTERS = 1
 GENERIC = 35
+MAP_NOTIFY = 19
+SUBSTRUCTURE = 1 << 19                          # tells when windows open
+
+
+class Mapped(Structure):                         # XMapEvent
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("event", c_ulong), ("window", c_ulong), ("override", c_int)]
 
 
 class Cookie(Structure):
@@ -73,8 +82,9 @@ X.XDefaultRootWindow.argtypes = [c_void_p]
 X.XInternAtom.restype = c_ulong
 X.XInternAtom.argtypes = [c_void_p, c_char_p, c_int]
 X.XQueryExtension.argtypes = [c_void_p, c_char_p] + [POINTER(c_int)] * 3
-X.XTranslateCoordinates.argtypes = [c_void_p, c_ulong, c_ulong, c_int, c_int,
-                                    POINTER(c_int), POINTER(c_int), POINTER(c_ulong)]
+X.XQueryTree.argtypes = [c_void_p, c_ulong, POINTER(c_ulong), POINTER(c_ulong), POINTER(POINTER(c_ulong)),
+                         POINTER(c_uint)]
+X.XSelectInput.argtypes = [c_void_p, c_ulong, c_long]
 X.XGetWindowProperty.argtypes = [c_void_p, c_ulong, c_ulong, c_long, c_long, c_int, c_ulong, POINTER(c_ulong),
                                  POINTER(c_int), POINTER(c_ulong), POINTER(c_ulong), POINTER(c_void_p)]
 for f in (X.XFree, X.XPending, X.XFlush, X.XConnectionNumber):
@@ -101,13 +111,29 @@ def text_boxes(taps):
     here = {"box": None}
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
+    def keyboard(what):
+        bus.call("org.onboard.Onboard", "/org/onboard/Onboard/Keyboard", "org.onboard.Onboard.Keyboard",
+                 what, None, None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None)
+
     def focus(event):
+        was = here["box"]
         try:
             if event.detail1:
                 states = event.source.get_state_set()
                 here["box"] = event.source if states.contains(Atspi.StateType.EDITABLE) else None
+            elif event.source == was:
+                here["box"] = None
         except GLib.Error:
             here["box"] = None
+        if was and not here["box"]:
+            GLib.timeout_add(300, put_away)
+
+    def put_away():
+        """You left the text box, and not for another one. (Onboard misses it
+        when the app you go to has nothing focused, or when we showed it.)"""
+        if not here["box"]:
+            keyboard("Hide")
+        return False
 
     def look(x, y):
         try:
@@ -115,8 +141,7 @@ def text_boxes(taps):
             if box and box.get_state_set().contains(Atspi.StateType.FOCUSED):
                 r = box.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
                 if r.x <= x < r.x + r.width and r.y <= y < r.y + r.height:
-                    bus.call("org.onboard.Onboard", "/org/onboard/Onboard/Keyboard", "org.onboard.Onboard.Keyboard",
-                             "Show", None, None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None, None)
+                    keyboard("Show")
         except (GLib.Error, AttributeError):
             pass                                 # the app closed meanwhile
         return False
@@ -164,8 +189,6 @@ for e in (BEGIN, UPDATE, END):
     bits[e >> 3] |= 1 << (e & 7)
 mask = Mask(ALL_MASTERS, len(bits), ctypes.cast(bits, c_void_p))
 anymod = Modifiers(-2147483648, 0)               # XIAnyModifier
-if XI.XIGrabTouchBegin(d, ALL_MASTERS, root, 0, ctypes.byref(mask), 1, ctypes.byref(anymod)):
-    sys.exit("something else has the touches")
 raw = (ctypes.c_ubyte * 4)()
 raw[RAW_MOTION >> 3] |= 1 << (RAW_MOTION & 7)
 XI.XISelectEvents(d, root, ctypes.byref(Mask(ALL_MASTERS, len(raw), ctypes.cast(raw, c_void_p))), 1)
@@ -184,21 +207,32 @@ def wm_class(win):
         X.XFree(data)
 
 
-def skip(x, y):
-    """Is the window under the finger one that wants touches at once?"""
-    win, cx, cy, child = root, c_int(), c_int(), c_ulong()
-    for _ in range(3):                           # the title bar's window, then the app's
-        X.XTranslateCoordinates(d, root, win, int(x), int(y), ctypes.byref(cx), ctypes.byref(cy), ctypes.byref(child))
-        if not child.value:
-            break
-        win = child.value
-        name = wm_class(win)
-        if name:
-            return any(s in name for s in SKIP)
-    return False
+def children(win):
+    r, parent, kids, n = c_ulong(), c_ulong(), POINTER(c_ulong)(), c_uint()
+    if not X.XQueryTree(d, win, ctypes.byref(r), ctypes.byref(parent), ctypes.byref(kids), ctypes.byref(n)):
+        return []
+    found = kids[:n.value]
+    if n.value:
+        X.XFree(kids)
+    return found
 
 
-down = {}                       # fingers we haven't handed on yet: id -> [device, x, y, when]
+def watch(frame):
+    """Touches in this window come here first, if it's an app's: the window
+    manager's frame has no name itself, but the app inside it does. (Menus
+    have no frame.)"""
+    if wm_class(frame):
+        return
+    name = next(filter(None, map(wm_class, children(frame))), b"")
+    if name and not any(s in name for s in SKIP):
+        XI.XIGrabTouchBegin(d, ALL_MASTERS, frame, 0, ctypes.byref(mask), 1, ctypes.byref(anymod))
+
+
+X.XSelectInput(d, root, SUBSTRUCTURE)
+for w in children(root):
+    watch(w)
+
+down = {}                       # fingers we haven't handed on yet: id -> [device, x, y, when, window]
 kept = set()                    # ones that became a right click
 pointer = {"hidden": False, "ours": 0.0}
 
@@ -210,12 +244,13 @@ def show_pointer(on):
 
 
 def hand_on(touch):
-    XI.XIAllowTouchEvents(d, down.pop(touch)[0], touch, root, REJECT)
+    device, _x, _y, _when, win = down.pop(touch)
+    XI.XIAllowTouchEvents(d, device, touch, win, REJECT)
 
 
 def right_click(touch):
-    device, x, y, _ = down.pop(touch)
-    XI.XIAllowTouchEvents(d, device, touch, root, ACCEPT)
+    device, x, y, _, win = down.pop(touch)
+    XI.XIAllowTouchEvents(d, device, touch, win, ACCEPT)
     kept.add(touch)
     pointer["ours"] = time.monotonic()           # this isn't you moving a mouse
     XT.XTestFakeMotionEvent(d, -1, int(x), int(y), 0)
@@ -229,12 +264,12 @@ def handle(t):
             show_pointer(True)
     elif t.evtype == BEGIN:
         show_pointer(False)
-        down[t.detail] = [t.deviceid, t.root_x, t.root_y, time.monotonic()]
-        if len(down) > 1 or kept or skip(t.root_x, t.root_y):   # two fingers: a pinch
+        down[t.detail] = [t.deviceid, t.root_x, t.root_y, time.monotonic(), t.event]
+        if len(down) > 1 or kept:                # two fingers: a pinch
             for touch in list(down):
                 hand_on(touch)
     elif t.detail in down:
-        _, x, y, _ = down[t.detail]
+        _, x, y, _, _ = down[t.detail]
         if t.evtype == END:
             try:
                 os.write(tell, b"%d %d\n" % (x, y))
@@ -253,6 +288,8 @@ while True:
         if ev.type == GENERIC and ev.cookie.extension == opcode.value and X.XGetEventData(d, ctypes.byref(ev)):
             handle(ctypes.cast(ev.cookie.data, POINTER(Touch)).contents)
             X.XFreeEventData(d, ctypes.byref(ev))
+        elif ev.type == MAP_NOTIFY:
+            watch(ctypes.cast(ctypes.byref(ev), POINTER(Mapped)).contents.window)
     now = time.monotonic()
     for touch in [k for k, v in down.items() if now - v[3] >= HOLD]:
         right_click(touch)
