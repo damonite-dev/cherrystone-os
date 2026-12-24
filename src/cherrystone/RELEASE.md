@@ -24,7 +24,7 @@ Write this version to a USB stick, start from it, choose **Recovery**, then **Up
 
 ## Downloads
 
-- **cherrystone-x86_64.iso**: most computers from about 2008 on
+- **cherrystone-x86_64.iso**: most computers from about 2012 on
 - **cherrystone-x86.iso**: older 32-bit computers, like the first netbooks
 
 Write it to a USB stick with the [Cherrystone USB Maker](https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe), Rufus (keep the normal ISO mode) or balenaEtcher, then start the computer from the stick.
