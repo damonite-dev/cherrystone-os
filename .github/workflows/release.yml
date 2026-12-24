@@ -1,0 +1,69 @@
+# Builds both ISOs and publishes them as a GitHub release.
+# It never runs by itself: GitHub > Actions > "Release Cherrystone" > Run workflow.
+# The version comes from src/cherrystone/VERSION and the text from
+# src/cherrystone/RELEASE.md, so change those two first.
+name: Release Cherrystone
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d ' \r\n' < src/cherrystone/VERSION)"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v$version is already released. Change src/cherrystone/VERSION first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64, x86]
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh src/cherrystone/build.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cherrystone-${{ matrix.arch }}
+          path: src/cherrystone/out/cherrystone-${{ matrix.arch }}.iso
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: iso
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          pre=""
+          case "$VERSION" in *-*) pre=--prerelease ;; esac
+          gh release create "v$VERSION" iso/cherrystone-x86_64.iso iso/cherrystone-x86.iso \
+            --target "$GITHUB_SHA" --title "Cherrystone $(echo "$VERSION" | tr - ' ')" \
+            --notes-file src/cherrystone/RELEASE.md $pre
