@@ -2279,6 +2279,13 @@ set_ "" system-theme-tracking-enabled false
 # a big letter over your finger, so you can see what you typed
 set_ .keyboard touch-feedback-enabled true
 set_ .keyboard long-press-delay 0.4
+# through GTK, or the first tap after typing gets lost while cherrystone-press
+# runs. That needs the fix in Onboard below, or keys stay stuck.
+if grep -qs 'rsplit' /usr/lib/python3*/site-packages/Onboard/TouchInput.py; then
+	set_ .keyboard input-event-source GTK
+else
+	set_ .keyboard input-event-source XInput
+fi
 # tall enough to hit the keys: about two fifths of the screen
 h="${CHERRYSTONE_SCREEN_H:-768}"
 set_ .window.landscape dock-height "$((h * 38 / 100))"
@@ -2303,6 +2310,12 @@ case "$(cat ~/.config/cherrystone/keyboard 2>/dev/null)" in
 esac
 exec onboard --theme="$d/Cherrystone.theme" --layout="/usr/share/onboard/layouts/$layout.onboard"
 EOF
+
+# Onboard tells fingers apart by a name that newer PyGObject changes with every
+# event, so it never saw a finger lift. The end of that name stays the same.
+for f in "$tmp"/usr/lib/python3*/site-packages/Onboard/TouchInput.py; do
+	[ -f "$f" ] && sed -i 's/id = str(touch\.sequence)$/id = str(touch.sequence).rsplit(" ", 1)[-1]/' "$f"
+done
 
 # Quick settings, Wi-Fi picker, notification history, lock screen, web apps,
 # install to disk, "Save my stuff"
