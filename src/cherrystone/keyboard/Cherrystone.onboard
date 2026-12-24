@@ -1,0 +1,137 @@
+<?xml version="1.0" ?>
+<!--
+  Cherrystone's on-screen keyboard (Onboard draws it): laid out like the ones
+  on phones and tablets. Big letters, numbers and signs one tap away, hold a
+  letter for its accents, and a key to put it away. cherrystone-keyboard picks
+  it for keyboard layouts with Latin letters.
+-->
+<keyboard id="Cherrystone" format="3.2" section="system" summary="Cherrystone, for fingers">
+  <include file="key_defs.xml"/>
+  <box border="1.0" spacing="1.0" orientation="vertical">
+    <key_template button="true" id="layer0" show_active="false"/>
+    <key_template button="true" id="layer1" show_active="false"/>
+    <key_template button="true" id="layer2" show_active="false"/>
+    <panel>
+    <panel filename="Cherrystone.svg" layer="alpha">
+      <key group="alphanumeric" id="AD01" svg_id="a0"/>
+      <key group="alphanumeric" id="AD02" svg_id="a1"/>
+      <key group="alphanumeric" id="AD03" svg_id="a2"/>
+      <key group="alphanumeric" id="AD04" svg_id="a3"/>
+      <key group="alphanumeric" id="AD05" svg_id="a4"/>
+      <key group="alphanumeric" id="AD06" svg_id="a5"/>
+      <key group="alphanumeric" id="AD07" svg_id="a6"/>
+      <key group="alphanumeric" id="AD08" svg_id="a7"/>
+      <key group="alphanumeric" id="AD09" svg_id="a8"/>
+      <key group="alphanumeric" id="AD10" svg_id="a9"/>
+      <key group="alphanumeric" id="AC01" svg_id="b0"/>
+      <key group="alphanumeric" id="AC02" svg_id="b1"/>
+      <key group="alphanumeric" id="AC03" svg_id="b2"/>
+      <key group="alphanumeric" id="AC04" svg_id="b3"/>
+      <key group="alphanumeric" id="AC05" svg_id="b4"/>
+      <key group="alphanumeric" id="AC06" svg_id="b5"/>
+      <key group="alphanumeric" id="AC07" svg_id="b6"/>
+      <key group="alphanumeric" id="AC08" svg_id="b7"/>
+      <key group="alphanumeric" id="AC09" svg_id="b8"/>
+      <key group="shifts" id="LFSH" svg_id="shift"/>
+      <key group="alphanumeric" id="AB01" svg_id="c0"/>
+      <key group="alphanumeric" id="AB02" svg_id="c1"/>
+      <key group="alphanumeric" id="AB03" svg_id="c2"/>
+      <key group="alphanumeric" id="AB04" svg_id="c3"/>
+      <key group="alphanumeric" id="AB05" svg_id="c4"/>
+      <key group="alphanumeric" id="AB06" svg_id="c5"/>
+      <key group="alphanumeric" id="AB07" svg_id="c6"/>
+      <key group="alphanumeric" id="comma" svg_id="c7" char="," label="," unlatch_layer="false"/>
+      <key group="alphanumeric" id="dot" svg_id="c8" char="." label="." unlatch_layer="false"/>
+      <key group="shifts" id="RTSH" svg_id="shift2"/>
+      <key group="alphanumeric" id="quote" svg_id="d0" char="'" label="'" unlatch_layer="false"/>
+      <key group="bottomrow" id="BKSP" svg_id="back"/>
+      <key group="bottomrow" id="RTRN" svg_id="enter"/>
+      <key group="bottomrow" id="layer1.alpha" svg_id="layer" label="?123"/>
+      <key group="bottomrow" id="SPCE" svg_id="space"/>
+      <key group="bottomrow" id="LEFT" svg_id="left"/>
+      <key group="bottomrow" id="RGHT" svg_id="right"/>
+      <key group="nowordlist" id="hide" svg_id="hide" image="hide.svg"/>
+    </panel>
+    <panel filename="Cherrystone.svg" layer="numbers">
+      <key group="alphanumeric" id="N1" svg_id="a0" keysym="0x31" label="1" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N2" svg_id="a1" keysym="0x32" label="2" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N3" svg_id="a2" keysym="0x33" label="3" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N4" svg_id="a3" keysym="0x34" label="4" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N5" svg_id="a4" keysym="0x35" label="5" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N6" svg_id="a5" keysym="0x36" label="6" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N7" svg_id="a6" keysym="0x37" label="7" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N8" svg_id="a7" keysym="0x38" label="8" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N9" svg_id="a8" keysym="0x39" label="9" unlatch_layer="false"/>
+      <key group="alphanumeric" id="N0" svg_id="a9" keysym="0x30" label="0" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB0" svg_id="b0" char="@" label="@" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB1" svg_id="b1" char="#" label="#" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB2" svg_id="b2" char="$" label="$" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB3" svg_id="b3" char="&amp;" label="&amp;" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB4" svg_id="b4" char="*" label="*" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB5" svg_id="b5" char="(" label="(" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB6" svg_id="b6" char=")" label=")" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB7" svg_id="b7" char='"' label='"' unlatch_layer="false"/>
+      <key group="alphanumeric" id="NB8" svg_id="b8" char="=" label="=" unlatch_layer="false"/>
+      <key group="bottomrow" id="layer2.numbers" svg_id="shift" label="{ }"/>
+      <key group="alphanumeric" id="NC0" svg_id="c0" char="%" label="%" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC1" svg_id="c1" char="-" label="-" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC2" svg_id="c2" char="+" label="+" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC3" svg_id="c3" char="/" label="/" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC4" svg_id="c4" char=":" label=":" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC5" svg_id="c5" char=";" label=";" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC6" svg_id="c6" char="!" label="!" unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC7" svg_id="c7" char="," label="," unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC8" svg_id="c8" char="." label="." unlatch_layer="false"/>
+      <key group="alphanumeric" id="NC9" svg_id="shift2" char="?" label="?" unlatch_layer="false"/>
+      <key group="alphanumeric" id="ND0" svg_id="d0" char="'" label="'" unlatch_layer="false"/>
+      <key group="bottomrow" id="BKSP" svg_id="back" unlatch_layer="false"/>
+      <key group="bottomrow" id="RTRN" svg_id="enter"/>
+      <key group="bottomrow" id="layer0.numbers" svg_id="layer" label="abc"/>
+      <key group="bottomrow" id="SPCE" svg_id="space"/>
+      <key group="bottomrow" id="LEFT" svg_id="left" unlatch_layer="false"/>
+      <key group="bottomrow" id="RGHT" svg_id="right" unlatch_layer="false"/>
+      <key group="nowordlist" id="hide" svg_id="hide" image="hide.svg"/>
+    </panel>
+    <panel filename="Cherrystone.svg" layer="signs">
+      <key group="alphanumeric" id="SA0" svg_id="a0" char="~" label="~" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA1" svg_id="a1" char="`" label="`" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA2" svg_id="a2" char="|" label="|" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA3" svg_id="a3" char="\" label="\" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA4" svg_id="a4" char="{" label="{" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA5" svg_id="a5" char="}" label="}" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA6" svg_id="a6" char="[" label="[" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA7" svg_id="a7" char="]" label="]" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA8" svg_id="a8" char="&lt;" label="&lt;" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SA9" svg_id="a9" char="&gt;" label="&gt;" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB0" svg_id="b0" char="_" label="_" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB1" svg_id="b1" char="^" label="^" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB2" svg_id="b2" char="€" label="€" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB3" svg_id="b3" char="£" label="£" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB4" svg_id="b4" char="¥" label="¥" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB5" svg_id="b5" char="°" label="°" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB6" svg_id="b6" char="©" label="©" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB7" svg_id="b7" char="•" label="•" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SB8" svg_id="b8" char="…" label="…" unlatch_layer="false"/>
+      <key group="bottomrow" id="layer1.signs" svg_id="shift" label="?123"/>
+      <key group="bottomrow" id="TAB" svg_id="c0"/>
+      <key group="bottomrow" id="ESC" svg_id="c1"/>
+      <key group="alphanumeric" id="SC0" svg_id="c2" char="«" label="«" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC1" svg_id="c3" char="»" label="»" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC2" svg_id="c4" char="¿" label="¿" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC3" svg_id="c5" char="¡" label="¡" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC4" svg_id="c6" char="§" label="§" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC5" svg_id="c7" char="–" label="–" unlatch_layer="false"/>
+      <key group="alphanumeric" id="SC6" svg_id="c8" char="—" label="—" unlatch_layer="false"/>
+      <key group="bottomrow" id="DELE" svg_id="shift2"/>
+      <key group="alphanumeric" id="SD0" svg_id="d0" char='"' label='"' unlatch_layer="false"/>
+      <key group="bottomrow" id="BKSP" svg_id="back" unlatch_layer="false"/>
+      <key group="bottomrow" id="RTRN" svg_id="enter"/>
+      <key group="bottomrow" id="layer0.signs" svg_id="layer" label="abc"/>
+      <key group="bottomrow" id="SPCE" svg_id="space"/>
+      <key group="bottomrow" id="LEFT" svg_id="left" unlatch_layer="false"/>
+      <key group="bottomrow" id="RGHT" svg_id="right" unlatch_layer="false"/>
+      <key group="nowordlist" id="hide" svg_id="hide" image="hide.svg"/>
+    </panel>
+    </panel>
+  </box>
+</keyboard>
