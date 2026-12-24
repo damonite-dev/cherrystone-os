@@ -816,6 +816,7 @@ class Start(Gtk.Window):
         self.connect("key-press-event", self.key)
         self.bg = None
         self.size = None
+        self.waiting = 0
 
     def toggle(self):
         if self.get_visible():
@@ -828,6 +829,7 @@ class Start(Gtk.Window):
     def open(self):
         self.app.snap()
         self.build()
+        self.waiting = time.monotonic() + 1.5       # (for look(), below)
         self.maximize()                 # (not real full screen: that would cover the keyboard)
         self.show_all()
         self.present_with_time(GdkX11.x11_get_server_time(self.get_window()))
@@ -1262,7 +1264,14 @@ class Tablet:
                 # fill the screen, but it shouldn't sit on top of Start
                 x.state(w, False, "_NET_WM_STATE_ABOVE")
         if self.start.get_visible() and self.known is not None and (fresh or now in apps):
-            self.start.hide()
+            # Start has only just opened, and the app before it is still the
+            # active one for a moment: that's no reason to close it again
+            if fresh or time.monotonic() > self.start.waiting:
+                self.start.hide()
+            else:
+                self.wait = self.wait or GLib.timeout_add(200, self.look)
+        elif self.start.get_visible() and now == self.start.get_window().get_xid():
+            self.start.waiting = 0
         # no handle over a full-screen video
         full = now and "_NET_WM_STATE_FULLSCREEN" in x.names_in(now, "_NET_WM_STATE") and now in apps
         self.bar.handle.set_visible(not (self.locked or full or self.bar.out()))
