@@ -1,22 +1,13 @@
 # Cherrystone
 
-**Turn an old laptop into a simple, safe computer for the web.**
+This is the long version, with how to build Cherrystone and what everything in it does. If you just
+want to try it, get it from https://cherrystone.damonite.com.
 
-Got a netbook from 2009, or a laptop that got too slow for Windows? It still turns on, it just
-can't keep up anymore. Cherrystone turns it into a computer that's just for the web: you switch it
-on, sign in, and the browser is right there. Nothing to update, configure or break.
+It's Alpine Linux (musl, busybox, OpenRC) with a small desktop made for it, and it opens the browser
+when you sign in. It runs from a USB stick without touching the computer's disk, or you can install
+it, which erases the disk. You don't need an account.
 
-- **Switch it on and you're on the web.** A browser-first desktop with a shelf and a launcher
-  that anyone can pick up.
-- **It can't really break.** A sign-in screen with a password, guest mode, a reset button to start
-  fresh, and a recovery USB that repairs an installed copy.
-- **Runs on what you've got.** PCs from around 2008-2010 or newer, 32-bit or 64-bit, from 1 GB
-  of memory. It runs straight from a
-  USB stick without touching the computer's disk, or installs in a few minutes.
-- **No account needed.** Nothing to sign up for, nothing to sync.
-
-Under the hood it's Alpine Linux (musl, busybox, OpenRC) with a small, custom desktop, but you
-never have to know that.
+It needs a PC from about 2012 or newer (2008 might work, just slow), 32-bit or 64-bit, with 1 GB of RAM.
 
 ## Build
 
@@ -55,10 +46,9 @@ Cherrystone needs about **1 GB of memory**. On a computer with less it says so a
 Started from the USB stick, Cherrystone always uses the USB stick's system, even when Cherrystone is
 also installed on the computer's disk.
 
-## Browser first
-The browser *is* the computer. It opens by itself when you sign in, and it's quick about it:
-while the sign-in screen is up, its files are read into memory (nothing opens before you've signed
-in). While it's starting, a note says it's on its way, and clicking it again doesn't open a second
+## The browser and the desktop
+The browser opens by itself when you sign in. To make that faster, its files are
+read into memory while the sign-in screen is up (nothing opens before you've signed in). While it's starting, a note says it's on its way, and clicking it again doesn't open a second
 one. It's also on the shelf and in the launcher. (`~/.config/cherrystone/open-browser` saying `off`
 stops it opening by itself.)
 - **Sign-in screen:** your picture with your name and
@@ -270,8 +260,8 @@ console (log in as `root`: no password, or your password once you've set one).
   kernel command line.
 
 ## If it can't start
-Problems before the desktop (USB stick unreadable, damaged image, broken saved stuff) show a calm white
-plain "Cherrystone couldn't start" screen that says what went wrong and what to try. Press Enter to go
+Problems before the desktop (USB stick unreadable, damaged image, broken saved stuff) show a plain white
+"Cherrystone couldn't start" screen that says what went wrong and what to try. Press Enter to go
 straight into Recovery, R to restart, or S for a rescue shell (it asks for your password, if you've set
 one). If the stick itself can't be read, Recovery can't start either, so it's R or Enter for the rescue shell. Add `cherrystone.testerror` to the kernel command line to see the screen.
 
