@@ -30,9 +30,9 @@
   /* Cherrystone being used, behind the text (the script at the end starts it) */
   .band { position: relative; }
   .band .page { position: relative; }
-  .film { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 800ms; }
+  .film { position: absolute; inset: 0; overflow: hidden; background: top left / cover no-repeat; opacity: 0; transition: opacity 800ms; }
   .film.on { opacity: 1; }
-  .film video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .film video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
   .film::after { content: ""; position: absolute; inset: 0; background: rgba(176, 18, 46, .8); }
   .stop { font: inherit; font-size: 14px; color: #ffffff; background: none; border: 0; padding: 8px 0; margin-top: 18px;
           text-decoration: underline; cursor: pointer; }
@@ -349,29 +349,47 @@
 (function () {
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // The video behind the top. Not on phones, with less motion or data saver
-  // on, and it stops while you can't see it.
+  // The video behind the top, with a tall one for phones. Not with less motion
+  // or data saver on, and it stops while you can't see it. The picture shows
+  // until it plays, and stays if the browser won't start it by itself (like an
+  // iPhone in Low Power Mode): then the button starts it.
   var film = document.querySelector(".film"), stop = document.querySelector(".stop"), paused = false, seen = true;
-  if (!still && innerWidth > 800 && !(navigator.connection && navigator.connection.saveData)) {
+  if (!still && !(navigator.connection && navigator.connection.saveData)) {
+    var name = innerWidth > 800 ? "img/background" : "img/background-phone";
+    var pic = new Image();
+    pic.onload = function () {
+      film.style.backgroundImage = "url(" + name + ".jpg)";
+      film.classList.add("on");
+    };
+    pic.src = name + ".jpg";
     var v = document.createElement("video");
     v.muted = v.loop = v.playsInline = true;
+    v.setAttribute("muted", "");                 // (iPhones look at these two)
+    v.setAttribute("playsinline", "");
+    var label = function () { stop.textContent = paused ? "play the video" : "pause the video"; };
     v.tabIndex = -1;
     var go = function () {
       if (paused || !seen || document.hidden) v.pause();
-      else { var p = v.play(); if (p) p.catch(function () {}); }
+      else { var p = v.play(); if (p) p.catch(function (e) {
+        if (e.name !== "NotAllowedError") return;
+        paused = true;
+        label();
+        stop.hidden = false;
+      }); }
     };
-    v.addEventListener("playing", function () { film.classList.add("on"); stop.hidden = false; });
+    v.addEventListener("playing", function () { v.style.visibility = ""; film.classList.add("on"); stop.hidden = false; });
     stop.addEventListener("click", function () {
       paused = !paused;
-      stop.textContent = paused ? "play the video" : "pause the video";
+      label();
       go();
     });
     document.addEventListener("visibilitychange", go);
     if (window.IntersectionObserver)
       new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; go(); }).observe(film);
+    v.style.visibility = "hidden";               // until there's something to show
     film.appendChild(v);
     // (all of it at once: it's small, and then it can always loop)
-    fetch("img/background.mp4").then(function (r) { return r.ok ? r.blob() : Promise.reject(); }).then(function (b) {
+    fetch(name + ".mp4").then(function (r) { return r.ok ? r.blob() : Promise.reject(); }).then(function (b) {
       v.src = URL.createObjectURL(b);
       go();
     }).catch(function () {});
