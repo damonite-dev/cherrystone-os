@@ -2,25 +2,34 @@ This is still a beta. Try it from the USB stick first, and don't install it on a
 
 ## What's new
 
-- **Tablet mode**, for Surfaces and other tablets. It's off until you turn it on in Settings > Tablet mode, or in quick settings if the computer has a touchscreen.
-  - **Full screen:** apps fill the screen. Drag from the left edge for a bar with your open apps, window mode, the keyboard and Start.
-  - **Windows:** the normal desktop, with taller title bars that are easier to drag with a finger.
-  - Hold your finger still to right-click.
-- **A new on-screen keyboard** for tablet mode. It comes up when you tap a text box, and it works on the sign-in screen too.
-- **A new look.** Buttons, tiles and cards have round corners and small shadows.
-- **Newer browsers.** Firefox goes from 140 to 153, and the built-in browser got a newer engine too. They come from Alpine Linux 3.25, which still gets browser updates. The version in 0.6 stopped getting them.
+- **Easier home page.** There's one button now, "Add or change tiles". Type in any website or pick a popular one, and rename, move or remove your tiles in the same window. Clicking the star in Firefox puts the page on your home page too.
+- **Clock app**, with alarms, a timer and a stopwatch. They ring even if you close the window, as long as the computer is on and awake.
+- **Windows side by side.** Super (the Windows key) with the left or right arrow puts a window on that half of the screen. Up makes it full size.
+- **Night light by itself**, from 7 pm to 7 am if you want. It's in Settings > Display, and quick settings has a button for it.
+- **12 or 24-hour clock**, in Settings > Keyboard and time.
+- **More languages show up.** Chinese, Japanese, Korean, Hindi, Bengali, Tamil and Thai used to be empty boxes. There's colour emoji now too.
+- **Notes** has search.
+
+## Fixed
+
+- Windows could be left half drawn when you moved, opened or closed another one.
+- Shortcuts with the Windows key also opened the start menu.
+- The calculator added on to your last answer when you started typing a new number, didn't understand 50%, and stretched off the screen with big numbers.
+- The cherry sometimes didn't open Start in tablet mode.
+- After an update, parts of the desktop kept running the old version.
+- In Notes, the wrong note could be highlighted after you switched.
+- Super+E opens Files. It didn't do anything before.
 
 ## Good to know
 
 - Tablet mode hasn't been tried on a real tablet yet, only with a pretend touchscreen. If you try it on one, [tell me how it goes](https://github.com/damonite-dev/cherrystone-os/issues).
 - Touch should work on the Surface 3, Surface Pro 1 to 3, Surface Go and Laptop Go. Newer Surfaces need a special kernel that Cherrystone doesn't have.
 - The screen doesn't rotate by itself.
-- Tablet mode uses more of the processor than the normal desktop.
-- Some very early EFI computers, like Macs from 2006 and 2007, may not show the boot menu anymore.
+- Some very early EFI computers, like Macs from 2006 and 2007, may not show the boot menu.
 
-## Updating from 0.6
+## Updating
 
-Write this version to a USB stick, start from it, choose **Recovery**, then **Update**. It's meant to keep your settings and files, but going from 0.6 to 0.7 hasn't been tested, so back up your stuff first.
+Write this version to a USB stick, start from it, choose **Recovery**, then **Update**. It's meant to keep your settings and files, but it hasn't been tested on a real install, so back up your stuff first.
 
 ## Downloads
 

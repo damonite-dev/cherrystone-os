@@ -3,14 +3,15 @@
 # sign-in screen. Installed as /usr/local/bin/cherrystone-ui:
 #   wifi | power | slider volume|brightness | password | notifications |
 #   profile | wallpaper | display | touchpad | tablet | about | shortcuts | tiles |
-#   message TITLE HEADING TEXT
-import atexit, json, os, re, shutil, signal, subprocess, sys, threading, time
+#   clock [timer|stopwatch|alarms] | message TITLE HEADING TEXT
+import atexit, json, math, os, re, shutil, signal, subprocess, sys, threading, time
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
 
 sys.path.insert(0, "/usr/lib/cherrystone")
+import clockstyle
 import touch
 
 HOME = os.path.expanduser("~")
@@ -81,6 +82,14 @@ button.plain:active, button.round:active, button.icon:active, list.cherry row:ac
 .code { font-family: "DejaVu Sans Mono", monospace; font-size: 13pt; color: #202124; }
 .stepno { font-size: 8.5pt; color: #d81e3c; font-weight: bold; }
 .bubble { background: #f1f3f4; border-radius: 8px; padding: 8px 12px; color: #202124; }
+button.pick { background: #f1f3f4; background-image: none; border: 2px solid transparent; border-radius: 8px;
+              box-shadow: none; padding: 5px 8px; }
+button.pick:hover { background: #fde4e8; }
+button.pick.on { border-color: #d81e3c; background: #ffffff; }
+.time { font-size: 38pt; font-weight: 300; }
+button.day { padding: 4px 0; min-width: 0; background: #f1f3f4; background-image: none; border: none; box-shadow: none; }
+button.day:checked { background: #d81e3c; color: #ffffff; }
+button.day:checked label { color: #ffffff; }
 button.mini { padding: 0 6px; min-height: 0; }
 .danger { background: #fde4e8; border-left: 4px solid #c5221f; border-radius: 4px; padding: 10px 14px; }
 """
@@ -915,16 +924,20 @@ def display():
     row.pack_start(t, True, True, 0)
     nl = Gtk.Switch()
     nl.set_valign(Gtk.Align.CENTER)
-    nl.set_active(read(CONF + "/nightlight", "off").strip() == "on")
-
-    def night(s, *_):
-        on = s.get_active()
-        write(CONF + "/nightlight", ("on" if on else "off") + chr(10))
-        for o in [l.split()[0] for l in out("xrandr --query").splitlines() if " connected" in l]:
-            run(["xrandr", "--output", o, "--gamma", "1:0.82:0.64" if on else "1:1:1"])
-    nl.connect("notify::active", night)
+    now = read(CONF + "/nightlight", "off")
+    nl.set_active(now in ("on", "auto"))
     row.pack_end(nl, False, False, 0)
     box.pack_start(row, False, False, 0)
+    evening = Gtk.CheckButton(label="Only from 7 pm to 7 am")
+    evening.set_active(now == "auto")
+    evening.set_sensitive(nl.get_active())
+
+    def night(*_):
+        evening.set_sensitive(nl.get_active())
+        run(["cherrystone-nightlight", "off" if not nl.get_active() else "auto" if evening.get_active() else "on"])
+    nl.connect("notify::active", night)
+    evening.connect("toggled", night)
+    box.pack_start(evening, False, False, 0)
 
     # Size: makes text and controls bigger or smaller, 80% to 150%
     box.pack_start(label("Size", "bold"), False, False, 0)
@@ -1249,7 +1262,7 @@ def backup():
             if state["drive"] not in names:
                 state["drive"] = names[0]
             for name, path, free, last in drives:
-                when = ("backed up " + time.strftime("%-d %B, %H:%M", time.localtime(last))) if last else "no backup yet"
+                when = ("backed up " + time.strftime("%-d %B, ", time.localtime(last)) + clockstyle.hm(last)) if last else "no backup yet"
                 rb = Gtk.RadioButton.new_with_label_from_widget(group, "%s  (%s free, %s)" % (name, size_text(free), when))
                 group = group or rb
                 rb.set_active(path == state["drive"])
@@ -1717,12 +1730,15 @@ SHORTCUTS = [
     ("Ctrl+Tab", "Next tab (Ctrl+Shift+Tab: previous)"),
     ("Ctrl+L", "Type a web address"),
     ("Ctrl+H", "History"),
-    ("Ctrl+D", "Add this page to the home page"),
+    ("Ctrl+D", "Add this page to the home page (or click the star)"),
     ("F5", "Reload the page"),
     ("Alt+Left", "Back (Alt+Right: forward)"),
     ("Ctrl+F", "Find on the page"),
     ("Ctrl+scroll", "Bigger or smaller page (Ctrl+0: normal)"),
     ("Alt+Tab", "Switch windows"),
+    ("Super+arrow keys", "Window on the left or right half, bigger, smaller"),
+    ("Super+E", "Files"),
+    ("Super+D", "Show the desktop"),
     ("Alt+F4", "Close the window"),
     ("Ctrl+Alt+L", "Lock the screen"),
     ("Print Screen", "Screenshot: part, window or all (Shift: whole screen, Alt: this window)"),
@@ -1767,102 +1783,255 @@ def shortcuts():
 COLOURS = ["#3b6fd6", "#d81e3c", "#2e9e5b", "#e0a020", "#8a3bd6", "#5a5a64", "#e06a20", "#1e9ec8"]
 
 
-def tiles():
+def tiles(title="Home page"):
+    """Everything about the home page's tiles in one window: add a website, pick
+    a well-known one, and rename, move or remove what's there. Add apps opens it
+    too, with Bloom's apps on top on plain Cherrystone."""
+    single("tiles")
     mode = out("cherrystone-mode") or "full"
     path = os.path.join(CONF, "tiles-" + mode)
     if not os.path.isfile(path):
-        out("cherrystone-home")
-    win, box = window("Home page tiles", "user-home", 460)
-    box.pack_start(label("The big buttons on the browser's home page. Tip: press Ctrl+D in the browser "
-                         "to add the page you're on.", "sub", wrap=True), False, False, 0)
-    lb = Gtk.ListBox()
-    lb.get_style_context().add_class("cherry")
-    lb.set_selection_mode(Gtk.SelectionMode.NONE)
-    sc = Gtk.ScrolledWindow()
-    sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    sc.set_size_request(-1, 240)
-    sc.add(lb)
-    box.pack_start(sc, True, True, 0)
-    state = {"changed": False}
+        out("cherrystone-home")                    # makes your copy of the tiles
+    win, box = window(title, "user-home", 560)
+    theme = Gtk.IconTheme.get_default()
 
     def load():
         return [l.split("|") for l in read(path).splitlines() if l.count("|") >= 3]
 
     def save(items):
         write(path, "".join("|".join(i) + "\n" for i in items))
-        state["changed"] = True
-        fill()
+        # the launcher only keeps the apps that still have a tile
+        urls = {i[3] for i in items}
+        ours = {a[2] for a in GALLERY}
+        apps = [l for l in read(USER_APPS).splitlines() if l.strip()]
+        keep = [l for l in apps if l.rsplit(" ", 1)[-1] not in ours - urls]
+        if keep != apps:
+            write(USER_APPS, "".join(l + "\n" for l in keep))
+        run("cherrystone-home")                    # an open home page reloads by itself
+        look()
 
-    def fill():
+    # --- a website of your own
+    row = Gtk.Box(spacing=8)
+    url = Gtk.Entry()
+    url.set_placeholder_text("Add a website, like example.com")
+    row.pack_start(url, True, True, 0)
+    err = label("", "error")
+    err.set_no_show_all(True)
+
+    def say(text):
+        err.set_text(text)
+        err.set_visible(bool(text))
+
+    def add_site(*_):
+        t = url.get_text().strip()
+        app = next((a for a in GALLERY if a[0].lower() == t.lower()), None)
+        if app:                                    # typed "spotify"
+            if not any(i[3] == app[2] for i in load()):
+                toggle(app)
+        else:
+            u = re.sub(r'[<>"|]', "", t)
+            if u and not re.match(r"https?://", u, re.I):
+                u = "https://" + u
+            if not re.match(r"https?://(localhost|[^\s/.]+\.[^\s/]+|\[[0-9a-f:]+\])(/\S*)?$", u, re.I):
+                say("That isn't a web address. It should look like example.com." if t else "")
+                return
+            items = load()
+            if any(i[3].rstrip("/") == u.rstrip("/") for i in items):
+                say("That one is already on your home page.")
+                return
+            n = site_name(u)
+            save(items + [[n, n[0].upper(), COLOURS[len(items) % 8], u]])
+        say("")
+        url.set_text("")
+        GLib.idle_add(lambda: adj.set_value(adj.get_upper()) or False)   # show the new one
+    url.connect("activate", add_site)
+    row.pack_start(button("Add", "main", add_site), False, False, 0)
+    box.pack_start(row, False, False, 0)
+    box.pack_start(err, False, False, 0)
+
+    inside = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+
+    # --- plain Cherrystone: the extras from Bloom
+    if title == "Add apps" and edition() == "plain":
+        inside.pack_start(label("Cherrystone apps", "bold"), False, False, 0)
+        inside.pack_start(label("The extras from Cherrystone Bloom. They're already on this computer, so "
+                                "they don't need the internet.", "small", wrap=True), False, False, 0)
+        inside.pack_start(bloom_extras(), False, False, 0)
+
+    # --- well-known ones: one click adds it, another takes it off
+    def toggle(app):
+        name, _, u, colour, letter, ic = app
+        items = load()
+        if any(i[3] == u for i in items):
+            save([i for i in items if i[3] != u])
+        else:
+            apps = read(USER_APPS)
+            write(USER_APPS, (apps + "\n" if apps else "") + "%s|%s|cherrystone-browser %s\n"
+                  % (name, ic if theme.has_icon(ic) else "web-browser", u))
+            save(items + [[name, letter, colour, u, ic]])
+
+    inside.pack_start(label("Popular", "bold"), False, False, 0)
+    grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+    picks = []
+    for n, app in enumerate(GALLERY):
+        b = Gtk.Button()
+        b.get_style_context().add_class("pick")
+        b.set_tooltip_text(app[1])
+        v = Gtk.Box(spacing=8)
+        v.pack_start(tile_picture(app[4], app[3], app[5]), False, False, 0)
+        words = label(app[0])
+        words.set_ellipsize(Pango.EllipsizeMode.END)
+        v.pack_start(words, True, True, 0)
+        b.add(v)
+        b.connect("clicked", lambda _b, a=app: toggle(a))
+        grid.attach(b, n % 4, n // 4, 1, 1)
+        picks.append((app, b, words))
+    inside.pack_start(grid, False, False, 0)
+
+    # --- what's there now
+    inside.pack_start(label("On your home page", "bold"), False, False, 0)
+    lb = Gtk.ListBox()
+    lb.get_style_context().add_class("cherry")
+    lb.set_selection_mode(Gtk.SelectionMode.NONE)
+    inside.pack_start(lb, False, False, 0)
+
+    def swap(i, j):
+        items = load()
+        if 0 <= i < len(items) and 0 <= j < len(items):
+            items[i], items[j] = items[j], items[i]
+            save(items)
+
+    def rename(entry, i):
+        n = re.sub(r'[<>"&|]', "", entry.get_text()).strip()[:24]
+        items = load()
+        if i < len(items) and n and n != items[i][0]:
+            items[i][0] = n
+            if len(items[i]) < 5:                  # no picture: its letter
+                items[i][1] = n[0].upper()
+            write(path, "".join("|".join(t) + "\n" for t in items))
+            run("cherrystone-home")
+        return False
+
+    def small(icons, tip, action, on=True):
+        b = Gtk.Button()
+        b.get_style_context().add_class("icon")
+        b.add(icon(icons, 16))
+        b.set_tooltip_text(tip)
+        b.set_valign(Gtk.Align.CENTER)
+        b.set_sensitive(on)
+        b.connect("clicked", lambda *_: action())
+        return b
+
+    def look():
+        items = load()
+        there = {i[3] for i in items}
+        for app, b, words in picks:
+            on = app[2] in there
+            words.set_text(("✓ " if on else "") + app[0])
+            (b.get_style_context().add_class if on else b.get_style_context().remove_class)("on")
         for r in lb.get_children():
             lb.remove(r)
-        items = load()
-        for idx, t in enumerate(items):
-            h = Gtk.Box(spacing=12)
-            badge = Gtk.Label()
-            badge.set_markup('<span background="%s" foreground="#ffffff" weight="bold">  %s  </span>'
-                             % (GLib.markup_escape_text(t[2]), GLib.markup_escape_text((t[0][:1] or "?").upper())))
-            h.pack_start(badge, False, False, 0)
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            v.pack_start(label(t[0], "bold"), False, False, 0)
-            u = label(t[3], "small")
+        for i, t in enumerate(items):
+            h = Gtk.Box(spacing=10)
+            h.pack_start(tile_picture((t[0][:1] or "?").upper(), t[2], t[4] if len(t) > 4 else ""), False, False, 0)
+            name = Gtk.Entry(text=t[0])
+            name.set_width_chars(14)
+            name.set_max_length(24)
+            name.set_tooltip_text("Click to change the name")
+            name.connect("focus-out-event", lambda e, _ev, i=i: rename(e, i))
+            name.connect("activate", lambda e, i=i: rename(e, i))
+            h.pack_start(name, False, False, 0)
+            u = label(re.sub(r"^https?://(www\.)?", "", t[3]), "small")
             u.set_ellipsize(Pango.EllipsizeMode.END)
-            u.set_max_width_chars(40)
-            v.pack_start(u, False, False, 0)
-            h.pack_start(v, True, True, 0)
-            rm = Gtk.Button()
-            rm.get_style_context().add_class("icon")
-            rm.add(icon("edit-delete-symbolic list-remove-symbolic", 16))
-            rm.set_tooltip_text("Remove")
-            rm.connect("clicked", lambda b, idx=idx: save([x for j, x in enumerate(load()) if j != idx]))
-            h.pack_end(rm, False, False, 0)
+            h.pack_start(u, True, True, 0)
+            h.pack_end(small("edit-delete-symbolic list-remove-symbolic", "Remove",
+                             lambda i=i: save([x for j, x in enumerate(load()) if j != i])), False, False, 0)
+            h.pack_end(small("go-down-symbolic", "Move later", lambda i=i: swap(i, i + 1), i < len(items) - 1),
+                       False, False, 0)
+            h.pack_end(small("go-up-symbolic", "Move earlier", lambda i=i: swap(i, i - 1), i > 0), False, False, 0)
             lb.add(h)
         lb.show_all()
 
-    add = Gtk.Box(spacing=8)
-    name, url = Gtk.Entry(), Gtk.Entry()
-    name.set_placeholder_text("Name")
-    name.set_width_chars(12)
-    url.set_placeholder_text("Address, like example.com")
-    add.pack_start(name, False, False, 0)
-    add.pack_start(url, True, True, 0)
-    err = label("", "error")
-
-    def do_add(*_):
-        n = re.sub(r'[<>"&|]', "", name.get_text()).strip()[:24]
-        u = re.sub(r'[\s<>"|]', "", url.get_text())
-        if u and not re.match(r"https?://", u):
-            u = "https://" + u
-        if not n or not u:
-            err.set_text("A tile needs a name and an address.")
-            return
-        err.set_text("")
-        items = load()
-        items.append([n, n[0].upper(), COLOURS[len(items) % 8], u])
-        save(items)
-        name.set_text("")
-        url.set_text("")
-        name.grab_focus()
-    url.connect("activate", do_add)
-    add.pack_start(button("Add", "main", do_add), False, False, 0)
-    box.pack_start(add, False, False, 0)
-    box.pack_start(err, False, False, 0)
+    sc = Gtk.ScrolledWindow()
+    sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    sc.set_size_request(-1, min(440, Gdk.Screen.get_default().get_height() - 250))
+    sc.add(inside)
+    adj = sc.get_vadjustment()
+    box.pack_start(sc, True, True, 0)
+    row = buttons(box, button("Done", "main", win.destroy))
 
     def original():
         shutil.copy("/usr/share/cherrystone/tiles-" + mode, path)
-        state["changed"] = True
-        fill()
-
-    def close(*_):
-        if state["changed"]:
-            run("cherrystone-home")
-            notify("Home page tiles", "Saved. Reload the home page to see them.")
-        win.destroy()
-    win.connect("delete-event", lambda *_: (close(), True)[1])
-    row = buttons(box, button("Done", "main", close))
+        save(load())
     row.pack_start(button("Back to the original tiles", "link", original), False, False, 0)
-    fill()
+    look()
     win.show_all()
+
+
+def tile_picture(letter, colour, ic, size=24):
+    """A tile's icon, or its letter on its colour when there isn't one."""
+    if ic and Gtk.IconTheme.get_default().has_icon(ic):
+        return icon(ic, size)
+    lab = label(letter, xalign=0.5)
+    lab.set_size_request(size, size)
+    lab.set_valign(Gtk.Align.CENTER)
+    p = Gtk.CssProvider()
+    try:
+        p.load_from_data(("label { background: %s; color: #ffffff; font-weight: bold; border-radius: 4px; }"
+                          % colour).encode())
+        lab.get_style_context().add_provider(p, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)
+    except GLib.Error:
+        pass                                       # a colour that isn't one
+    return lab
+
+
+def site_name(u):
+    """https://www.bbc.co.uk/news -> BBC"""
+    host = re.sub(r"^https?://", "", u, flags=re.I).split("/")[0].split("@")[-1].split(":")[0]
+    parts = [p for p in host.split(".") if p]
+    if len(parts) < 2 or all(p.isdigit() for p in parts):
+        return host[:24] or "Website"
+    n = parts[-2]
+    if len(parts) > 2 and n in ("co", "com", "org", "ac", "gov", "net", "edu"):
+        n = parts[-3]
+    return (n.upper() if len(n) <= 3 else n.capitalize())[:24]
+
+
+def bloom_extras():
+    """Plain Cherrystone: Bloom's apps, to add or take away."""
+    lb = Gtk.ListBox()
+    lb.set_selection_mode(Gtk.SelectionMode.NONE)
+    lb.get_style_context().add_class("cherry")
+
+    def look(btn, on):
+        btn.set_label("✓ Added" if on else "Add")
+        ctx = btn.get_style_context()
+        ctx.remove_class("plain" if not on else "main")
+        ctx.add_class("plain" if on else "main")
+
+    def extra(cmd, btn):
+        have = read(EXTRAS).split()
+        on = cmd not in have
+        write(EXTRAS, "".join(c + "\n" for c in [c for c in have if c != cmd] + ([cmd] if on else [])))
+        if cmd == "cherrystone-widgets":
+            run(["cherrystone-edition", "menu"])
+            run(["cherrystone-widgets"] if on else ["pkill", "-f", "cherrystone-widgets"])
+        look(btn, on)
+
+    for cmd, name, what, ic in BLOOM:
+        h = Gtk.Box(spacing=12)
+        h.pack_start(icon(ic, 28), False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t.pack_start(label(name, "bold"), False, False, 0)
+        t.pack_start(label(what, "small", wrap=True), False, False, 0)
+        h.pack_start(t, True, True, 0)
+        b = Gtk.Button()
+        b.set_valign(Gtk.Align.CENTER)
+        b.connect("clicked", lambda _b, c=cmd: extra(c, _b))
+        look(b, cmd in read(EXTRAS).split())
+        h.pack_start(b, False, False, 0)
+        lb.add(h)
+    return lb
 
 
 # --------------------------------------------------------------------- install
@@ -2011,7 +2180,7 @@ def time_in(z, twelve):
         now = datetime.datetime.now(ZoneInfo(z))
     except Exception:
         return ""
-    if twelve:
+    if twelve:                                     # 2:45 pm
         return "%d:%02d %s" % (now.hour % 12 or 12, now.minute, "pm" if now.hour >= 12 else "am")
     return "%02d:%02d" % (now.hour, now.minute)
 
@@ -3251,8 +3420,8 @@ def recovery():
 
 
 # ------------------------------------------------------------------- gallery
-# Add apps: popular web apps, one click to get a tile on the home page and
-# an entry in the launcher. (Name, what it is, address, tile colour, letter,
+# Popular web apps for the home page: a tile there, and an entry in the
+# launcher. (Name, what it is, address, tile colour, letter,
 # Papirus icon name.)
 GALLERY = [
     ("Spotify", "Music and podcasts", "https://open.spotify.com", "#1db954", "S", "spotify"),
@@ -3275,131 +3444,342 @@ GALLERY = [
 USER_APPS = os.path.join(CONF, "apps-user")       # the launcher's extra entries
 
 
-def gallery():
-    single("gallery")
-    mode = out("cherrystone-mode") or "full"
-    tiles_path = os.path.join(CONF, "tiles-" + mode)
-    if not os.path.isfile(tiles_path):
-        out("cherrystone-home")                    # makes your copy of the tiles
-    win, box = window("Add apps", "system-software-install", 560)
-    if edition() == "plain":
-        box.pack_start(label("Cherrystone apps", "bold"), False, False, 0)
-        box.pack_start(label("The extras from Cherrystone Bloom. They're already on this computer, so "
-                             "they don't need the internet.", "sub", wrap=True), False, False, 0)
-        lb = Gtk.ListBox()
-        lb.set_selection_mode(Gtk.SelectionMode.NONE)
-        lb.get_style_context().add_class("cherry")
+# --------------------------------------------------------------------- clock
+# Alarms, a timer and a stopwatch. The window only writes down when to ring
+# (CLOCK/alarms and CLOCK/timer); cherrystone-watch does the ringing, so
+# the window can be closed and nothing waits in memory.
+CLOCK = os.path.join(CONF, "clock")
+DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 
-        def have(cmd):
-            return cmd in read(EXTRAS).split()
 
-        def extra(cmd, btn):
-            on = not have(cmd)
-            rest = [c for c in read(EXTRAS).split() if c != cmd]
-            write(EXTRAS, "".join(c + "\n" for c in rest + ([cmd] if on else [])))
-            if cmd == "cherrystone-widgets":
-                run(["cherrystone-edition", "menu"])
-                run(["cherrystone-widgets"] if on else ["pkill", "-f", "cherrystone-widgets"])
-            look(btn, on)
+def load_alarms():
+    """[time "07:30", days "12345" or "" for once, "on"/"off", name]"""
+    return [l.split("|", 3) for l in read(CLOCK + "/alarms").splitlines()
+            if re.match(r"\d\d:\d\d\|[1-7]*\|(on|off)\|", l)]
 
-        def look(btn, on):
-            btn.set_label("✓ Added" if on else "Add")
-            ctx = btn.get_style_context()
-            ctx.remove_class("plain" if not on else "main")
-            ctx.add_class("plain" if on else "main")
 
-        for cmd, name, what, ic in BLOOM:
-            row = Gtk.ListBoxRow()
-            h = Gtk.Box(spacing=12)
-            h.pack_start(icon(ic, 28), False, False, 0)
-            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            t.pack_start(label(name, "bold"), False, False, 0)
-            t.pack_start(label(what, "small", wrap=True), False, False, 0)
-            h.pack_start(t, True, True, 0)
-            b = Gtk.Button()
-            b.set_valign(Gtk.Align.CENTER)
-            b.connect("clicked", lambda _b, c=cmd: extra(c, _b))
-            look(b, have(cmd))
-            h.pack_start(b, False, False, 0)
-            row.add(h)
-            lb.add(row)
-        box.pack_start(lb, False, False, 0)
-        box.pack_start(label("Web apps", "bold"), False, False, 0)
-    box.pack_start(label("Web apps you can add with one click. Each gets a tile on the home page and a "
-                         "place in the launcher.", "sub", wrap=True), False, False, 0)
+def clock(start="timer"):
+    # already open: bring that one up (its stopwatch may be going)
+    pidf = "/tmp/cherrystone-clock.%d" % os.getuid()
+    try:
+        pid = int(read(pidf))
+        if "cherrystone-ui" in read("/proc/%d/cmdline" % pid).replace("\0", " "):
+            os.kill(pid, signal.SIGUSR1)
+            return False
+    except (OSError, ValueError):
+        pass
+    write(pidf, str(os.getpid()))
+    atexit.register(lambda: os.path.exists(pidf) and os.remove(pidf))
+    twelve = clockstyle.twelve()
+    win, box = window("Clock", "gnome-clocks", 400)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
+                         lambda: win.present_with_time(Gtk.get_current_event_time()) or True)
+    stack = Gtk.Stack(vhomogeneous=False)
+    tabs = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.FILL, homogeneous=True)
+    box.pack_start(tabs, False, False, 0)
+    box.pack_start(stack, True, True, 0)
 
-    def added(url):
-        return any(l.split("|")[3:4] == [url] for l in read(tiles_path).splitlines())
+    def page(name, title):
+        p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        stack.add_titled(p, name, title)
+        return p
 
-    def toggle(app, btn):
-        name, _, url, colour, letter, ic = app
-        tiles_ = [l for l in read(tiles_path).splitlines() if l.strip()]
-        apps = [l for l in read(USER_APPS).splitlines() if l.strip()]
-        if added(url):
-            tiles_ = [l for l in tiles_ if l.split("|")[3:4] != [url]]
-            apps = [l for l in apps if not l.endswith("|cherrystone-browser " + url)]
+    # --- timer
+    tm = page("timer", "Timer")
+    left = label("", "time", xalign=0.5)
+    tm.pack_start(left, False, False, 6)
+    spins = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+    fields = []
+    for text, top, first in (("hours", 23, 0), ("minutes", 59, 5), ("seconds", 59, 0)):
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        sp = Gtk.SpinButton.new_with_range(0, top, 1)
+        sp.set_value(first)
+        sp.set_width_chars(3)
+        sp.set_activates_default(True)
+        v.pack_start(sp, False, False, 0)
+        v.pack_start(label(text, "small", xalign=0.5), False, False, 0)
+        spins.pack_start(v, False, False, 0)
+        fields.append(sp)
+    tm.pack_start(spins, False, False, 0)
+    quick = Gtk.Box(spacing=8, homogeneous=True)
+    for m in (1, 5, 10, 25):
+        quick.pack_start(button("%d min" % m, "plain", lambda m=m: start_timer(m * 60)), True, True, 0)
+    tm.pack_start(quick, False, False, 0)
+    tb = Gtk.Box(spacing=8, homogeneous=True)
+    go, pause = button("Start", "main"), button("Pause", "plain")
+    tb.pack_start(pause, True, True, 0)
+    tb.pack_start(go, True, True, 0)
+    tm.pack_start(tb, False, False, 0)
+    TIMER, PAUSED = CLOCK + "/timer", CLOCK + "/timer-paused"
+
+    def number(path):
+        try:
+            return float(read(path))
+        except ValueError:
+            return None
+
+    def forget(path):
+        if os.path.exists(path):
+            os.remove(path)
+
+    def start_timer(seconds):
+        if seconds > 0:
+            forget(PAUSED)
+            write(TIMER, "%d\n" % math.ceil(time.time() + seconds))
+        tick()
+
+    def go_clicked(*_):
+        if number(TIMER) or number(PAUSED):        # Cancel
+            forget(TIMER)
+            forget(PAUSED)
+            tick()
         else:
-            tiles_.append("|".join((name, letter, colour, url, ic)))
-            apps.append("%s|%s|cherrystone-browser %s" % (name, ic if Gtk.IconTheme.get_default().has_icon(ic)
-                                                           else "web-browser", url))
-        write(tiles_path, "".join(l + "\n" for l in tiles_))
-        write(USER_APPS, "".join(l + "\n" for l in apps))
-        out("cherrystone-home")
-        show(btn, url)
+            for sp in fields:
+                sp.update()                        # what's typed but not entered yet
+            h, m, sec = (sp.get_value_as_int() for sp in fields)
+            start_timer(h * 3600 + m * 60 + sec)
 
-    def show(btn, url):
-        on = added(url)
-        btn.set_label("✓ Added" if on else "Add")
-        ctx = btn.get_style_context()
-        # one style at a time: cherry "Add", plain grey once it's added
-        ctx.remove_class("plain" if not on else "main")
-        ctx.add_class("plain" if on else "main")
+    def pause_clicked(*_):
+        end, held = number(TIMER), number(PAUSED)
+        if held:
+            start_timer(held)
+        elif end:
+            forget(TIMER)
+            write(PAUSED, "%.1f\n" % max(1, end - time.time()))
+        tick()
+    go.connect("clicked", go_clicked)
+    pause.connect("clicked", pause_clicked)
 
-    grid = Gtk.FlowBox()
-    grid.set_selection_mode(Gtk.SelectionMode.NONE)
-    grid.set_max_children_per_line(4)
-    grid.set_min_children_per_line(2)
-    grid.set_row_spacing(12)
-    grid.set_column_spacing(12)
-    grid.set_homogeneous(True)
-    for app in GALLERY:
-        name, what, url, colour, letter, ic = app
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        tile = Gtk.Box()
-        tile.set_size_request(118, 72)
-        tp = Gtk.CssProvider()
-        tp.load_from_data(("box { background: %s; }" % colour).encode())
-        tile.get_style_context().add_provider(tp, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)
-        if Gtk.IconTheme.get_default().has_icon(ic):
-            im = icon(ic, 32)
-            im.set_margin_start(8)
-            im.set_margin_top(8)
-            im.set_valign(Gtk.Align.START)
-            tile.pack_start(im, False, False, 0)
+    # --- stopwatch
+    sw = page("stopwatch", "Stopwatch")
+    big = label("0:00.0", "time", xalign=0.5)
+    sw.pack_start(big, False, False, 6)
+    sb = Gtk.Box(spacing=8, homogeneous=True)
+    lap, run_b = button("Lap", "plain"), button("Start", "main")
+    sb.pack_start(lap, True, True, 0)
+    sb.pack_start(run_b, True, True, 0)
+    sw.pack_start(sb, False, False, 0)
+    laps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    lsc = Gtk.ScrolledWindow()
+    lsc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    lsc.set_size_request(-1, 150)
+    lsc.add(laps)
+    sw.pack_start(lsc, True, True, 0)
+    watch = {"from": None, "sofar": 0.0, "lap": 0.0, "id": 0}
+
+    def elapsed():
+        return watch["sofar"] + (time.monotonic() - watch["from"] if watch["from"] is not None else 0)
+
+    def split(sec):
+        tenths = int(sec * 10)
+        h, m, rest = tenths // 36000, tenths // 600 % 60, tenths % 600
+        return ("%d:%02d" % (h, m) if h else "%d" % m) + ":%02d.%d" % (rest // 10, rest % 10)
+
+    def turn():
+        big.set_text(split(elapsed()))
+        return True
+
+    def run_clicked(*_):
+        if watch["from"] is None:
+            watch["from"] = time.monotonic()
+            watch["id"] = GLib.timeout_add(100, turn)
         else:
-            lt = Gtk.Label(label=letter)
-            lp = Gtk.CssProvider()
-            lp.load_from_data(b"label { color: #ffffff; font-size: 26px; font-weight: 300; }")
-            lt.get_style_context().add_provider(lp, Gtk.STYLE_PROVIDER_PRIORITY_USER + 3)
-            lt.set_valign(Gtk.Align.START)
-            lt.set_margin_start(10)
-            lt.set_margin_top(4)
-            tile.pack_start(lt, False, False, 0)
-        card.pack_start(tile, False, False, 0)
-        card.pack_start(label(name, "bold"), False, False, 0)
-        card.pack_start(label(what, "small", wrap=True), False, False, 0)
-        b = Gtk.Button(label="Add")
-        b.connect("clicked", lambda _b, a=app: toggle(a, _b))
-        show(b, url)
-        card.pack_start(b, False, False, 0)
-        grid.add(card)
-    sc = Gtk.ScrolledWindow()
-    sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    sc.set_size_request(-1, min(420, Gdk.Screen.get_default().get_height() - 220))
-    sc.add(grid)
-    box.pack_start(sc, True, True, 0)
-    buttons(box, button("Done", "main", win.destroy))
+            watch["sofar"], watch["from"] = elapsed(), None
+            GLib.source_remove(watch["id"])
+        going = watch["from"] is not None
+        run_b.set_label("Stop" if going else "Start")
+        lap.set_label("Lap" if going else "Reset")
+        turn()
+
+    def lap_clicked(*_):
+        if watch["from"] is None:                  # Reset
+            watch.update(sofar=0.0, lap=0.0)
+            for c in laps.get_children():
+                laps.remove(c)
+            lap.set_label("Lap")
+            turn()
+            return
+        now = elapsed()
+        n = len(laps.get_children()) + 1
+        line = Gtk.Box()
+        line.pack_start(label("Lap %d" % n, "sub"), True, True, 0)
+        line.pack_end(label(split(now - watch["lap"])), False, False, 0)
+        watch["lap"] = now
+        laps.pack_start(line, False, False, 0)
+        laps.reorder_child(line, 0)
+        line.show_all()
+    run_b.connect("clicked", run_clicked)
+    lap.connect("clicked", lap_clicked)
+
+    # --- alarms
+    al = page("alarms", "Alarms")
+    alist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    asc = Gtk.ScrolledWindow()
+    asc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    asc.set_size_request(-1, 150)
+    asc.add(alist)
+    al.pack_start(asc, True, True, 0)
+
+    def store(alarms):
+        write(CLOCK + "/alarms", "".join("|".join(a) + "\n" for a in alarms))
+
+    def change(i, field, value):
+        alarms = load_alarms()
+        if i < len(alarms):
+            alarms[i][field] = value
+            store(alarms)
+
+    def show_alarms():
+        for c in alist.get_children():
+            alist.remove(c)
+        alarms = load_alarms()
+        if not alarms:
+            alist.pack_start(label("No alarms yet.", "sub"), False, False, 0)
+        for i, (at, days, on, name) in enumerate(alarms):
+            r = Gtk.Box(spacing=10)
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            h, m = int(at[:2]), int(at[3:])
+            v.pack_start(label(clockstyle.text(h, m), "head"), False, False, 0)
+            when = ("Once" if not days else "Every day" if len(days) == 7 else
+                    "Weekdays" if days == "12345" else "Weekends" if days == "67" else
+                    " ".join(DAYS[int(d) - 1] for d in days))
+            v.pack_start(label(when + (" · " + name if name else ""), "small"), False, False, 0)
+            r.pack_start(v, True, True, 0)
+            rm = button("", "icon", lambda i=i: (store([a for j, a in enumerate(load_alarms()) if j != i]),
+                                                 show_alarms()))
+            rm.remove(rm.get_child()) if rm.get_child() else None
+            rm.add(icon("edit-delete-symbolic list-remove-symbolic", 16))
+            rm.set_tooltip_text("Delete this alarm")
+            rm.set_valign(Gtk.Align.CENTER)
+            r.pack_end(rm, False, False, 0)
+            s = Gtk.Switch()
+            s.set_valign(Gtk.Align.CENTER)
+            s.set_active(on == "on")
+            s.connect("notify::active", lambda s, _p, i=i: change(i, 2, "on" if s.get_active() else "off"))
+            r.pack_end(s, False, False, 0)
+            alist.pack_start(r, False, False, 0)
+        alist.show_all()
+
+    new = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    tline = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+    hour = Gtk.SpinButton.new_with_range(1 if twelve else 0, 12 if twelve else 23, 1)
+    minute = Gtk.SpinButton.new_with_range(0, 59, 1)
+    for sp in (hour, minute):
+        sp.set_width_chars(2)
+        sp.set_wrap(True)
+        sp.set_numeric(True)
+    hour.set_value(7)
+    minute.connect("output", lambda sp: sp.set_text("%02d" % sp.get_value_as_int()) or True)
+    minute.set_text("00")
+    ampm = Gtk.ComboBoxText()
+    ampm.append_text("am")
+    ampm.append_text("pm")
+    ampm.set_active(0)
+    what = Gtk.Entry(placeholder_text="Name (if you want)")
+    what.set_max_length(30)
+    what.set_width_chars(10)
+    for w in [hour, label(":"), minute] + ([ampm] if twelve else []):
+        tline.pack_start(w, False, False, 0)
+    new.pack_start(tline, False, False, 0)
+    new.pack_start(what, False, False, 0)
+    dline = Gtk.Box(spacing=4, homogeneous=True)
+    days = []
+    for d in DAYS:
+        t = Gtk.ToggleButton(label=d)
+        t.get_style_context().add_class("day")
+        dline.pack_start(t, True, True, 0)
+        days.append(t)
+    new.pack_start(dline, False, False, 0)
+    new.pack_start(label("Pick days to repeat it, or none to ring once.", "small"), False, False, 0)
+
+    def add_alarm(*_):
+        hour.update()
+        minute.update()
+        h = hour.get_value_as_int()
+        if twelve:
+            h = h % 12 + (12 if ampm.get_active() == 1 else 0)
+        name = re.sub(r"[|<>&]", "", what.get_text()).strip()
+        store(load_alarms() + [["%02d:%02d" % (h, minute.get_value_as_int()),
+                                "".join(str(i + 1) for i, t in enumerate(days) if t.get_active()), "on", name]])
+        what.set_text("")
+        for t in days:
+            t.set_active(False)
+        show_alarms()
+    what.connect("activate", add_alarm)
+    new.pack_start(button("Add alarm", "main", add_alarm), False, False, 0)
+    al.pack_start(new, False, False, 0)
+    al.pack_start(label("Alarms and timers only ring while the computer is on and awake.", "small", wrap=True),
+                  False, False, 0)
+
+    def tick():
+        end, held = number(TIMER), number(PAUSED)
+        sec = held if held else (end - time.time() if end else 0)
+        busy = bool(held or end)
+        if busy:
+            n = max(0, math.ceil(sec))
+            left.set_text(("%d:%02d" % (n // 3600, n // 60 % 60) if n >= 3600 else "%d" % (n // 60)) + ":%02d" % (n % 60))
+        left.set_visible(busy)
+        spins.set_visible(not busy)
+        quick.set_visible(not busy)
+        pause.set_visible(busy)
+        pause.set_label("Resume" if held else "Pause")
+        go.set_label("Cancel" if busy else "Start")
+        if end and end <= time.time():             # ring on time, even if the watcher is a moment late
+            run(["cherrystone-alarm", "timer"])
+        return True
+
+    show_alarms()
     win.show_all()
+    if start in ("timer", "stopwatch", "alarms"):
+        stack.set_visible_child_name(start)
+    tick()
+    GLib.timeout_add(250, tick)
+
+
+def ring():
+    """cherrystone-alarm shows this: what's ringing, and Stop. It rings for a minute."""
+    kind = sys.argv[2] if len(sys.argv) > 2 else "timer"
+    name = sys.argv[3] if len(sys.argv) > 3 else ""
+    win, box = window("Timer" if kind == "timer" else "Alarm", "gnome-clocks", 320,
+                      "Time's up!" if kind == "timer" else name or "Alarm")
+    win.set_keep_above(True)
+    win.stick()
+    if kind != "timer":
+        box.pack_start(label(clockstyle.hm(), "time", xalign=0.5), False, False, 0)
+    sound = {"p": None, "until": time.time() + 60}
+
+    def play():
+        if time.time() > sound["until"]:
+            return False
+        if sound["p"] is None or sound["p"].poll() is not None:
+            try:
+                sound["p"] = subprocess.Popen(["aplay", "-q", "/usr/share/cherrystone/alarm.wav"],
+                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                return False
+        return True
+
+    def quiet(*_):
+        sound["until"] = 0
+        if sound["p"] is not None and sound["p"].poll() is None:
+            sound["p"].terminate()
+    win.connect("destroy", quiet)
+
+    def snooze():
+        write(CLOCK + "/snooze", "%d %s\n" % (time.time() + 300, name))
+        win.destroy()
+    items = [button("Stop", "main", win.destroy)]
+    if kind != "timer":
+        items.insert(0, button("5 more minutes", "plain", snooze))
+    buttons(box, *items)
+    play()
+    GLib.timeout_add(1500, play)
+    win.show_all()
+    win.present()
+
+
+def gallery():
+    tiles("Add apps")
 
 
 SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": notifications,
@@ -3407,11 +3787,11 @@ SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": 
            "tablet": tablet,
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
-           "gallery": gallery, "battery": battery,
+           "gallery": gallery, "clock": lambda: clock(sys.argv[2] if len(sys.argv) > 2 else "timer"), "ring": ring, "battery": battery,
            "screenshot": screenshot, "backup": backup, "phone": phone, "browser": browser}
 
 # Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
-_DARK = [('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]
+_DARK = [('#f8eef0', '#26262a'), ('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]
 
 
 try:                                       # Personalize > Accent colour

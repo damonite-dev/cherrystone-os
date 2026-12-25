@@ -18,6 +18,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 sys.path.insert(0, "/usr/lib/cherrystone")
+import clockstyle
 import touch
 
 GLib.set_prgname("CherryWelcome")   # window class Cherry*: the window manager focuses it
@@ -264,6 +265,11 @@ def page(name, step, title, sub, on_next=None, can_skip=False):
 
 cur_kb, cur_tz = current_layout(), read("/etc/timezone", "UTC")
 kb_box, tz_box = combo(LAYOUTS, cur_kb), combo(zones(), cur_tz)
+clock_box = Gtk.ComboBoxText()
+clock_box.append("12", "12-hour, like 2:45 pm")
+clock_box.append("24", "24-hour, like 14:45")
+cur_clock = "12" if clockstyle.twelve() else "24"
+clock_box.set_active_id(cur_clock)
 
 
 def save_region():
@@ -274,6 +280,11 @@ def save_region():
     if tz and tz != read("/etc/timezone", "UTC"):
         if subprocess.run(["doas", "/usr/local/sbin/cherrystone-settz", tz]).returncode == 0:
             subprocess.run(["pkill", "-USR1", "-x", "tint2"])   # the clock picks up the new zone
+    if SETTINGS and clock_box.get_active_id() != cur_clock:
+        write(clockstyle.CONF, clock_box.get_active_id() + "\n")
+        # everything with a clock on it starts again: the side bar, the home page, the widgets
+        subprocess.Popen(["cherrystone-clockstyle", "changed"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
 
 
@@ -343,7 +354,8 @@ if not SETTINGS:
 c = page("region", "" if SETTINGS else "#", "keyboard and time.",
          "So the keys type what they say, and the clock shows your time.", save_region)
 grid = Gtk.Grid(column_spacing=16, row_spacing=10)
-for r, (t, w) in enumerate((("Keyboard layout", kb_box), ("Time zone", tz_box))):
+for r, (t, w) in enumerate([("Keyboard layout", kb_box), ("Time zone", tz_box)] +
+                           ([("Clock", clock_box)] if SETTINGS else [])):
     grid.attach(lab(t, "field"), 0, r, 1, 1)
     w.set_hexpand(True)
     grid.attach(w, 1, r, 1, 1)

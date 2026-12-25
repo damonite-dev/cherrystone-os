@@ -9,6 +9,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 
 sys.path.insert(0, "/usr/lib/cherrystone")
+import clockstyle
 import touch
 
 GUEST = os.environ.get("USER") == "guest"
@@ -324,7 +325,7 @@ def quick():
 
     top = Gtk.Box(spacing=8)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-    c = Gtk.Label(label=time.strftime("%H:%M"), xalign=0)
+    c = Gtk.Label(label=clockstyle.hm(), xalign=0)
     c.get_style_context().add_class("clock")
     d = Gtk.Label(label=time.strftime("%A %-d %B"), xalign=0)
     d.get_style_context().add_class("sub")
@@ -402,7 +403,8 @@ def quick():
 
     def toggle_dnd():
         run("dunstctl set-paused toggle")
-    row = Gtk.Grid(column_spacing=8, column_homogeneous=True)
+    row = Gtk.Grid(column_spacing=8, row_spacing=10, column_homogeneous=True)
+    warm = out("cherrystone-nightlight status") == "on"
     saver = out("cherrystone-batterysaver status") == "on"
     for i, w in enumerate([
         round_button(net, "network-wired-symbolic" if net == "Wired" else "network-wireless-signal-excellent-symbolic" if connected
@@ -418,9 +420,12 @@ def quick():
         if touch.mode() == "windows" else
         [round_button("Tablet mode", "input-tablet-symbolic", "cherrystone-tablet full", False, shut)]
         if touch.mode() == "off" and touch.has_touchscreen() else []) + [
+        round_button("Night light", "night-light-symbolic weather-clear-night-symbolic", "cherrystone-nightlight toggle",
+                     warm, shut),
+        round_button("Clock", "alarm-symbolic", "cherrystone-clock", False, shut),
         round_button("Settings", "emblem-system-symbolic", "cherrystone-settings", False, shut),
     ]):
-        row.attach(w, i, 0, 1, 1)
+        row.attach(w, i % 4, i // 4, 1, 1)
     box.pack_start(row, False, False, 0)
 
     ctl = mixer()
@@ -472,7 +477,7 @@ def quick():
 
 
 # Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
-_DARK = [('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]
+_DARK = [('#f8eef0', '#26262a'), ('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]
 
 
 try:                                       # Personalize > Accent colour
