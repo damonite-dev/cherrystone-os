@@ -836,10 +836,10 @@ ids="$(xinput list --short 2>/dev/null | grep 'slave  *keyboard' | grep -v 'Powe
 i=0
 while [ $i -lt 100 ]; do
 	down="$(for d in $ids; do xinput query-state "$d" 2>/dev/null; done | sed -n 's/.*key\[\([0-9]*\)\]=down.*/\1/p' | tr '\n' ' ')"
-	case "$down" in
-		"") break ;;                               # let go: a tap
-		"133 "|"134 "|"115 ") ;;                   # still only Super
-		*) exit 0 ;;                               # a shortcut
+	case " $down" in
+		" 133 "|" 134 "|" 115 ") ;;                # still only Super
+		*" 133 "*|*" 134 "*|*" 115 "*) exit 0 ;;   # with another key: a shortcut
+		*) break ;;                                # let go: a tap (any other key is you typing already)
 	esac
 	i=$((i + 1))
 	sleep 0.03

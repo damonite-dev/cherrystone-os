@@ -7,7 +7,7 @@ This is still a beta. Try it from the USB stick first, and don't install it on a
 - **Windows side by side.** Super (the Windows key) with the left or right arrow puts a window on that half of the screen. Up makes it full size.
 - **Night light by itself**, from 7 pm to 7 am if you want. It's in Settings > Display, and quick settings has a button for it.
 - **12 or 24-hour clock**, in Settings > Keyboard and time.
-- **More languages show up.** Chinese, Japanese, Korean, Hindi, Bengali, Tamil and Thai used to be empty boxes. There's color emoji now too.
+- **More languages show up.** Chinese, Japanese, Korean, Hindi, Bengali, Tamil and Thai used to be empty boxes. There's colour emoji now too.
 - **Notes** has search.
 
 ## Fixed
