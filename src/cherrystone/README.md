@@ -58,8 +58,8 @@ stops it opening by itself.)
 - **Tour:** the first time you sign in, a note points to a short tour (**Tour** in the
   launcher).
 - **Home page** (also every new tab): "Good morning, *your name*", the date, a search box and big tiles for web apps (Gmail, YouTube,
-  Docs, Drive, Calendar, Maps, News, Wikipedia). Change them with
-  **Edit tiles** on the page or Settings > Home page tiles. When you're offline it says so, with a
+  Docs, Drive, Calendar, Maps, News, Wikipedia). Add, rename, move and remove them with
+  **Add or change tiles** on the page (or Settings > Home page), or click the star in the browser. When you're offline it says so, with a
   Connect to Wi-Fi button. (When a page won't load, there's a secret: click the sad grey cherry
   to play **Cherry Run**, a little pixel-art game.)
 - **Light and simple,** with one set of flat icons (Papirus).
@@ -79,6 +79,8 @@ stops it opening by itself.)
 - **Quick settings** (click the clock): Wi-Fi, Bluetooth, volume and brightness sliders,
   notifications, battery saver (on computers with a battery), Settings, Lock, Sign out, Restart,
   Shut down.
+- **Clock:** alarms, a timer and a stopwatch. The window only writes down when to ring; the session
+  watcher (`cherrystone-watch`) does the ringing, so it can be closed.
 - **Other apps,** when you need them: Files, Notes, Calculator, Photos, Videos and Music, Paint,
   Screenshot, Phone transfer and Backup. Switch
   between them and the browser with Alt+Tab or the side bar. Terminal and Task Manager are hidden
@@ -211,6 +213,9 @@ Keys:
 | Key | Does |
 | --- | --- |
 | Super (Windows key) | Launcher |
+| Super+Left, Super+Right | The window on that half of the screen |
+| Super+Up, Super+Down | Full size; back to a window, then minimise |
+| Super+E, Super+D | Files; show the desktop |
 | Ctrl+Alt+/ | All keyboard shortcuts |
 | Ctrl+Alt+T | Terminal (with Advanced tools on) |
 | Ctrl+Alt+L | Lock the screen |
