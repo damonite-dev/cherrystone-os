@@ -22,6 +22,9 @@ xf86-video-ati xf86-video-nouveau mesa-dri-gallium
 # Desktop
 openbox tint2 rofi feh xset font-dejavu font-cantarell adwaita-icon-theme papirus-icon-theme xsetroot setxkbmap doas doas-sudo-shim
 onboard                  # on-screen keyboard (the shelf button shows on touchscreens)
+font-wqy-zenhei          # Chinese, Japanese and Korean
+font-noto-devanagari font-noto-bengali font-noto-tamil font-noto-thai   # (only the plain and bold ones are kept)
+font-twemoji             # colour emoji
 font-terminus            # big clear console font (error screen, rescue console)
 dunst libnotify          # notifications (volume/brightness popups)
 picom                    # window animations (fade and grow in, slide for shelf popups)

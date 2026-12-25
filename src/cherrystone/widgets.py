@@ -102,6 +102,8 @@ except Exception:
     def _accent(css):
         return css
 
+import clockstyle                          # 12 or 24 hours
+
 css = Gtk.CssProvider()
 css.load_from_data(_accent(b"""
 window.wg { color: #ffffff; }
@@ -139,7 +141,7 @@ def browse(url):
 
 
 # your time zone's city (for the weather) and whether it's in the US
-# (12-hour clock and Fahrenheit)
+# (Fahrenheit, and weeks from Sunday)
 tz = ""
 try:
     tz = "".join(c for c in open("/etc/timezone").read().strip() if c.isalnum() or c in "_/+-")
@@ -401,11 +403,7 @@ def make_clock(item, index):
 
     def tick():
         now = time.localtime()
-        if US:                             # 3:07 pm in the US, 15:07 elsewhere
-            t.set_text("%d:%02d %s" % (now.tm_hour % 12 or 12, now.tm_min,
-                                       "am" if now.tm_hour < 12 else "pm"))
-        else:
-            t.set_text("%d:%02d" % (now.tm_hour, now.tm_min))
+        t.set_text(clockstyle.hm())
         d.set_text(time.strftime("%A, %B ", now) + str(now.tm_mday))
     every(5, tick)
 

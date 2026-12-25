@@ -182,6 +182,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
 sys.path.insert(0, "/usr/lib/cherrystone")
+import clockstyle
 import touch
 
 DIR = os.path.expanduser("~/Documents/Notes")
@@ -204,7 +205,7 @@ textview, textview text { background: #ffffff; color: #202124; font-size: 13px; 
 def title_of(path):
     try:
         with open(path) as f:
-            line = f.readline().strip()
+            line = next((l.strip() for l in f if l.strip()), "")
         return line[:40] or "Empty note"
     except OSError:
         return "Empty note"
@@ -224,6 +225,13 @@ class Notes(Gtk.Window):
         new.get_style_context().add_class("new")
         new.connect("clicked", lambda *_: self.new_note())
         side.pack_start(new, False, False, 0)
+        self.find = Gtk.SearchEntry(placeholder_text="Find a note")
+        self.find.set_margin_start(10)
+        self.find.set_margin_end(10)
+        self.find.set_margin_bottom(6)
+        self.find.connect("search-changed", lambda *_: self.refresh(select=self.current))
+        side.pack_start(self.find, False, False, 0)
+        self.connect("key-press-event", self.keys)
         self.list = Gtk.ListBox()
         self.list.get_style_context().add_class("side")
         self.list.connect("row-selected", self.pick)
@@ -254,6 +262,27 @@ class Notes(Gtk.Window):
         else:
             self.list.select_row(self.list.get_row_at_index(0))
 
+    def keys(self, _w, e):
+        if e.state & Gdk.ModifierType.CONTROL_MASK:
+            if e.keyval in (Gdk.KEY_n, Gdk.KEY_N):
+                self.new_note()
+                return True
+            if e.keyval in (Gdk.KEY_f, Gdk.KEY_F):
+                self.find.grab_focus()
+                return True
+        return False
+
+    def matches(self, path):
+        words = self.find.get_text().lower().split()
+        if not words:
+            return True
+        try:
+            with open(path) as f:
+                text = f.read().lower()
+        except (OSError, UnicodeDecodeError):
+            return False
+        return all(w in text for w in words)
+
     def files(self):
         fs = [os.path.join(DIR, f) for f in os.listdir(DIR) if f.endswith(".txt")]
         return sorted(fs, key=os.path.getmtime, reverse=True)
@@ -263,12 +292,15 @@ class Notes(Gtk.Window):
         for r in self.list.get_children():
             self.list.remove(r)
         for path in self.files():
+            if not self.matches(path):
+                continue
             row = Gtk.ListBoxRow()
             row.path = path
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             name = Gtk.Label(label=title_of(path), xalign=0)
             name.set_ellipsize(Pango.EllipsizeMode.END)
-            when = Gtk.Label(label=time.strftime("%-d %b, %H:%M", time.localtime(os.path.getmtime(path))), xalign=0)
+            when = Gtk.Label(label=time.strftime("%-d %b, ", time.localtime(os.path.getmtime(path))) +
+                             clockstyle.hm(os.path.getmtime(path)), xalign=0)
             when.get_style_context().add_class("when")
             box.pack_start(name, False, False, 0)
             box.pack_start(when, False, False, 0)
@@ -282,19 +314,34 @@ class Notes(Gtk.Window):
     def pick(self, lb, row):
         if self.loading or row is None or row.path == self.current:
             return
-        self.save()
-        self.current = row.path
+        path = row.path
+        self.save()                            # this can fill the list again, so
+        self.current = path                    # `row` may not be in it anymore
         try:
-            data = open(row.path).read()
-        except OSError:
+            data = open(path).read()
+        except (OSError, UnicodeDecodeError):
             data = ""
         self.loading = True
         self.text.get_buffer().set_text(data)
         self.loading = False
-        self.text.grab_focus()
+        for r in self.list.get_children():     # keep the open one lit up
+            if r.path == path and r is not self.list.get_selected_row():
+                self.loading = True
+                self.list.select_row(r)
+                self.loading = False
+        if not self.find.has_focus():
+            self.text.grab_focus()
 
     def new_note(self):
         self.save()
+        self.find.set_text("")
+        for old in self.files():               # an empty one is already waiting: use that
+            if os.path.getsize(old) == 0:
+                self.refresh(select=old)
+                if old != self.current:
+                    self.pick(self.list, self.list.get_selected_row())
+                self.text.grab_focus()
+                return
         path = os.path.join(DIR, time.strftime("note-%Y%m%d-%H%M%S.txt"))
         open(path, "w").close()
         self.current = None
@@ -388,10 +435,10 @@ EOF
 # ------------------------------------------------------------- Calculator
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-calculator <<'EOF'
 #!/usr/bin/env python3
-import ast, operator, os
+import ast, operator, os, re
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, Pango
 
 CSS = b"""
 window { background: #ffffff; }
@@ -415,8 +462,8 @@ def calc(node):
         return node.value
     if isinstance(node, ast.BinOp) and type(node.op) in OPS:
         a, b = calc(node.left), calc(node.right)
-        if isinstance(node.op, ast.Pow) and abs(b) > 100:
-            raise ValueError
+        if isinstance(node.op, ast.Pow) and (abs(b) > 1000 or abs(a) > 1e15):
+            a = float(a)                   # not thousands of digits
         return OPS[type(node.op)](a, b)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         v = calc(node.operand)
@@ -424,7 +471,20 @@ def calc(node):
     raise ValueError
 
 
+def ready(text):
+    """What's typed, as Python: 50% is 0.5, 007 is 7, 2(3) is 2*3."""
+    t = text.replace("^", "**").replace(",", ".")
+    t = re.sub(r"(?<![\d.])0+(?=\d)", "", t)
+    t = re.sub(r"(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|\))%", r"\1/100", t)
+    t = re.sub(r"(?<=[\d.)])\(|(?<=\))(?=[\d.])", lambda m: "*" + m.group(), t)
+    return t + ")" * (t.count("(") - t.count(")"))
+
+
 def nice(v):
+    if isinstance(v, complex) or v != v or v in (float("inf"), float("-inf")):
+        raise ValueError
+    if isinstance(v, int) and abs(v) >= 10 ** 15:
+        v = float(v)                       # 1e+20, so it fits
     if isinstance(v, float):
         if v.is_integer() and abs(v) < 1e15:
             return str(int(v))
@@ -443,9 +503,14 @@ prev.get_style_context().add_class("prev")
 screen = Gtk.Label(label="0", xalign=1)
 screen.get_style_context().add_class("screen")
 screen.set_selectable(True)
+for lb in (prev, screen):                  # a long sum doesn't stretch the window: you see its end
+    lb.set_ellipsize(Pango.EllipsizeMode.START)
+    lb.set_max_width_chars(1)
+    lb.set_hexpand(True)
 box.pack_start(prev, False, False, 0)
 box.pack_start(screen, False, False, 0)
 expr = [""]
+done = [False]                             # the screen shows an answer: a digit starts a new sum
 
 
 def update():
@@ -453,26 +518,30 @@ def update():
 
 
 def press(k):
+    answer, done[0] = done[0], False
     if k == "C":
         expr[0] = ""
         prev.set_text("")
     elif k == "⌫":
-        expr[0] = expr[0][:-1]
+        expr[0] = "" if answer else expr[0][:-1]
     elif k == "=":
         if not expr[0]:
             return
         try:
-            r = nice(calc(ast.parse(expr[0].replace("^", "**"), mode="eval")))
+            r = nice(calc(ast.parse(ready(expr[0]), mode="eval")))
             prev.set_text(screen.get_text() + " =")
             expr[0] = r
+            done[0] = True
         except ZeroDivisionError:
             prev.set_text("Can't divide by zero")
+        except OverflowError:
+            prev.set_text("That's too big")
         except Exception:
             prev.set_text("That doesn't add up")
-    elif k == "%":
-        expr[0] += "/100"
     else:
-        expr[0] += {"×": "*", "÷": "/", "−": "-"}.get(k, k)
+        if answer and (k.isdigit() or k in ".("):
+            expr[0] = ""
+        expr[0] += {"×": "*", "÷": "/", "−": "-", ",": "."}.get(k, k)
     update()
 
 
@@ -495,6 +564,9 @@ for i, k in enumerate(keys):
 box.pack_start(grid, False, False, 0)
 
 
+clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+
+
 def key(w, e):
     ch = e.string
     if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or ch == "=":
@@ -503,9 +575,14 @@ def key(w, e):
         press("⌫")
     elif e.keyval == Gdk.KEY_Escape or ch in ("c", "C"):
         press("C")
-    elif ch and ch in "0123456789.+-*/()%^":
-        expr[0] += ch
-        update()
+    elif e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_c, Gdk.KEY_C):
+        clip.set_text(expr[0] or "0", -1)
+    elif e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_v, Gdk.KEY_V):
+        for c in (clip.wait_for_text() or "").strip()[:60].replace("×", "*").replace("÷", "/"):
+            if c in "0123456789.+-*/()%^":
+                press(c)
+    elif ch and ch in "0123456789.,+-*/()%^":
+        press(ch)
     else:
         return False
     return True

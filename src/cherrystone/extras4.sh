@@ -190,7 +190,7 @@ EOF
 # ============================================================== Firefox
 # The main browser on computers with 1.5 GB or more (cherrystone-browser
 # picks). Set up like the rest of Cherrystone: the home page on start and in
-# new tabs, cherrystone: links (Wi-Fi, Edit tiles...) open straight away, no
+# new tabs, cherrystone: links (Wi-Fi, tiles...) open straight away, no
 # first-run pages, ads, telemetry or "make me default", and gentle on memory.
 FF="$tmp"/usr/lib/firefox-esr
 if [ -d "$FF" ]; then
@@ -224,6 +224,20 @@ defaultPref("network.protocol-handler.expose.cherrystone", false);
 try {
   const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs");
   AboutNewTab.newTabURL = home;
+} catch (e) {}
+// the star (or Ctrl+D) puts a page on the home page, and taking the star
+// off takes it away again. One at a time: importing bookmarks doesn't count.
+try {
+  const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+  const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+  PlacesUtils.observers.addListener(["bookmark-added", "bookmark-removed"], function (events) {
+    if (events.length != 1) return;
+    const e = events[0];
+    if (e.source != PlacesUtils.bookmarks.SOURCES.DEFAULT || !/^https?:/.test(e.url)) return;
+    const args = e.type == "bookmark-added" ? ["add", e.url, e.title || ""] : ["remove", e.url];
+    Subprocess.call({ command: "/usr/local/bin/cherrystone-tiles", arguments: args, environmentAppend: true })
+      .catch(function () {});
+  });
 } catch (e) {}
 EOF
 	makefile root:root 0644 "$FF"/distribution/policies.json <<'EOF'

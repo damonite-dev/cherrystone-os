@@ -13,7 +13,7 @@ mkdir -p "$tmp"/usr/share/cherrystone "$tmp"/usr/local/sbin "$tmp"/usr/local/bin
 
 # Default tiles: "Name|letter|colour|address|icon" (the letter and colour are
 # used when there's no icon). People can change theirs in
-# Settings > Home page tiles (or "Edit tiles" on the home page).
+# Settings > Home page (or the bar under the tiles on the home page).
 makefile root:root 0644 "$tmp"/usr/share/cherrystone/tiles-normal <<'EOF'
 Gmail|M|#3b6fd6|https://mail.google.com|gmail
 YouTube|&#9654;|#d81e3c|https://www.youtube.com|youtube
@@ -50,6 +50,7 @@ tiles=~/.config/cherrystone/tiles-$mode
 [ -f "$tiles" ] || { mkdir -p ~/.config/cherrystone; cp /usr/share/cherrystone/tiles-$mode "$tiles"; }
 out=~/.local/share/cherrystone/home.html
 mkdir -p "${out%/*}"
+stamp="$(date +%s)$$"                    # which page this is (see cherrystoneStatus)
 if [ "$mode" = lite ]; then
 	search="https://www.google.com/search"
 	hint="Lite mode: simple websites work best. For YouTube, Gmail and other big sites, restart and pick Normal."
@@ -125,6 +126,10 @@ a.live.clock { background: #d81e3c; }
 a.live .t { font-size: 14px; }
 a.live .t small { display: block; opacity: 0.85; font-size: 12px; }
 .hint { color: #5f6368; font-size: 12px; margin: 30px 0 8px; }
+/* under the tiles: the one place to add, move and remove them */
+a.more { display: block; width: 560px; margin: 4px 0 0; padding: 12px; border-radius: 8px; background: #f1f3f4;
+         color: #202124; font-size: 14px; text-align: center; text-decoration: none; }
+a.more:hover, a.more:focus { background: #fde4e8; }
 .edit { font-size: 12px; }
 .edit a { color: #5f6368; }
 /* Status strip: Wi-Fi, volume and battery at the top right; click one to change it */
@@ -141,16 +146,22 @@ body { background-color: #18181a; color: #ececef; }
 input { color: #202124; }
 .wall .wrap { background: rgba(24, 24, 26, 0.94); }
 a.app:hover, a.app:focus { outline-color: #ececef; }
+a.more { background: #26262a; color: #ececef; }
+a.more:hover, a.more:focus { background: #4a1a26; }
 HTML
 cat <<HTML
 </style></head><body${bg:+ class="wall"}><div class="wrap"><div class="top">
 HTML
 [ -n "$offline" ] && echo '<div class="off"><img src="file:///usr/share/cherrystone/stony/stony-sad-small.png" alt="" style="height:20px;vertical-align:-5px;margin-right:6px;image-rendering:pixelated">You&#39;re offline.<a href="cherrystone:wifi">Connect to Wi-Fi</a></div>'
-[ "$mode" = lite ] || cat <<'HTML'
+[ "$mode" = lite ] || sed "s/\$stamp/$stamp/" <<'HTML'
 <div class="status" id="status"></div>
 <script>
 // filled in from status.js (written every 15 seconds by cherrystone-homestatus)
 function cherrystoneStatus(s) {
+  // the page was made again (new tiles, back online): show the new one,
+  // unless you're typing
+  var q = document.querySelector("input[name=q]");
+  if (s.page && s.page !== "$stamp" && !(q && q.value)) { location.reload(); return; }
   var html = "";
   function item(href, label, text, warn) {
     html += '<a href="' + href + '"' + (warn ? ' class="warn"' : '') + '><small>' + label + '</small>' + text + '</a>';
@@ -168,6 +179,7 @@ function cherrystoneStatus(s) {
     document.head.appendChild(sc);
   }
   load(); setInterval(load, 15000);
+  addEventListener("focus", load);
 })();
 </script>
 HTML
@@ -186,6 +198,7 @@ document.getElementById("date").textContent = new Date().toLocaleDateString(unde
 </div>
 <div class="apps">
 HTML
+twelve=false; [ "$(cherrystone-clockstyle)" = 12 ] && twelve=true
 tz="$(cat /etc/timezone 2>/dev/null | tr -cd 'A-Za-z0-9_/+-')"
 if [ "$mode" != lite ] && [ ! -f ~/.config/cherrystone/no-live-tiles ]; then
 cat <<HTML
@@ -195,7 +208,7 @@ cat <<HTML
   // the clock
   function tick() {
     var d = new Date();
-    document.getElementById("clk").textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    document.getElementById("clk").textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: $twelve });
     document.getElementById("clkd").textContent = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   }
   tick(); setInterval(tick, 10000);
@@ -258,9 +271,10 @@ while IFS='|' read -r name letter colour url icon; do
 	fi
 	echo "<a class=\"app\" href=\"$(esc "$url")\" style=\"background: $(esc "$colour")\">$pic<span class=\"t\">$(esc "$name")</span></a>"
 done < "$tiles"
+[ "$mode" = lite ] || echo '<a class="more" href="cherrystone:tiles">+ Add or change tiles</a>'
 echo "</div>"
 echo "<p class=\"hint\">$hint</p>"
-[ "$mode" = lite ] || echo '<p class="edit"><a href="cherrystone:gallery">Add apps</a> &middot; <a href="cherrystone:tiles">Edit tiles</a> &middot; <a href="file:///usr/share/cherrystone/tour.html">New here? Take the tour</a></p>'
+[ "$mode" = lite ] || echo '<p class="edit"><a href="file:///usr/share/cherrystone/tour.html">New here? Take the tour</a></p>'
 # grow the whole page on big windows, so it fills the screen instead of
 # sitting small in the middle (never smaller than normal)
 echo '<script>(function () { function z() { var s = Math.min(innerWidth / 1150, innerHeight / 760);'
@@ -271,6 +285,7 @@ echo "</div></body></html>"
 	[ -s ~/.config/cherrystone/accent.sed ] &&
 		sed -i -e '/class="app"/!{' -e "$(cat ~/.config/cherrystone/accent.sed)" -e '}' "$out.new"
 	mv "$out.new" "$out"
+	echo "$stamp" > "${out%/*}/home.stamp"
 }
 
 # NetSurf's home page setting
@@ -312,11 +327,12 @@ for b in /sys/class/power_supply/BAT*; do
 	case "$(cat "$b/status" 2>/dev/null)" in Charging|Full|"Not charging") chg=true ;; esac
 	break
 done
-printf 'cherrystoneStatus({ net: "%s", vol: %s, mute: %s, bat: %s, charging: %s });\n' \
-	"$net" "${vol:-null}" "$mute" "${bat:-null}" "$chg" > "$out.new" && mv "$out.new" "$out"
+page="$(cat "${out%/*}/home.stamp" 2>/dev/null)"
+printf 'cherrystoneStatus({ page: "%s", net: "%s", vol: %s, mute: %s, bat: %s, charging: %s });\n' \
+	"$page" "$net" "${vol:-null}" "$mute" "${bat:-null}" "$chg" > "$out.new" && mv "$out.new" "$out"
 EOF
 
-# Settings > Home page tiles: add, remove, or go back to the defaults
+# Settings > Home page: add, rename, move and remove tiles
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-tiles <<'EOF'
 #!/bin/sh
 mode="$(cherrystone-mode)"
@@ -338,6 +354,16 @@ if [ "$1" = add ]; then
 	echo "$name|$letter|$colour|$url" >> "$tiles"
 	cherrystone-home
 	notify-send -i cherrystone "Added to your home page" "$name"
+	exit 0
+fi
+# cherrystone-tiles remove URL: the star clicked off again. Only tiles you
+# added yourself (they have no icon name), not the ones that came with it.
+if [ "$1" = remove ]; then
+	awk -F'|' -v u="$2" '!($4 == u && NF == 4)' "$tiles" > "$tiles.new"
+	if cmp -s "$tiles.new" "$tiles"; then rm -f "$tiles.new"; exit 0; fi
+	mv "$tiles.new" "$tiles"
+	cherrystone-home
+	notify-send -i cherrystone "Taken off your home page" ""
 	exit 0
 fi
 exec cherrystone-ui tiles
@@ -1044,6 +1070,87 @@ exec cherrystone-ui shortcuts
 EOF
 echo "Shortcuts|preferences-desktop-keyboard-shortcuts|cherrystone-shortcuts" >> "$tmp"/usr/share/cherrystone/apps
 
+# ============================================== clock, alarms, night light
+
+install -m 0644 "$BRAND"/../clockstyle.py "$tmp"/usr/lib/cherrystone/clockstyle.py
+[ -f "$BRAND"/alarm.wav ] && install -m 0644 "$BRAND"/alarm.wav "$tmp"/usr/share/cherrystone/alarm.wav
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-clockstyle <<'EOF'
+#!/bin/sh
+# cherrystone-clockstyle: says 12 or 24 (clockstyle.py)
+# cherrystone-clockstyle changed: start everything with a clock on it again
+[ "$1" = changed ] || exec python3 /usr/lib/cherrystone/clockstyle.py
+cherrystone-home
+[ "$(cherrystone-tablet status)" = full ] && exit 0      # reads it every time
+cherrystone-shelf >/dev/null 2>&1 &
+f="/tmp/cherrystone-widgets-$(id -u).pid"
+[ -f "$f" ] && kill -USR1 "$(cat "$f")" 2>/dev/null
+exit 0
+EOF
+
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-clock <<'EOF'
+#!/bin/sh
+# Alarms, timer and stopwatch (part of cherrystone-ui)
+exec cherrystone-ui clock "$@"
+EOF
+
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-alarm <<'EOF'
+#!/bin/sh
+# Rings, for the Clock app. Run by cherrystone-watch (and the open window).
+#   cherrystone-alarm timer            the timer ran out
+#   cherrystone-alarm alarm NAME       an alarm, now
+#   cherrystone-alarm check HH:MM DAY  any alarms for this minute (DAY: 1 is Monday)
+d=~/.config/cherrystone/clock
+case "$1" in
+timer)
+	# whoever moves the file rings, so it only rings once
+	mv "$d/timer" "$d/timer-rang" 2>/dev/null || exit 0
+	rm -f "$d/timer-rang"
+	cherrystone-ui ring timer >/dev/null 2>&1 & ;;
+alarm)
+	cherrystone-ui ring alarm "$2" >/dev/null 2>&1 & ;;
+check)
+	[ -f "$d/alarms" ] || exit 0
+	while IFS='|' read -r at days on name; do
+		[ "$at" = "$2" ] && [ "$on" = on ] || continue
+		case "$days" in ""|*"$3"*) cherrystone-ui ring alarm "$name" >/dev/null 2>&1 & ;; esac
+	done < "$d/alarms"
+	# the ones that ring once are off from now on
+	sed "s/^\($2||\)on|/\1off|/" "$d/alarms" > "$d/alarms.new" && mv "$d/alarms.new" "$d/alarms" ;;
+esac
+exit 0
+EOF
+
+# Night light (Settings > Display, quick settings): warmer colours on every
+# screen. "auto" is only from 7 in the evening to 7 in the morning.
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-nightlight <<'EOF'
+#!/bin/sh
+# cherrystone-nightlight on|off|auto|toggle|apply|tick|status
+f=~/.config/cherrystone/nightlight
+shown="/tmp/cherrystone-nightlight.$(id -u)"
+warm() {
+	case "$(cat "$f" 2>/dev/null)" in
+		on) echo on ;;
+		auto) case "$(date +%H)" in 0[0-6]|19|2?) echo on ;; *) echo off ;; esac ;;
+		*) echo off ;;
+	esac
+}
+case "$1" in
+	on|off|auto) mkdir -p "${f%/*}"; echo "$1" > "$f" ;;
+	toggle) mkdir -p "${f%/*}"
+		if [ "$(warm)" = on ]; then echo off > "$f"; else echo on > "$f"; fi ;;
+	status) warm; exit 0 ;;
+	tick) [ "$(cat "$f" 2>/dev/null)" = auto ] || exit 0
+		[ "$(cat "$shown" 2>/dev/null)" = "$(warm)" ] && exit 0 ;;
+esac
+now="$(warm)"
+echo "$now" > "$shown"
+[ "$now" = on ] && g=1:0.82:0.64 || g=1:1:1
+for o in $(xrandr --query 2>/dev/null | awk '/ connected/ { print $1 }'); do
+	xrandr --output "$o" --gamma "$g" 2>/dev/null
+done
+exit 0
+EOF
+
 # ============================================== session watcher
 
 # One small background loop: tells you when the network drops (with a
@@ -1058,9 +1165,24 @@ net=""; warned=""; critical_since=""; memwarned=""
 dl="$HOME/Downloads"
 list_dl() { ls -1 "$dl" 2>/dev/null | grep -v -e '\.wkdownload$' -e '\.part$' -e '\.download$' | sort; }
 dl_known="$(list_dl)"; dl_wait=""
-tick=0
+tick=0; minute=""; clock=~/.config/cherrystone/clock
 while sleep 3; do
 	tick=$((tick + 1))
+
+	# The Clock app: a timer that's run out, a snoozed alarm, and once a
+	# minute the alarms and the evening's night light
+	if [ -d "$clock" ]; then
+		read -r end _ 2>/dev/null < "$clock/timer" && [ "${end:-0}" -gt 0 ] && [ "$(date +%s)" -ge "$end" ] &&
+			cherrystone-alarm timer
+		read -r end name 2>/dev/null < "$clock/snooze" && [ "${end:-0}" -gt 0 ] && [ "$(date +%s)" -ge "$end" ] &&
+			{ rm -f "$clock/snooze"; cherrystone-alarm alarm "$name"; }
+	fi
+	now_minute="$(date +%H:%M)"
+	if [ "$now_minute" != "$minute" ]; then
+		minute="$now_minute"
+		cherrystone-nightlight tick
+		[ -s "$clock/alarms" ] && cherrystone-alarm check "$minute" "$(date +%u)"
+	fi
 
 	# Finished downloads (the browser saves them to Downloads): a popup once
 	# a new file has stopped growing
@@ -1224,7 +1346,7 @@ cool|Every keyboard shortcut|Ctrl+Alt+/ shows them all. Ctrl+Alt+L locks the scr
 excited|Photos from your phone|Open Phone transfer and scan the code with your phone's camera. No cable or app needed.
 thinking|Keep a copy of your files|Backup copies your files to a USB stick. Plug one in and Cherrystone asks if you want to.
 love|Widgets|Right-click the desktop to turn the clock, weather and sticky note on or off.
-happy|More apps|Add apps has Spotify, Discord, WhatsApp and more. Each gets a tile on the home page.
+happy|More apps|Add apps has Spotify, Discord, WhatsApp and more, or type in any website. Each gets a tile on the home page.
 sleepy|Battery saver|Click the clock, then Battery saver. The screen dims and things slow down a little to make the battery last.
 thinking|Too slow?|Settings > Display > Animations turns off the animations and shadows. Old computers feel quicker without them.
 cool|Your history|Ctrl+H in the browser shows the pages you've visited.

@@ -101,6 +101,9 @@ if [ -f /run/cherrystone-guest ]; then
 	cp -a /etc/skel/. /home/guest/
 	chown -R "guest:$(id -g guest)" /home/guest
 fi
+# After an update: the session's own files in their home are still the old
+# version's
+[ "$user" = guest ] || su -l "$user" -s /bin/sh -c cherrystone-refresh >/dev/tty12 2>&1
 # X runs unprivileged, so the user must own the console it starts on
 chown "$user" /dev/tty1
 # (X's startup chatter goes to a log instead of over the splash screen)
@@ -109,6 +112,36 @@ if [ "$user" = guest ]; then
 	pkill -u guest; sleep 1; pkill -9 -u guest
 	umount -l /home/guest
 fi
+EOF
+
+# Updating Cherrystone keeps your home folder, and with it the old version's
+# copies of the files that start the desktop. The first sign-in with a new
+# version swaps those for the new ones. They're Cherrystone's own (Settings
+# keeps your choices in ~/.config/cherrystone); the old ones stay as .old.
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-refresh <<'EOF'
+#!/bin/sh
+now="$(cat /etc/cherrystone-release /etc/cherrystone-version 2>/dev/null | tr '\n' ' ')"
+f=~/.config/cherrystone/home-version
+[ "$(cat "$f" 2>/dev/null)" = "$now" ] && exit 0
+mkdir -p "${f%/*}"
+old=""
+for p in .xinitrc .config/openbox/autostart .config/openbox/rc.xml .config/openbox/menu.xml .config/dunst/dunstrc; do
+	[ -f "/etc/skel/$p" ] || continue
+	cmp -s "/etc/skel/$p" ~/"$p" && continue
+	old=1
+	mkdir -p "$(dirname ~/"$p")"
+	[ -f ~/"$p" ] && cp ~/"$p" ~/"$p.old"
+	cp "/etc/skel/$p" ~/"$p.new" && mv ~/"$p.new" ~/"$p"
+done
+# what Settings had changed in them
+[ "$(cat ~/.config/cherrystone/theme 2>/dev/null)" = dark ] &&
+	sed -i "/<theme>/,/<\/theme>/ s|<name>Cherrystone</name>|<name>Cherrystone-Dark</name>|" ~/.config/openbox/rc.xml
+case "$(cat ~/.config/cherrystone/tablet 2>/dev/null)" in full|windows)
+	sed -i '/<application class="Cherry\*">/ s|<layer>above</layer>|<layer>normal</layer>|' ~/.config/openbox/rc.xml ;;
+esac
+# the windows' and the browser's looks, in the colours you picked
+[ -n "$old" ] && cherrystone-theme >/dev/null 2>&1
+echo "$now" > "$f"
 EOF
 
 # One mode now (Cherrystone needs about 1 GB of memory). Kept for
@@ -388,12 +421,14 @@ EOF
 # Font: Cantarell for everything that asks for "sans" (shelf, menus, pages);
 # DejaVu stays as the fallback for symbols and other alphabets
 mkdir -p "$tmp"/etc/fonts/conf.d
+# The Chinese font's own file puts DejaVu before Cantarell everywhere
+rm -f "$tmp"/etc/fonts/conf.d/44-wqy-zenhei.conf
 makefile root:root 0644 "$tmp"/etc/fonts/conf.d/60-cherrystone.conf <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <alias><family>sans-serif</family><prefer><family>Cantarell</family><family>DejaVu Sans</family></prefer></alias>
-  <alias><family>sans</family><prefer><family>Cantarell</family><family>DejaVu Sans</family></prefer></alias>
+  <alias><family>sans-serif</family><prefer><family>Cantarell</family><family>DejaVu Sans</family><family>WenQuanYi Zen Hei</family></prefer></alias>
+  <alias><family>sans</family><prefer><family>Cantarell</family><family>DejaVu Sans</family><family>WenQuanYi Zen Hei</family></prefer></alias>
 </fontconfig>
 EOF
 
@@ -564,7 +599,12 @@ EOF
 # Just one desktop: with more, Ctrl+Alt+arrows or scrolling on the
 # background switches to an empty one and it looks like everything vanished.
 cat > "$tmp"/tmp/cs-keys.xml <<'EOF'
-    <keybind key="Super_L"><action name="Execute"><command>cherrystone-launcher</command></action></keybind>
+    <keybind key="Super_L"><action name="Execute"><command>cherrystone-superkey</command></action></keybind>
+    <keybind key="W-e"><action name="Execute"><command>pcmanfm</command></action></keybind>
+    <keybind key="W-Left"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <keybind key="W-Right"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>-0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <keybind key="W-Up"><action name="MaximizeFull"/></keybind>
+    <keybind key="W-Down"><action name="If"><maximized>yes</maximized><then><action name="UnmaximizeFull"/></then><else><action name="Iconify"/></else></action></keybind>
     <keybind key="Print"><action name="Execute"><command>cherrystone-snip</command></action></keybind>
     <keybind key="W-S-s"><action name="Execute"><command>cherrystone-snip</command></action></keybind>
     <keybind key="S-Print"><action name="Execute"><command>cherrystone-screenshot</command></action></keybind>
@@ -594,6 +634,9 @@ if [ -f "$tmp"/etc/xdg/openbox/rc.xml ]; then
 	    -e 's|<number>[0-9]*</number>|<number>1</number>|' \
 	    "$tmp"/etc/xdg/openbox/rc.xml |
 	awk -v keys="$tmp/tmp/cs-keys.xml" -v apps="$tmp/tmp/cs-apps.xml" '
+		# stock Super+E starts KDE'"'"'s file manager, which is not here (ours is in keys)
+		/<keybind key="W-e">/ { skip = 1 }
+		skip { if (/<\/keybind>/) skip = 0; next }
 		/<\/keyboard>/     { while ((getline l < keys) > 0) print l }
 		/<\/applications>/ { while ((getline l < apps) > 0) print l }
 		{ print }' > "$tmp"/etc/skel/.config/openbox/rc.xml
@@ -608,6 +651,7 @@ Web Browser|web-browser|cherrystone-browser
 Files|system-file-manager|pcmanfm
 Notes|accessories-text-editor|cherrystone-notes
 Calculator|accessories-calculator|cherrystone-calculator
+Clock|gnome-clocks|cherrystone-clock
 Photos|gpicview|cherrystone-photos
 Media Player|mpv|cherrystone-media
 Paint|applications-graphics|cherrystone-paint
@@ -758,7 +802,7 @@ cherry="/tmp/cherrystone-cherry.$(id -u)/pipe"
 choice="$(while IFS='|' read -r name icon cmd; do
 		printf '%s\0icon\037%s\n' "$name" "$icon"
 	done < "$apps" |
-	rofi -dmenu -i -p "" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"} ${round:+-theme-str "$round"})"
+	rofi -dmenu -i -p "" -kb-cancel "Escape,Control+g,Super_L" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"} ${round:+-theme-str "$round"})"
 [ -p "$cherry" ] && { echo shut > "$cherry" & }
 [ -n "$choice" ] || exit 0
 cmd="$(awk -F'|' -v n="$choice" '$1 == n { print $3; exit }' "$apps")"
@@ -780,6 +824,27 @@ if [ -z "$url" ]; then
 	fi
 fi
 exec cherrystone-browser "$url"
+EOF
+
+# Tapping the Super key opens the launcher; holding it for a shortcut
+# (Super+D, Super+arrows) doesn't. Openbox runs this when the key goes down,
+# so it waits to see what happens next.
+makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-superkey <<'EOF'
+#!/bin/sh
+ids="$(xinput list --short 2>/dev/null | grep 'slave  *keyboard' | grep -v 'Power Button\|Sleep Button\|Video Bus' |
+	sed 's/.*id=\([0-9]*\).*/\1/')"
+i=0
+while [ $i -lt 100 ]; do
+	down="$(for d in $ids; do xinput query-state "$d" 2>/dev/null; done | sed -n 's/.*key\[\([0-9]*\)\]=down.*/\1/p' | tr '\n' ' ')"
+	case " $down" in
+		" 133 "|" 134 "|" 115 ") ;;                # still only Super
+		*" 133 "*|*" 134 "*|*" 115 "*) exit 0 ;;   # with another key: a shortcut
+		*) break ;;                                # let go: a tap (any other key is you typing already)
+	esac
+	i=$((i + 1))
+	sleep 0.03
+done
+[ $i -lt 100 ] && exec cherrystone-launcher
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-cherry <<'EOF'
@@ -848,12 +913,8 @@ export XCURSOR_THEME=Cherrystone
 # Settings > Display > Resolution: "OUTPUT WIDTHxHEIGHT", put back at sign-in
 res="$(cat ~/.config/cherrystone/resolution 2>/dev/null)"
 [ -n "$res" ] && xrandr --output "${res%% *}" --mode "${res#* }" 2>/dev/null
-# Night light (Settings > Display): warmer colours on every screen
-if [ "$(cat ~/.config/cherrystone/nightlight 2>/dev/null)" = on ]; then
-	for o in $(xrandr --query 2>/dev/null | awk '/ connected/ { print $1 }'); do
-		xrandr --output "$o" --gamma 1:0.82:0.64 2>/dev/null
-	done
-fi
+# Night light (Settings > Display)
+[ -f ~/.config/cherrystone/nightlight ] && cherrystone-nightlight apply
 # Keyboard layout picked in setup or Settings ("us,ru": two, Alt+Shift switches)
 kb="$(cat ~/.config/cherrystone/keyboard 2>/dev/null)"
 case "$kb" in
@@ -1321,6 +1382,7 @@ else
 	edit='/^#INSTALL{$/,/^#}INSTALL$/d'
 fi
 sed -e "s#@AVATAR@#$face#" -e "$edit" /usr/share/cherrystone/shelf.tint2rc > "$d/shelf.tint2rc"
+[ "$(cherrystone-clockstyle)" = 12 ] && sed -i 's/^time1_format = .*/time1_format = %-I:%M/' "$d/shelf.tint2rc"
 [ -s ~/.config/cherrystone/accent.sed ] && sed -i -f ~/.config/cherrystone/accent.sed "$d/shelf.tint2rc"
 # Settings > Display > Size (and big screens): sizes, gaps and text times the scale
 s="${CHERRYSTONE_SCALE:-1.00}"
@@ -2168,6 +2230,19 @@ if command -v magick >/dev/null 2>&1; then
 			|| echo "warning: could not make the dark $name icon" >&2
 	done
 fi
+
+# Hindi, Bengali, Tamil and Thai letters: just the plain and bold ones (the
+# packages have every weight and width, 60 MB of them)
+for d in "$tmp"/usr/share/fonts/noto; do
+	[ -d "$d" ] || continue
+	for f in "$d"/*; do
+		case "${f##*/}" in
+			NotoSansDevanagari-Regular.*|NotoSansDevanagari-Bold.*|NotoSansBengali-Regular.*|NotoSansBengali-Bold.*|\
+			NotoSansTamil-Regular.*|NotoSansTamil-Bold.*|NotoSansThai-Regular.*|NotoSansThai-Bold.*) ;;
+			*) rm -f "$f" ;;
+		esac
+	done
+done
 
 # Flat icons (Papirus), trimmed to the main set and the sizes Cherrystone uses
 I="$tmp"/usr/share/icons
