@@ -195,8 +195,9 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, GLib, Gtk, Pango
 Gdk.set_program_class("CherryTablet")         # picom: no shadow or zoom on these
 
 ACCENT = "#d81e3c"
+sys.path.insert(0, "/usr/lib/cherrystone")
+import clockstyle                             # 12 or 24 hours
 try:                                          # Personalize > Accent colour
-    sys.path.insert(0, "/usr/lib/cherrystone")
     from accent import colour
     ACCENT = colour()
 except Exception:
@@ -442,8 +443,7 @@ def icon(names, size):
 
 
 def clock_text():
-    now = time.localtime()
-    return "%d:%02d" % (now.tm_hour % 12 or 12, now.tm_min) if US else time.strftime("%H:%M", now)
+    return clockstyle.hm(ampm=False)
 
 
 def rounded(cr, x, y, w, h, r):
@@ -1106,8 +1106,9 @@ class Start(Gtk.Window):
     # ---- using it
 
     def launch(self, action):
-        self.entry.set_text("")
         run(action)
+        # once the app covers it, so all the tiles don't flash by first
+        GLib.timeout_add(1200, lambda: self.entry.set_text("") or False)
 
     def matches(self):
         q = self.entry.get_text().strip().lower()
