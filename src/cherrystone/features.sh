@@ -410,6 +410,10 @@ cp "$src/boot/grub/disk.cfg" "$m/boot/grub/grub.cfg"
 cp "$src/boot/grub/unicode.pf2" "$m/boot/grub/" 2>/dev/null || true
 cp -r "$src/boot/grub/theme" "$m/boot/grub/" 2>/dev/null || true
 cp "$src/boot/vmlinuz" "$src/boot/initramfs" "$m/boot/"
+# start the first copy (updates put the second one in /b: selfupdate.py)
+rm -rf "$m/b"
+{ printf '# GRUB Environment Block\nslot=a\nonce=\n'; head -c 1024 /dev/zero | tr '\0' '#'; } |
+	head -c 1024 > "$m/boot/grub/grubenv"
 sync; umount "$m"
 EOF
 
