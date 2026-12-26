@@ -376,7 +376,6 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-url <<'EOF'
 case "$1" in
 	cherrystone:wifi*) exec cherrystone-wifi ;;
 	cherrystone:tiles*) exec cherrystone-tiles ;;
-	cherrystone:gallery*) exec cherrystone-gallery ;;
 	cherrystone:quick*) exec cherrystone-quick ;;
 	cherrystone:clear-history*)
 		: > "$HOME/.local/share/cherrystone/history.js"
@@ -1068,12 +1067,10 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-shortcuts <<'EOF'
 # The keyboard shortcuts list (Ctrl+Alt+/) (part of cherrystone-ui)
 exec cherrystone-ui shortcuts
 EOF
-echo "Shortcuts|preferences-desktop-keyboard-shortcuts|cherrystone-shortcuts" >> "$tmp"/usr/share/cherrystone/apps
 
-# ============================================== clock, alarms, night light
+# ============================================== clock, night light
 
 install -m 0644 "$BRAND"/../clockstyle.py "$tmp"/usr/lib/cherrystone/clockstyle.py
-[ -f "$BRAND"/alarm.wav ] && install -m 0644 "$BRAND"/alarm.wav "$tmp"/usr/share/cherrystone/alarm.wav
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-clockstyle <<'EOF'
 #!/bin/sh
 # cherrystone-clockstyle: says 12 or 24 (clockstyle.py)
@@ -1084,39 +1081,6 @@ cherrystone-home
 cherrystone-shelf >/dev/null 2>&1 &
 f="/tmp/cherrystone-widgets-$(id -u).pid"
 [ -f "$f" ] && kill -USR1 "$(cat "$f")" 2>/dev/null
-exit 0
-EOF
-
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-clock <<'EOF'
-#!/bin/sh
-# Alarms, timer and stopwatch (part of cherrystone-ui)
-exec cherrystone-ui clock "$@"
-EOF
-
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-alarm <<'EOF'
-#!/bin/sh
-# Rings, for the Clock app. Run by cherrystone-watch (and the open window).
-#   cherrystone-alarm timer            the timer ran out
-#   cherrystone-alarm alarm NAME       an alarm, now
-#   cherrystone-alarm check HH:MM DAY  any alarms for this minute (DAY: 1 is Monday)
-d=~/.config/cherrystone/clock
-case "$1" in
-timer)
-	# whoever moves the file rings, so it only rings once
-	mv "$d/timer" "$d/timer-rang" 2>/dev/null || exit 0
-	rm -f "$d/timer-rang"
-	cherrystone-ui ring timer >/dev/null 2>&1 & ;;
-alarm)
-	cherrystone-ui ring alarm "$2" >/dev/null 2>&1 & ;;
-check)
-	[ -f "$d/alarms" ] || exit 0
-	while IFS='|' read -r at days on name; do
-		[ "$at" = "$2" ] && [ "$on" = on ] || continue
-		case "$days" in ""|*"$3"*) cherrystone-ui ring alarm "$name" >/dev/null 2>&1 & ;; esac
-	done < "$d/alarms"
-	# the ones that ring once are off from now on
-	sed "s/^\($2||\)on|/\1off|/" "$d/alarms" > "$d/alarms.new" && mv "$d/alarms.new" "$d/alarms" ;;
-esac
 exit 0
 EOF
 
@@ -1165,23 +1129,15 @@ net=""; warned=""; critical_since=""; memwarned=""
 dl="$HOME/Downloads"
 list_dl() { ls -1 "$dl" 2>/dev/null | grep -v -e '\.wkdownload$' -e '\.part$' -e '\.download$' | sort; }
 dl_known="$(list_dl)"; dl_wait=""
-tick=0; minute=""; clock=~/.config/cherrystone/clock
+tick=0; minute=""
 while sleep 3; do
 	tick=$((tick + 1))
 
-	# The Clock app: a timer that's run out, a snoozed alarm, and once a
-	# minute the alarms and the evening's night light
-	if [ -d "$clock" ]; then
-		read -r end _ 2>/dev/null < "$clock/timer" && [ "${end:-0}" -gt 0 ] && [ "$(date +%s)" -ge "$end" ] &&
-			cherrystone-alarm timer
-		read -r end name 2>/dev/null < "$clock/snooze" && [ "${end:-0}" -gt 0 ] && [ "$(date +%s)" -ge "$end" ] &&
-			{ rm -f "$clock/snooze"; cherrystone-alarm alarm "$name"; }
-	fi
+	# The evening's night light, once a minute
 	now_minute="$(date +%H:%M)"
 	if [ "$now_minute" != "$minute" ]; then
 		minute="$now_minute"
 		cherrystone-nightlight tick
-		[ -s "$clock/alarms" ] && cherrystone-alarm check "$minute" "$(date +%u)"
 	fi
 
 	# Finished downloads (the browser saves them to Downloads): a popup once
@@ -1210,7 +1166,7 @@ while sleep 3; do
 		echo "$now" | while IFS= read -r d; do
 			[ -n "$d" ] || continue
 			echo "$known" | grep -qxF "$d" && continue
-			if [ -d "$media/$d/Cherrystone backup" ] && cherrystone-edition has cherrystone-backup-app; then
+			if [ -d "$media/$d/Cherrystone backup" ]; then
 				# your backup stick: offer to bring the backup up to date
 				( a="$(notify-send -a Files -i drive-removable-media -t 15000 \
 					"Your backup stick is plugged in" "Back up what's new since last time?" \
@@ -1331,43 +1287,4 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-chime <<'EOF'
 #!/bin/sh
 f=/usr/share/cherrystone/startup.wav
 [ -f "$f" ] && [ ! -f ~/.config/cherrystone/no-sound ] && exec aplay -q "$f"
-EOF
-
-# ============================================================== Stony's tips
-# Cherrystone Bloom: one tip a day from Stony, a minute after signing in,
-# until they've all been shown once. Not from the USB stick (nothing is kept
-# there, so it would be the first tip every time) and not for guests.
-# ~/.config/cherrystone/tips-off stops them. (No button on the tip: clicking
-# a notification runs its button, so closing it would turn them off.)
-makefile root:root 0644 "$tmp"/usr/share/cherrystone/tips <<'EOF'
-happy|Your apps are in the cherry menu|Press the cherry, or the Super key, and start typing an app's name. If it isn't an app, Enter searches the web.
-wink|Screenshots|Print Screen lets you pick part of the screen, a window or all of it. It's copied too, so Ctrl+V pastes it.
-cool|Every keyboard shortcut|Ctrl+Alt+/ shows them all. Ctrl+Alt+L locks the screen.
-excited|Photos from your phone|Open Phone transfer and scan the code with your phone's camera. No cable or app needed.
-thinking|Keep a copy of your files|Backup copies your files to a USB stick. Plug one in and Cherrystone asks if you want to.
-love|Widgets|Right-click the desktop to turn the clock, weather and sticky note on or off.
-happy|More apps|Add apps has Spotify, Discord, WhatsApp and more, or type in any website. Each gets a tile on the home page.
-sleepy|Battery saver|Click the clock, then Battery saver. The screen dims and things slow down a little to make the battery last.
-thinking|Too slow?|Settings > Display > Animations turns off the animations and shadows. Old computers feel quicker without them.
-cool|Your history|Ctrl+H in the browser shows the pages you've visited.
-EOF
-
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-tips <<'EOF'
-#!/bin/sh
-# Shows the next tip from Stony, at most once a day
-d=~/.config/cherrystone
-[ "$USER" = guest ] && exit 0
-grep -qw cherrystone.live /proc/cmdline && exit 0
-[ -f "$d/tips-off" ] && exit 0
-mkdir -p "$d"
-today="$(date +%F)"
-[ "$(sed -n 2p "$d/tips" 2>/dev/null)" = "$today" ] && exit 0
-n="$(sed -n 1p "$d/tips" 2>/dev/null)"
-case "$n" in ''|*[!0-9]*) n=0 ;; esac
-n=$((n + 1))
-line="$(sed -n "${n}p" /usr/share/cherrystone/tips)"
-[ -n "$line" ] || exit 0
-printf '%s\n%s\n' "$n" "$today" > "$d/tips"
-face="${line%%|*}"; rest="${line#*|}"; title="${rest%%|*}"; body="${rest#*|}"
-exec notify-send -a Stony -i "/usr/share/cherrystone/stony/stony-$face.png" -t 20000 "$title" "$body"
 EOF

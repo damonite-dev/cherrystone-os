@@ -3,8 +3,8 @@
 # sign-in screen. Installed as /usr/local/bin/cherrystone-ui:
 #   wifi | power | slider volume|brightness | password | notifications |
 #   profile | wallpaper | display | touchpad | tablet | about | shortcuts | tiles |
-#   clock [timer|stopwatch|alarms] | message TITLE HEADING TEXT
-import atexit, json, math, os, re, shutil, signal, subprocess, sys, threading, time
+#   message TITLE HEADING TEXT
+import atexit, json, os, re, shutil, signal, subprocess, sys, threading, time
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
@@ -86,10 +86,6 @@ button.pick { background: #f1f3f4; background-image: none; border: 2px solid tra
               box-shadow: none; padding: 5px 8px; }
 button.pick:hover { background: #fde4e8; }
 button.pick.on { border-color: #d81e3c; background: #ffffff; }
-.time { font-size: 38pt; font-weight: 300; }
-button.day { padding: 4px 0; min-width: 0; background: #f1f3f4; background-image: none; border: none; box-shadow: none; }
-button.day:checked { background: #d81e3c; color: #ffffff; }
-button.day:checked label { color: #ffffff; }
 button.mini { padding: 0 6px; min-height: 0; }
 .danger { background: #fde4e8; border-left: 4px solid #c5221f; border-radius: 4px; padding: 10px 14px; }
 """
@@ -974,8 +970,8 @@ def display():
     row = Gtk.Box(spacing=12)
     t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     t.pack_start(label("Animations", "bold"), False, False, 0)
-    t.pack_start(label("Windows and menus fade and slide in (with soft shadows on Cherrystone Bloom). "
-                       "Off on plain Cherrystone and old computers to keep games and videos smooth.",
+    t.pack_start(label("Windows and menus fade and slide in (with soft shadows on newer computers). "
+                       "Off on old computers to keep games and videos smooth.",
                        "small", wrap=True),
                  False, False, 0)
     row.pack_start(t, True, True, 0)
@@ -1099,8 +1095,8 @@ def tablet():
 # ------------------------------------------------------------------- browser
 
 def browser():
-    """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick (Firefox on
-    Bloom, Badwolf on plain; by memory before an edition is picked).
+    """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick (by how
+    much memory there is).
     cherrystone-browser reads ~/.config/cherrystone/browser."""
     win, box = window("Browser", "web-browser", 420)
     conf = CONF + "/browser"
@@ -1111,13 +1107,8 @@ def browser():
         mem = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemTotal:")) // 1024
     except (OSError, StopIteration, ValueError):
         mem = 0
-    ed = read("/etc/cherrystone-edition").strip()
-    if ed in ("plain", "bloom"):
-        auto = "Firefox" if ed == "bloom" else "Badwolf"
-        why = "it comes with Cherrystone Bloom" if ed == "bloom" else "it's the lighter one, for plain Cherrystone"
-    else:
-        auto = "Firefox" if mem >= 1400 else "Badwolf"
-        why = "this computer has %s of memory" % ("%.1f GB" % (mem / 1024.0) if mem else "an unknown amount")
+    auto = "Firefox" if mem >= 1400 else "Badwolf"
+    why = "this computer has %s of memory" % ("%.1f GB" % (mem / 1024.0) if mem else "an unknown amount")
     have = {"firefox": os.path.exists("/usr/bin/firefox-esr"), "badwolf": os.path.exists("/usr/bin/badwolf")}
     box.pack_start(label("Which browser opens your web pages.", "sub", wrap=True), False, False, 0)
     row = Gtk.Box(spacing=0)
@@ -1154,46 +1145,6 @@ def browser():
     box.pack_start(label("Already open browser windows keep going; new ones use your choice.", "small", wrap=True),
                    False, False, 0)
     buttons(box, button("Done", "main", win.destroy))
-    win.show_all()
-
-
-# ---------------------------------------------------------------- screenshot
-
-def screenshot():
-    win, box = window("Screenshot", "accessories-screenshot", 400)
-    box.pack_start(label("It's saved to Pictures and copied, so you can paste it right away.", "sub", wrap=True),
-                   False, False, 0)
-    pick = {"mode": "screen", "delay": 0}
-
-    def choice(title, options, key):
-        box.pack_start(label(title, "bold"), False, False, 0)
-        row = Gtk.Box(spacing=0)
-        group = None
-        for value, text in options:
-            rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
-            rb.set_mode(False)            # a row of buttons, not round dots
-            rb.get_style_context().add_class("seg")
-            group = group or rb
-            rb.set_active(pick[key] == value)
-            rb.connect("toggled", lambda b, v=value: b.get_active() and pick.__setitem__(key, v))
-            row.pack_start(rb, True, True, 0)
-        box.pack_start(row, False, False, 0)
-    choice("What to take", [("screen", "Whole screen"), ("area", "Part of it")], "mode")
-    box.pack_start(label("Part of it: drag a box, or click a window.", "small", wrap=True), False, False, 0)
-    choice("When", [(0, "Now"), (3, "In 3 seconds"), (10, "In 10 seconds")], "delay")
-    box.pack_start(label("Shortcuts: Print Screen (or Super+Shift+S) lets you pick part of the screen, a window "
-                         "or all of it. Shift+Print Screen takes the whole screen at once and Alt+Print Screen "
-                         "the window you're using.", "small", wrap=True), False, False, 0)
-
-    def take():
-        win.hide()
-
-        def go():
-            run(["cherrystone-screenshot", pick["mode"], str(pick["delay"])])
-            Gtk.main_quit()
-            return False
-        GLib.timeout_add(350, go)       # let this window get out of the picture first
-    buttons(box, button("Cancel", "plain", win.destroy), button("Take screenshot", "main", take))
     win.show_all()
 
 
@@ -1783,16 +1734,15 @@ def shortcuts():
 COLOURS = ["#3b6fd6", "#d81e3c", "#2e9e5b", "#e0a020", "#8a3bd6", "#5a5a64", "#e06a20", "#1e9ec8"]
 
 
-def tiles(title="Home page"):
+def tiles():
     """Everything about the home page's tiles in one window: add a website, pick
-    a well-known one, and rename, move or remove what's there. Add apps opens it
-    too, with Bloom's apps on top on plain Cherrystone."""
+    a well-known one, and rename, move or remove what's there."""
     single("tiles")
     mode = out("cherrystone-mode") or "full"
     path = os.path.join(CONF, "tiles-" + mode)
     if not os.path.isfile(path):
         out("cherrystone-home")                    # makes your copy of the tiles
-    win, box = window(title, "user-home", 560)
+    win, box = window("Home page", "user-home", 560)
     theme = Gtk.IconTheme.get_default()
 
     def load():
@@ -1850,13 +1800,6 @@ def tiles(title="Home page"):
     box.pack_start(err, False, False, 0)
 
     inside = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-
-    # --- plain Cherrystone: the extras from Bloom
-    if title == "Add apps" and edition() == "plain":
-        inside.pack_start(label("Cherrystone apps", "bold"), False, False, 0)
-        inside.pack_start(label("The extras from Cherrystone Bloom. They're already on this computer, so "
-                                "they don't need the internet.", "small", wrap=True), False, False, 0)
-        inside.pack_start(bloom_extras(), False, False, 0)
 
     # --- well-known ones: one click adds it, another takes it off
     def toggle(app):
@@ -1997,43 +1940,6 @@ def site_name(u):
     return (n.upper() if len(n) <= 3 else n.capitalize())[:24]
 
 
-def bloom_extras():
-    """Plain Cherrystone: Bloom's apps, to add or take away."""
-    lb = Gtk.ListBox()
-    lb.set_selection_mode(Gtk.SelectionMode.NONE)
-    lb.get_style_context().add_class("cherry")
-
-    def look(btn, on):
-        btn.set_label("✓ Added" if on else "Add")
-        ctx = btn.get_style_context()
-        ctx.remove_class("plain" if not on else "main")
-        ctx.add_class("plain" if on else "main")
-
-    def extra(cmd, btn):
-        have = read(EXTRAS).split()
-        on = cmd not in have
-        write(EXTRAS, "".join(c + "\n" for c in [c for c in have if c != cmd] + ([cmd] if on else [])))
-        if cmd == "cherrystone-widgets":
-            run(["cherrystone-edition", "menu"])
-            run(["cherrystone-widgets"] if on else ["pkill", "-f", "cherrystone-widgets"])
-        look(btn, on)
-
-    for cmd, name, what, ic in BLOOM:
-        h = Gtk.Box(spacing=12)
-        h.pack_start(icon(ic, 28), False, False, 0)
-        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        t.pack_start(label(name, "bold"), False, False, 0)
-        t.pack_start(label(what, "small", wrap=True), False, False, 0)
-        h.pack_start(t, True, True, 0)
-        b = Gtk.Button()
-        b.set_valign(Gtk.Align.CENTER)
-        b.connect("clicked", lambda _b, c=cmd: extra(c, _b))
-        look(b, cmd in read(EXTRAS).split())
-        h.pack_start(b, False, False, 0)
-        lb.add(h)
-    return lb
-
-
 # --------------------------------------------------------------------- install
 # A step-by-step installer with Stony showing the way: language, keyboard,
 # time zone, your account, the disk, a last look, then installing. The work
@@ -2098,34 +2004,12 @@ KEYBOARDS = [
 NON_LATIN = {"gr", "ru", "ua", "by", "bg", "rs", "il", "ara", "in", "th"}
 
 STEPS = [("lang", "Language"), ("kb", "Keyboard"), ("tz", "Time zone"),
-         ("account", "Account"), ("disk", "Disk"), ("edition", "Edition"), ("review", "Review")]
-# "Install for someone else (OEM)" in the stick's boot menu: only the disk and
-# the edition. The new owner does the rest, and makes their account, in the
+         ("account", "Account"), ("disk", "Disk"), ("review", "Review")]
+# "Install for someone else (OEM)" in the stick's boot menu: only the
+# disk. The new owner does the rest, and makes their account, in the
 # full-screen setup the first time it starts.
-OEM_STEPS = [("disk", "Disk"), ("edition", "Edition"), ("review", "Review")]
+OEM_STEPS = [("disk", "Disk"), ("review", "Review")]
 OEM = "cherrystone.oem" in read("/proc/cmdline").split()
-
-# Cherrystone or Cherrystone Bloom (picked in setup; plain hides these unless you add them)
-BLOOM = [("cherrystone-paint", "Paint", "Draw, and edit pictures.", "applications-graphics"),
-         ("cherrystone-media", "Media Player", "Videos and music.", "mpv multimedia-player"),
-         ("cherrystone-screenshot-app", "Screenshot", "Screenshots of part of the screen, or a window.",
-          "accessories-screenshot"),
-         ("cherrystone-phone", "Phone transfer", "Send photos from your phone with a QR code.", "phone"),
-         ("cherrystone-backup-app", "Backup", "Copy your files to a USB stick.", "drive-removable-media"),
-         ("cherrystone-widgets", "Desktop widgets", "A clock, the weather and a sticky note.",
-          "preferences-desktop")]
-EXTRAS = os.path.join(CONF, "extras")             # Bloom apps added on plain Cherrystone
-
-
-def edition():
-    return "plain" if read("/etc/cherrystone-edition").strip() == "plain" else "bloom"
-
-
-def memory_mb():
-    for l in read("/proc/meminfo").splitlines():
-        if l.startswith("MemTotal:"):
-            return int(l.split()[1]) // 1024
-    return 0
 
 INSTALL_STEPS = [  # the "# message" lines cherrystone-install prints, and Stony's mood
     ("Preparing the disk", "thinking", "Clearing a space for Cherrystone."),
@@ -2662,36 +2546,7 @@ def install_steps(found):
     p.pack_start(warn, False, False, 0)
     stack.add_named(p, "disk")
 
-    # ---- 6. Cherrystone or Cherrystone Bloom
-    st["edition"] = "plain" if 0 < memory_mb() < 1500 else "bloom"
-    eds = listbox()
-    for ed, text, sub, rec in (
-            ("plain", "Cherrystone",
-             "A light browser, files, notes, photos and settings. No animations, so it's the quickest one.",
-             "Recommended for older computers"),
-            ("bloom", "Cherrystone Bloom",
-             "Firefox, so every site works. Animations, soft shadows and tips from Stony. Plus Paint, "
-             "a media player, a snipping tool, phone transfer, backup and desktop widgets.",
-             "Recommended for newer computers")):
-        row = Gtk.ListBoxRow()
-        row.edition = ed
-        h = Gtk.Box(spacing=12)
-        h.pack_start(picture(STONY % ("happy" if ed == "plain" else "love"), 40), False, False, 0)
-        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        t.pack_start(label(text, "bold"), False, False, 0)
-        t.pack_start(label(sub, "small", wrap=True), False, False, 0)
-        t.pack_start(label(rec, "small", "bold"), False, False, 0)
-        h.pack_start(t, True, True, 0)
-        row.add(h)
-        eds.add(row)
-    eds.connect("row-selected", lambda lb, row: row and st.update(edition=row.edition))
-    p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    p.pack_start(eds, False, False, 0)
-    p.pack_start(label("With Cherrystone you can still add any of the Bloom apps later, in Add apps.",
-                       "small", wrap=True), False, False, 0)
-    stack.add_named(p, "edition")
-
-    # ---- 7. review
+    # ---- 6. review
     review = Gtk.Grid(column_spacing=14, row_spacing=3)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     p.pack_start(review, False, False, 0)
@@ -2711,8 +2566,7 @@ def install_steps(found):
                 ("Password", "Yes" if pw1.get_text() else "None", "account"),
                 ("Computer name", host.get_text().strip(), "account"),
                 ("Sign in automatically", "Yes" if auto.get_active() else "No", "account"),
-                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), "disk"),
-                ("Edition", "Cherrystone Bloom" if st["edition"] == "bloom" else "Cherrystone", "edition")]
+                ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), "disk")]
         rows = [r for r in rows if r[2] in step_names]
         if OEM:
             rows.append(("Account", "Made by the new owner the first time it starts", "review"))
@@ -2773,8 +2627,6 @@ def install_steps(found):
                             "make it one you'll remember!"),
         "disk": ("surprised", "Careful now. I'm going to wipe this disk completely clean, so make "
                               "sure there's nothing on it you still need."),
-        "edition": ("thinking", "Just the essentials, or everything? On an older computer, plain "
-                                "Cherrystone feels quicker."),
         "review": ("cool", "Here's everything. Nothing happens until you press Install, "
                            "so take your time."),
     }
@@ -2793,7 +2645,7 @@ def install_steps(found):
         stony_says(*SAYS[name])
         title.set_text({"lang": "Pick your language", "kb": "Pick your keyboard",
                         "tz": "Where are you?", "account": "Make your account",
-                        "disk": "Where should Cherrystone go?", "edition": "Cherrystone or Cherrystone Bloom?",
+                        "disk": "Where should Cherrystone go?",
                         "review": "Ready to install"}[name])
         back.set_visible(i > 0)
         nextb.set_label("Install" if name == "review" else "Next")
@@ -2812,8 +2664,6 @@ def install_steps(found):
         elif name == "disk":
             if not drives.get_selected_row():
                 drives.select_row(drives.get_row_at_index(0))
-        elif name == "edition":
-            select(eds, lambda r: r.edition == st["edition"])
         elif name == "review":
             fill_review()
             GLib.idle_add(lambda: nextb.grab_focus() and False)
@@ -2877,9 +2727,9 @@ def install_steps(found):
             ("lang", st["lang"][0]), ("keyboard", st["kb"]), ("timezone", st["tz"]),
             ("name", full.get_text().strip()), ("user", user.get_text().strip()),
             ("host", host.get_text().strip()), ("autologin", "1" if auto.get_active() else "0"),
-            ("password", pw1.get_text()), ("edition", st["edition"])))
+            ("password", pw1.get_text())))
         if OEM:
-            settings = "edition=%s\noem=1\n" % st["edition"]
+            settings = "oem=1\n"
         cmd = os.environ.get("CHERRYSTONE_INSTALL_CMD")   # for trying the screens out
         cmd = cmd.split() if cmd else ["doas", "/usr/local/sbin/cherrystone-install"]
         proc = subprocess.Popen(cmd + [st["disk"]["dev"]], stdin=subprocess.PIPE,
@@ -3444,351 +3294,13 @@ GALLERY = [
 USER_APPS = os.path.join(CONF, "apps-user")       # the launcher's extra entries
 
 
-# --------------------------------------------------------------------- clock
-# Alarms, a timer and a stopwatch. The window only writes down when to ring
-# (CLOCK/alarms and CLOCK/timer); cherrystone-watch does the ringing, so
-# the window can be closed and nothing waits in memory.
-CLOCK = os.path.join(CONF, "clock")
-DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-
-
-def load_alarms():
-    """[time "07:30", days "12345" or "" for once, "on"/"off", name]"""
-    return [l.split("|", 3) for l in read(CLOCK + "/alarms").splitlines()
-            if re.match(r"\d\d:\d\d\|[1-7]*\|(on|off)\|", l)]
-
-
-def clock(start="timer"):
-    # already open: bring that one up (its stopwatch may be going)
-    pidf = "/tmp/cherrystone-clock.%d" % os.getuid()
-    try:
-        pid = int(read(pidf))
-        if "cherrystone-ui" in read("/proc/%d/cmdline" % pid).replace("\0", " "):
-            os.kill(pid, signal.SIGUSR1)
-            return False
-    except (OSError, ValueError):
-        pass
-    write(pidf, str(os.getpid()))
-    atexit.register(lambda: os.path.exists(pidf) and os.remove(pidf))
-    twelve = clockstyle.twelve()
-    win, box = window("Clock", "gnome-clocks", 400)
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
-                         lambda: win.present_with_time(Gtk.get_current_event_time()) or True)
-    stack = Gtk.Stack(vhomogeneous=False)
-    tabs = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.FILL, homogeneous=True)
-    box.pack_start(tabs, False, False, 0)
-    box.pack_start(stack, True, True, 0)
-
-    def page(name, title):
-        p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        stack.add_titled(p, name, title)
-        return p
-
-    # --- timer
-    tm = page("timer", "Timer")
-    left = label("", "time", xalign=0.5)
-    tm.pack_start(left, False, False, 6)
-    spins = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
-    fields = []
-    for text, top, first in (("hours", 23, 0), ("minutes", 59, 5), ("seconds", 59, 0)):
-        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        sp = Gtk.SpinButton.new_with_range(0, top, 1)
-        sp.set_value(first)
-        sp.set_width_chars(3)
-        sp.set_activates_default(True)
-        v.pack_start(sp, False, False, 0)
-        v.pack_start(label(text, "small", xalign=0.5), False, False, 0)
-        spins.pack_start(v, False, False, 0)
-        fields.append(sp)
-    tm.pack_start(spins, False, False, 0)
-    quick = Gtk.Box(spacing=8, homogeneous=True)
-    for m in (1, 5, 10, 25):
-        quick.pack_start(button("%d min" % m, "plain", lambda m=m: start_timer(m * 60)), True, True, 0)
-    tm.pack_start(quick, False, False, 0)
-    tb = Gtk.Box(spacing=8, homogeneous=True)
-    go, pause = button("Start", "main"), button("Pause", "plain")
-    tb.pack_start(pause, True, True, 0)
-    tb.pack_start(go, True, True, 0)
-    tm.pack_start(tb, False, False, 0)
-    TIMER, PAUSED = CLOCK + "/timer", CLOCK + "/timer-paused"
-
-    def number(path):
-        try:
-            return float(read(path))
-        except ValueError:
-            return None
-
-    def forget(path):
-        if os.path.exists(path):
-            os.remove(path)
-
-    def start_timer(seconds):
-        if seconds > 0:
-            forget(PAUSED)
-            write(TIMER, "%d\n" % math.ceil(time.time() + seconds))
-        tick()
-
-    def go_clicked(*_):
-        if number(TIMER) or number(PAUSED):        # Cancel
-            forget(TIMER)
-            forget(PAUSED)
-            tick()
-        else:
-            for sp in fields:
-                sp.update()                        # what's typed but not entered yet
-            h, m, sec = (sp.get_value_as_int() for sp in fields)
-            start_timer(h * 3600 + m * 60 + sec)
-
-    def pause_clicked(*_):
-        end, held = number(TIMER), number(PAUSED)
-        if held:
-            start_timer(held)
-        elif end:
-            forget(TIMER)
-            write(PAUSED, "%.1f\n" % max(1, end - time.time()))
-        tick()
-    go.connect("clicked", go_clicked)
-    pause.connect("clicked", pause_clicked)
-
-    # --- stopwatch
-    sw = page("stopwatch", "Stopwatch")
-    big = label("0:00.0", "time", xalign=0.5)
-    sw.pack_start(big, False, False, 6)
-    sb = Gtk.Box(spacing=8, homogeneous=True)
-    lap, run_b = button("Lap", "plain"), button("Start", "main")
-    sb.pack_start(lap, True, True, 0)
-    sb.pack_start(run_b, True, True, 0)
-    sw.pack_start(sb, False, False, 0)
-    laps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-    lsc = Gtk.ScrolledWindow()
-    lsc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    lsc.set_size_request(-1, 150)
-    lsc.add(laps)
-    sw.pack_start(lsc, True, True, 0)
-    watch = {"from": None, "sofar": 0.0, "lap": 0.0, "id": 0}
-
-    def elapsed():
-        return watch["sofar"] + (time.monotonic() - watch["from"] if watch["from"] is not None else 0)
-
-    def split(sec):
-        tenths = int(sec * 10)
-        h, m, rest = tenths // 36000, tenths // 600 % 60, tenths % 600
-        return ("%d:%02d" % (h, m) if h else "%d" % m) + ":%02d.%d" % (rest // 10, rest % 10)
-
-    def turn():
-        big.set_text(split(elapsed()))
-        return True
-
-    def run_clicked(*_):
-        if watch["from"] is None:
-            watch["from"] = time.monotonic()
-            watch["id"] = GLib.timeout_add(100, turn)
-        else:
-            watch["sofar"], watch["from"] = elapsed(), None
-            GLib.source_remove(watch["id"])
-        going = watch["from"] is not None
-        run_b.set_label("Stop" if going else "Start")
-        lap.set_label("Lap" if going else "Reset")
-        turn()
-
-    def lap_clicked(*_):
-        if watch["from"] is None:                  # Reset
-            watch.update(sofar=0.0, lap=0.0)
-            for c in laps.get_children():
-                laps.remove(c)
-            lap.set_label("Lap")
-            turn()
-            return
-        now = elapsed()
-        n = len(laps.get_children()) + 1
-        line = Gtk.Box()
-        line.pack_start(label("Lap %d" % n, "sub"), True, True, 0)
-        line.pack_end(label(split(now - watch["lap"])), False, False, 0)
-        watch["lap"] = now
-        laps.pack_start(line, False, False, 0)
-        laps.reorder_child(line, 0)
-        line.show_all()
-    run_b.connect("clicked", run_clicked)
-    lap.connect("clicked", lap_clicked)
-
-    # --- alarms
-    al = page("alarms", "Alarms")
-    alist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    asc = Gtk.ScrolledWindow()
-    asc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-    asc.set_size_request(-1, 150)
-    asc.add(alist)
-    al.pack_start(asc, True, True, 0)
-
-    def store(alarms):
-        write(CLOCK + "/alarms", "".join("|".join(a) + "\n" for a in alarms))
-
-    def change(i, field, value):
-        alarms = load_alarms()
-        if i < len(alarms):
-            alarms[i][field] = value
-            store(alarms)
-
-    def show_alarms():
-        for c in alist.get_children():
-            alist.remove(c)
-        alarms = load_alarms()
-        if not alarms:
-            alist.pack_start(label("No alarms yet.", "sub"), False, False, 0)
-        for i, (at, days, on, name) in enumerate(alarms):
-            r = Gtk.Box(spacing=10)
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            h, m = int(at[:2]), int(at[3:])
-            v.pack_start(label(clockstyle.text(h, m), "head"), False, False, 0)
-            when = ("Once" if not days else "Every day" if len(days) == 7 else
-                    "Weekdays" if days == "12345" else "Weekends" if days == "67" else
-                    " ".join(DAYS[int(d) - 1] for d in days))
-            v.pack_start(label(when + (" · " + name if name else ""), "small"), False, False, 0)
-            r.pack_start(v, True, True, 0)
-            rm = button("", "icon", lambda i=i: (store([a for j, a in enumerate(load_alarms()) if j != i]),
-                                                 show_alarms()))
-            rm.remove(rm.get_child()) if rm.get_child() else None
-            rm.add(icon("edit-delete-symbolic list-remove-symbolic", 16))
-            rm.set_tooltip_text("Delete this alarm")
-            rm.set_valign(Gtk.Align.CENTER)
-            r.pack_end(rm, False, False, 0)
-            s = Gtk.Switch()
-            s.set_valign(Gtk.Align.CENTER)
-            s.set_active(on == "on")
-            s.connect("notify::active", lambda s, _p, i=i: change(i, 2, "on" if s.get_active() else "off"))
-            r.pack_end(s, False, False, 0)
-            alist.pack_start(r, False, False, 0)
-        alist.show_all()
-
-    new = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    tline = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
-    hour = Gtk.SpinButton.new_with_range(1 if twelve else 0, 12 if twelve else 23, 1)
-    minute = Gtk.SpinButton.new_with_range(0, 59, 1)
-    for sp in (hour, minute):
-        sp.set_width_chars(2)
-        sp.set_wrap(True)
-        sp.set_numeric(True)
-    hour.set_value(7)
-    minute.connect("output", lambda sp: sp.set_text("%02d" % sp.get_value_as_int()) or True)
-    minute.set_text("00")
-    ampm = Gtk.ComboBoxText()
-    ampm.append_text("am")
-    ampm.append_text("pm")
-    ampm.set_active(0)
-    what = Gtk.Entry(placeholder_text="Name (if you want)")
-    what.set_max_length(30)
-    what.set_width_chars(10)
-    for w in [hour, label(":"), minute] + ([ampm] if twelve else []):
-        tline.pack_start(w, False, False, 0)
-    new.pack_start(tline, False, False, 0)
-    new.pack_start(what, False, False, 0)
-    dline = Gtk.Box(spacing=4, homogeneous=True)
-    days = []
-    for d in DAYS:
-        t = Gtk.ToggleButton(label=d)
-        t.get_style_context().add_class("day")
-        dline.pack_start(t, True, True, 0)
-        days.append(t)
-    new.pack_start(dline, False, False, 0)
-    new.pack_start(label("Pick days to repeat it, or none to ring once.", "small"), False, False, 0)
-
-    def add_alarm(*_):
-        hour.update()
-        minute.update()
-        h = hour.get_value_as_int()
-        if twelve:
-            h = h % 12 + (12 if ampm.get_active() == 1 else 0)
-        name = re.sub(r"[|<>&]", "", what.get_text()).strip()
-        store(load_alarms() + [["%02d:%02d" % (h, minute.get_value_as_int()),
-                                "".join(str(i + 1) for i, t in enumerate(days) if t.get_active()), "on", name]])
-        what.set_text("")
-        for t in days:
-            t.set_active(False)
-        show_alarms()
-    what.connect("activate", add_alarm)
-    new.pack_start(button("Add alarm", "main", add_alarm), False, False, 0)
-    al.pack_start(new, False, False, 0)
-    al.pack_start(label("Alarms and timers only ring while the computer is on and awake.", "small", wrap=True),
-                  False, False, 0)
-
-    def tick():
-        end, held = number(TIMER), number(PAUSED)
-        sec = held if held else (end - time.time() if end else 0)
-        busy = bool(held or end)
-        if busy:
-            n = max(0, math.ceil(sec))
-            left.set_text(("%d:%02d" % (n // 3600, n // 60 % 60) if n >= 3600 else "%d" % (n // 60)) + ":%02d" % (n % 60))
-        left.set_visible(busy)
-        spins.set_visible(not busy)
-        quick.set_visible(not busy)
-        pause.set_visible(busy)
-        pause.set_label("Resume" if held else "Pause")
-        go.set_label("Cancel" if busy else "Start")
-        if end and end <= time.time():             # ring on time, even if the watcher is a moment late
-            run(["cherrystone-alarm", "timer"])
-        return True
-
-    show_alarms()
-    win.show_all()
-    if start in ("timer", "stopwatch", "alarms"):
-        stack.set_visible_child_name(start)
-    tick()
-    GLib.timeout_add(250, tick)
-
-
-def ring():
-    """cherrystone-alarm shows this: what's ringing, and Stop. It rings for a minute."""
-    kind = sys.argv[2] if len(sys.argv) > 2 else "timer"
-    name = sys.argv[3] if len(sys.argv) > 3 else ""
-    win, box = window("Timer" if kind == "timer" else "Alarm", "gnome-clocks", 320,
-                      "Time's up!" if kind == "timer" else name or "Alarm")
-    win.set_keep_above(True)
-    win.stick()
-    if kind != "timer":
-        box.pack_start(label(clockstyle.hm(), "time", xalign=0.5), False, False, 0)
-    sound = {"p": None, "until": time.time() + 60}
-
-    def play():
-        if time.time() > sound["until"]:
-            return False
-        if sound["p"] is None or sound["p"].poll() is not None:
-            try:
-                sound["p"] = subprocess.Popen(["aplay", "-q", "/usr/share/cherrystone/alarm.wav"],
-                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError:
-                return False
-        return True
-
-    def quiet(*_):
-        sound["until"] = 0
-        if sound["p"] is not None and sound["p"].poll() is None:
-            sound["p"].terminate()
-    win.connect("destroy", quiet)
-
-    def snooze():
-        write(CLOCK + "/snooze", "%d %s\n" % (time.time() + 300, name))
-        win.destroy()
-    items = [button("Stop", "main", win.destroy)]
-    if kind != "timer":
-        items.insert(0, button("5 more minutes", "plain", snooze))
-    buttons(box, *items)
-    play()
-    GLib.timeout_add(1500, play)
-    win.show_all()
-    win.present()
-
-
-def gallery():
-    tiles("Add apps")
-
-
 SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": notifications,
            "profile": profile, "wallpaper": wallpaper, "display": display, "touchpad": touchpad,
            "tablet": tablet,
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
-           "gallery": gallery, "clock": lambda: clock(sys.argv[2] if len(sys.argv) > 2 else "timer"), "ring": ring, "battery": battery,
-           "screenshot": screenshot, "backup": backup, "phone": phone, "browser": browser}
+           "battery": battery,
+           "backup": backup, "phone": phone, "browser": browser}
 
 # Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
 _DARK = [('#f8eef0', '#26262a'), ('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]

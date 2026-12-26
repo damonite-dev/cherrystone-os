@@ -55,8 +55,7 @@ stops it opening by itself.)
   password under it, **Browse as Guest** and **Shut down** along the bottom, the time and battery in
   the top-right corner, on your wallpaper. A guest's session runs in RAM and is thrown away when they sign out, even when your
   stuff is being saved. Sign out from the power button, quick settings or the right-click menu.
-- **Tour:** the first time you sign in, a note points to a short tour (**Tour** in the
-  launcher).
+- **Tour:** the first time you sign in, the home page links to a short tour.
 - **Home page** (also every new tab): "Good morning, *your name*", the date, a search box and big tiles for web apps (Gmail, YouTube,
   Docs, Drive, Calendar, Maps, News, Wikipedia). Add, rename, move and remove them with
   **Add or change tiles** on the page (or Settings > Home page), or click the star in the browser. When you're offline it says so, with a
@@ -79,11 +78,9 @@ stops it opening by itself.)
 - **Quick settings** (click the clock): Wi-Fi, Bluetooth, volume and brightness sliders,
   notifications, battery saver (on computers with a battery), Settings, Lock, Sign out, Restart,
   Shut down.
-- **Clock:** alarms, a timer and a stopwatch. The window only writes down when to ring; the session
-  watcher (`cherrystone-watch`) does the ringing, so it can be closed.
-- **Other apps,** when you need them: Files, Notes, Calculator, Photos, Videos and Music, Paint,
-  Screenshot, Phone transfer and Backup. Switch
-  between them and the browser with Alt+Tab or the side bar. Terminal and Task Manager are hidden
+- **Start menu apps:** the browser, Files, Notes, Phone transfer and Settings, then YouTube, Gmail,
+  Docs, Wikipedia and any popular sites you add to the home page. Pictures, videos and songs open from Files. Backup is in Settings >
+  Advanced. Switch between windows with Alt+Tab or the side bar. Terminal and Task Manager are hidden
   unless you turn on **Settings > Advanced > Advanced tools** (off by default).
 - **Welcome screen:** keyboard layout and time zone. It shows at every start until your stuff is saved.
 - **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, size of everything, a second screen),
@@ -112,7 +109,7 @@ stops it opening by itself.)
   awake, and nothing sleeps while more than 1.5 GB is free. Off in Settings > Battery and memory.
 - **Snipping tool** (Print Screen or Super+Shift+S): the screen freezes and dims, and a bar at the
   top picks **Part of it** (drag a box), **Window** (click one) or **Whole screen**. Esc cancels.
-  The **Screenshot** app (launcher) does the same after 3 or 10 seconds. Every screenshot is saved
+  Every screenshot is saved
   to Pictures > Screenshots and copied, so Ctrl+V pastes it.
 - **Media Player:** a plain window with big controls under the video (play/pause, the time bar,
   back/on 10 seconds, volume, full screen). Click the video to pause, double-click for full screen;
@@ -153,7 +150,7 @@ clean for every person. No website or server needed.
 - **Walked away?** After the idle time, a 30-second warning shows, then it
   starts over on the start page. Sound playing (a video) counts as someone
   being there.
-- **Locked down:** Add apps, Phone transfer, Backup, Install, Advanced tools and
+- **Locked down:** Phone transfer, Backup, Install, Advanced tools and
   the Terminal are hidden. Staff change the settings from Settings > Classroom
   mode with the PIN.
 - **Start Page Maker:** an offline page (`/usr/share/cherrystone/startpage-maker.html`)
@@ -180,7 +177,7 @@ kinds:
 
 - **Full screen:** one app at a time, over the whole screen. Drag from the left edge for an
   L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
-  cherry, which opens a full-screen Start. Settings, Calculator, Notes, Paint, Media Player and the
+  cherry, which opens a full-screen Start. Settings, Notes, Media Player and the
   other Cherrystone apps get bigger buttons and fill the screen.
 - **Windows:** the normal desktop with taller title bars, so windows are easy to drag.
 
@@ -200,7 +197,7 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
-- **Backup** (launcher, or Settings > Advanced): copies Documents, Pictures, Music, Videos,
+- **Backup** (Settings > Advanced): copies Documents, Pictures, Music, Videos,
   Downloads, Desktop and your settings to a "Cherrystone backup" folder on any USB stick, without
   erasing it. Later backups only copy what's new. **Get my files back** copies them home again,
   after a reset or on another computer. Plugging the backup stick in offers to back up.
@@ -235,8 +232,8 @@ Keys:
   the shortcut list, the session watcher (offline, battery, USB), Bluetooth, startup sound.
 - `extras2.sh`: Reset, the sign-in clock, the tour, touchpad settings,
   wallpapers and the shutdown sound.
-- `extras3.sh`: the browser's error and history pages, Notes, Calculator and the update check.
-- `extras4.sh` (new in 0.5): battery saver, Screenshot, Backup, Phone transfer
+- `extras3.sh`: the browser's error and history pages, Notes and the update check.
+- `extras4.sh` (new in 0.5): battery saver, Backup, Phone transfer
   and the new wallpapers (`wallpapers.py`). The tab saver is in
   `badwolf-cherrystone.patch`.
 - `mkiso.sh`: the build. Installs the packages into a directory, applies the config, compresses it

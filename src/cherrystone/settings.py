@@ -123,21 +123,6 @@ EVERYDAY = [
     ("Browser", "web-browser firefox", "cherrystone-ui browser"),
     ("About", "help-about dialog-information", "cherrystone-about"),
 ]
-def has_app(cmd):
-    """False for a Bloom app on plain Cherrystone that you haven't added (Add apps)."""
-    def lines(path):
-        try:
-            with open(path) as f:
-                return [l.strip() for l in f]
-        except OSError:
-            return []
-    if lines("/etc/cherrystone-edition")[:1] != ["plain"]:
-        return True
-    if cmd not in lines("/usr/share/cherrystone/bloom-apps"):
-        return True
-    return cmd in lines(os.path.expanduser("~/.config/cherrystone/extras"))
-
-
 def classroom():
     # Settings stays on top of other windows, so it closes and lets the
     # Classroom setup (and the Start Page Maker it opens) have the screen
@@ -177,7 +162,6 @@ def settings(start):
     stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
 
     def page(title, sub, items, back):
-        items = [i for i in items if has_app(i[2])]       # plain Cherrystone: Bloom apps you didn't add
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         box.set_border_width(22)
         top = Gtk.Box(spacing=8)
@@ -422,7 +406,6 @@ def quick():
         if touch.mode() == "off" and touch.has_touchscreen() else []) + [
         round_button("Night light", "night-light-symbolic weather-clear-night-symbolic", "cherrystone-nightlight toggle",
                      warm, shut),
-        round_button("Clock", "alarm-symbolic", "cherrystone-clock", False, shut),
         round_button("Settings", "emblem-system-symbolic", "cherrystone-settings", False, shut),
     ]):
         row.attach(w, i % 4, i // 4, 1, 1)

@@ -45,15 +45,12 @@ window.fit switch slider { min-width: 26px; min-height: 26px; }
 window.fit entry { min-height: 40px; }
 window.fit textview { font-size: 15pt; }
 window.fit textview text { font-size: 15pt; }
-window.fit.calc button { font-size: 24pt; }
-window.fit.calc .screen { font-size: 44pt; }
 """
 
 
-def fit(win, fill=False, back=True):
+def fit(win, back=True):
     """Make win (with its contents already added) right for the mode you're in.
-    fill: the contents stretch over the whole screen (the Calculator's keys)
-    instead of staying in the middle. back=False: no arrow, just the bigger
+    back=False: no arrow, just the bigger
     text and buttons, for apps that already fill their window."""
     if mode() != "full":
         return False
@@ -76,15 +73,12 @@ def fit(win, fill=False, back=True):
     # (not while a window can't be closed, like halfway through installing)
     arrow.connect("clicked", lambda *_: win.get_deletable() and win.close())
     page.pack_start(arrow, False, False, 0)
-    if fill:
-        page.pack_start(inside, True, True, 0)
-    else:
-        inside.set_halign(Gtk.Align.CENTER)
-        inside.set_valign(Gtk.Align.START)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        scroll.add(inside)
-        page.pack_start(scroll, True, True, 0)
+    inside.set_halign(Gtk.Align.CENTER)
+    inside.set_valign(Gtk.Align.START)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    scroll.add(inside)
+    page.pack_start(scroll, True, True, 0)
     win.add(page)
     win.set_resizable(True)
     # its size if you go to window mode while it's open
