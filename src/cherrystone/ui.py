@@ -76,6 +76,15 @@ button, list.cherry row, flowbox flowboxchild { transition: background-color 150
 button label, button image { transition: none; -gtk-icon-transform: none; }
 button.main:active { background: #8e0f26; }
 button.plain:active, button.round:active, button.icon:active, list.cherry row:active { background: #f9c9d2; }
+/* setup: a big card in the middle of a dark screen, like the first-start setup
+   (welcome.py), with Stony on the left */
+window.setup { background: #1d0a10; }
+.setup .setupcard { background: #ffffff; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45); }
+.setup .side { background: alpha(#d81e3c, 0.1); }
+.setup .side .brand { color: #d81e3c; font-size: 13pt; font-weight: 300; }
+.setup .title { font-size: 25.5pt; }
+.setup.tiny .title { font-size: 16pt; }
+.setup .setupcard .sub { font-size: 10.5pt; }
 /* the installer: step bars, Stony's speech, the "will be erased" box */
 .dot { min-height: 4px; border-radius: 100px; background: #dadce0; }
 .dot.on { background: #d81e3c; }
@@ -189,6 +198,69 @@ def window(title, icon_name="cherrystone", width=440, heading=None):
     win.add(box)
     touch.fit(win)                                 # tablet mode: fills the screen
     return win, box
+
+
+def setup_window(title, width):
+    """For installing: a big card that has the whole screen to itself, with
+    Stony on its left. Returns the window, the box for what goes in it (the
+    title is in there already, like in window()), and mood(name), which
+    changes Stony's face. In tablet mode it's a normal window and mood is
+    None: the on-screen keyboard needs its part of the screen."""
+    if touch.mode() != "off":
+        return window(title, "cherrystone", width) + (None,)
+    win = Gtk.Window(title=title)
+    win.set_icon_name("cherrystone")
+    win.get_style_context().add_class("setup")
+    win.connect("destroy", Gtk.main_quit)
+    d = Gdk.Display.get_default()
+    g = (d.get_primary_monitor() or d.get_monitor(0)).get_geometry()
+    # as big as fits, up to 980 x 600; on a small screen Stony gets less room,
+    # and on a 640 x 480 one the card is the whole screen, without Stony
+    tiny = g.width < 760
+    cw, ch = (g.width, g.height) if tiny else (min(g.width - 64, 980), min(g.height - 48, 600))
+    sw = cw * 34 // 100 if cw > 800 else 150
+
+    class Card(Gtk.Box):
+        # exactly this size, however big a page would like to be
+        def do_get_preferred_width(self):
+            return cw, cw
+
+        def do_get_preferred_height(self):
+            return ch, ch
+
+        def do_get_preferred_height_for_width(self, _width):
+            return ch, ch
+    card = Card(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+    card.get_style_context().add_class("setupcard")
+    side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    side.get_style_context().add_class("side")
+    side.set_size_request(sw, -1)
+    face = Gtk.Image()
+    side.pack_start(face, True, True, 0)
+    brand = label("Cherrystone", "brand", xalign=0.5)
+    brand.set_margin_bottom(24)
+    side.pack_end(brand, False, False, 0)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    box.set_border_width(28 if ch > 560 else 20)
+    box.pack_start(label(title, "title", wrap=True), False, False, 0)
+    if tiny:
+        win.get_style_context().add_class("tiny")
+    else:
+        card.pack_start(side, False, False, 0)
+    card.pack_start(box, True, True, 0)
+    win.add(card)
+    win.set_default_size(g.width, g.height)
+    win.fullscreen()
+
+    def mood(name):
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file((STONY % name).replace("-small", ""))
+            n = 2 if sw > 200 else 1                  # whole steps, so the pixels stay square
+            face.set_from_pixbuf(pb.scale_simple(pb.get_width() * n, pb.get_height() * n,
+                                                 GdkPixbuf.InterpType.NEAREST))
+        except GLib.Error:
+            pass
+    return win, box, mood
 
 
 def buttons(box, *items):
@@ -2272,7 +2344,7 @@ def installed_copies():
 def upgrade_or_fresh(have, fresh):
     """Setup's first question when Cherrystone is already installed."""
     R = ["doas", "/usr/local/sbin/cherrystone-recover"]
-    win, add, show = flow("Install Cherrystone", "cherrystone", 520)
+    win, add, show = flow("Install Cherrystone", "cherrystone", 520, setup=True)
     st = {"dev": have[0][0], "pw": "", "busy": False}
 
     lb = Gtk.ListBox()
@@ -2311,10 +2383,9 @@ def upgrade_or_fresh(have, fresh):
     add("working", "happy", step, prog,
         label("Keep the computer plugged in, and leave the USB stick in.", "small", wrap=True))
     res_text = label("", "sub", wrap=True)
-    res = add("result", "cool", res_text,
-              bar(button("Close", "plain", win.destroy),
-                  button("Restart", "main", lambda: run(["cherrystone-power", "restart"]))))
-    res_pic = res.get_children()[0]
+    add("result", "cool", res_text,
+        bar(button("Close", "plain", win.destroy),
+            button("Restart", "main", lambda: run(["cherrystone-power", "restart"]))))
 
     def check_pw():
         p = subprocess.run(R + ["check", st["dev"]], input=pw_entry.get_text() + "\n", text=True,
@@ -2356,20 +2427,18 @@ def upgrade_or_fresh(have, fresh):
             if good:
                 res_text.set_text("Press Restart, and take out the USB stick when the screen goes dark. "
                                   "Everything you had is still there.")
-                res_pic.set_from_file(STONY % "cool")
                 show("result", "Upgraded")
             else:
                 res_text.set_text((errs[0] if errs else "Something went wrong.") +
                                   " Your files weren't touched.")
-                res_pic.set_from_file(STONY % "sad")
-                show("result", "The upgrade didn't finish")
+                show("result", "The upgrade didn't finish", "sad")
             return False
         in_thread(work, done)
 
     def picked(_lb, row):
         if row.action == "fresh":
-            win.hide()          # (destroying it would quit: it's the app's window)
             fresh()
+            win.hide()          # (destroying it would quit: it's the app's window)
         elif ok(R + ["haspass", st["dev"]]):
             pw_entry.set_text("")
             pw_err.set_text("")
@@ -2420,7 +2489,7 @@ def install_steps(found):
     if st["tz"] == "UTC":
         st["tz"] = lang0[4]
 
-    win, box = window("Install for someone else" if OEM else "Install Cherrystone", "cherrystone", 560)
+    win, box, side_mood = setup_window("Install for someone else" if OEM else "Install Cherrystone", 560)
     title = box.get_children()[0]
 
     # Step indicator: a bar per step, then "Step 2 of 6: Keyboard"
@@ -2443,21 +2512,32 @@ def install_steps(found):
     talk = Gtk.Box(spacing=12)
     face = Gtk.Image()
     face.set_valign(Gtk.Align.START)
-    said = label("", "bubble", wrap=True)
+    said = label("", "sub" if side_mood else "bubble", wrap=True)
     said.set_max_width_chars(52)
     said.set_hexpand(True)
-    talk.pack_start(face, False, False, 0)
+    if not side_mood:                          # full screen: Stony is already on the left
+        talk.pack_start(face, False, False, 0)
     talk.pack_start(said, True, True, 0)
     box.pack_start(talk, False, False, 0)
-    box.reorder_child(talk, 1)
+    box.reorder_child(talk, 2 if side_mood else 1)
 
     def stony_says(mood, text):
-        face.set_from_file(STONY % mood)
+        side_mood(mood) if side_mood else face.set_from_file(STONY % mood)
         said.set_text(text)
+
+    def snug():
+        if not side_mood:
+            win.resize(1, 1)
 
     stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=150)
     stack.set_vhomogeneous(False)
-    box.pack_start(stack, True, True, 0)
+    if side_mood:                              # a page too tall for a small screen scrolls
+        fits = Gtk.ScrolledWindow()
+        fits.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        fits.add(stack)
+        box.pack_start(fits, True, True, 0)
+    else:
+        box.pack_start(stack, True, True, 0)
     back = button("Back", "plain", lambda: go(-1))
     nextb = button("Next", "main", lambda: go(1))
     nav = buttons(box, back, nextb)
@@ -2532,9 +2612,9 @@ def install_steps(found):
                          if "," in row.kb else "")
     kbs.connect("row-selected", kb_picked)
     tryit = Gtk.Entry()
-    tryit.set_placeholder_text("Type here to try it")
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     p.pack_start(scroller(kbs, 170), True, True, 0)
+    p.pack_start(label("Try it here", "small"), False, False, 0)
     p.pack_start(tryit, False, False, 0)
     p.pack_start(kb_note, False, False, 0)
     stack.add_named(p, "kb")
@@ -2802,7 +2882,7 @@ def install_steps(found):
             fill_review()
             GLib.idle_add(lambda: nextb.grab_focus() and False)
         stack.set_visible_child_name(name)
-        win.resize(1, 1)
+        snug()
 
     def jump(i):
         show_step(i)
@@ -2826,7 +2906,7 @@ def install_steps(found):
         for c in nav.get_children():
             nav.remove(c)
         stack.set_visible_child_name(page)
-        win.resize(1, 1)
+        snug()
 
     # The bar glides to each new number instead of jumping
     def tick():
@@ -2947,34 +3027,53 @@ def install_steps(found):
 
 # ------------------------------------------------------------ shared: flows
 
-def flow(title, icon_name="cherrystone", width=460):
+def flow(title, icon_name="cherrystone", width=460, setup=False):
     """A window whose pages cross-fade (pick, confirm, working, done...).
-    Returns win, add(name, mood, *widgets), show(name, heading)."""
-    win, box = window(title, icon_name, width)
+    Returns win, add(name, mood, *widgets), show(name, heading, mood=None).
+    setup: it gets the whole screen, like the installer."""
+    if setup:
+        win, box, side_mood = setup_window(title, width)
+    else:
+        (win, box), side_mood = window(title, icon_name, width), None
     heading = box.get_children()[0]
     stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=200)
     stack.set_vhomogeneous(False)
     box.pack_start(stack, True, True, 0)
+    pages = {}                                     # name: (Stony's mood, the picture)
 
     def add(name, mood, *widgets):
         p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        if mood:
-            p.pack_start(stony(mood), False, False, 0)
+        pages[name] = (mood, stony(mood) if mood and not side_mood else None)
+        if pages[name][1]:
+            p.pack_start(pages[name][1], False, False, 0)
         for w in widgets:
-            p.pack_start(w, False, False, 0)
+            if side_mood and w is widgets[-1] and isinstance(w, ButtonBar):
+                p.pack_end(w, False, False, 0)             # at the bottom of the card
+            else:
+                p.pack_start(w, False, False, 0)
         stack.add_named(p, name)
         return p
 
-    def show(name, text):
+    def show(name, text, mood=None):
         heading.set_text(text)
+        mood, pic = mood or pages[name][0], pages[name][1]
+        if side_mood and mood:
+            side_mood(mood)
+        elif pic:
+            pic.set_from_file(STONY % mood)
         stack.set_visible_child_name(name)
-        win.resize(1, 1)
+        if not side_mood:
+            win.resize(1, 1)
     return win, add, show
+
+
+class ButtonBar(Gtk.Box):
+    pass
 
 
 def bar(*items):
     """A row of buttons, right-aligned (for inside a flow page)."""
-    row = Gtk.Box(spacing=8)
+    row = ButtonBar(spacing=8)
     for b in reversed(items):
         row.pack_end(b, False, False, 0)
     return row
