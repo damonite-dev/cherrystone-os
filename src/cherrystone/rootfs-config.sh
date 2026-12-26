@@ -151,56 +151,17 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-mode <<'EOF'
 echo normal
 EOF
 
-# Cherrystone or Cherrystone Bloom, picked in setup. Plain hides the Bloom apps
-# (bloom-apps) unless you added them in Add apps (~/.config/cherrystone/extras).
-#   cherrystone-edition            plain or bloom
-#   cherrystone-edition has CMD    exit 0 if that app is on for you
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-edition <<'EOF'
-#!/bin/sh
-e="$(cat /etc/cherrystone-edition 2>/dev/null)"
-[ "$e" = plain ] || e=bloom            # the USB stick and installs from before 1.0 are Bloom
-case "$1" in
-has)
-	[ "$e" = bloom ] && exit 0
-	grep -qxF "$2" /usr/share/cherrystone/bloom-apps 2>/dev/null || exit 0
-	grep -qxF "$2" ~/.config/cherrystone/extras 2>/dev/null
-	exit ;;
-menu)	# plain: the desktop's right-click menu without the widget items, unless you added widgets
-	[ "$e" = plain ] || exit 0
-	m=~/.config/openbox/menu.xml
-	mkdir -p ~/.config/openbox
-	if cherrystone-edition has cherrystone-widgets; then cat /etc/skel/.config/openbox/menu.xml
-	else grep -v cherrystone-widgets /etc/skel/.config/openbox/menu.xml; fi > "$m.new"
-	if cmp -s "$m.new" "$m"; then rm -f "$m.new"
-	else mv "$m.new" "$m"; [ -n "$DISPLAY" ] && openbox --reconfigure 2>/dev/null; fi
-	exit 0 ;;
-esac
-echo "$e"
-EOF
-# the Bloom apps, by their command (the launcher, Add apps and the rest check it)
-mkdir -p "$tmp"/usr/share/cherrystone
-makefile root:root 0644 "$tmp"/usr/share/cherrystone/bloom-apps <<'EOF'
-cherrystone-paint
-cherrystone-media
-cherrystone-screenshot-app
-cherrystone-phone
-cherrystone-backup-app
-cherrystone-widgets
-EOF
-
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-browser <<'EOF'
 #!/bin/sh
-# Opens a browser window: Firefox on Cherrystone Bloom, Badwolf (much
-# lighter) on plain Cherrystone. From the USB stick, before setup has picked
-# an edition, Firefox needs 1.5 GB of memory or more. ~/.config/cherrystone/browser
-# ("firefox" or "badwolf") picks one by hand. Each falls back to the other.
+# Opens a browser window: Firefox with 1.5 GB of memory or more, Badwolf (much
+# lighter) with less. ~/.config/cherrystone/browser ("firefox" or "badwolf")
+# picks one by hand. Each falls back to the other.
 # With --keep it reopens the browser whenever it is closed (kiosk style).
 mem="$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)"
 case "$(cat ~/.config/cherrystone/browser 2>/dev/null)" in
 	firefox) browsers="firefox-esr badwolf" ;;
 	badwolf) browsers="badwolf firefox-esr" ;;
-	*)	ed="$(cat /etc/cherrystone-edition 2>/dev/null)"
-		if [ "$ed" = bloom ] || { [ -z "$ed" ] && [ "$(cherrystone-mode)" != lite ] && [ "${mem:-0}" -ge 1400 ]; }; then
+	*)	if [ "$(cherrystone-mode)" != lite ] && [ "${mem:-0}" -ge 1400 ]; then
 			browsers="firefox-esr badwolf"
 		else
 			browsers="badwolf firefox-esr"
@@ -508,8 +469,8 @@ EOF
 # Animations (picom): windows grow in and fade, the launcher and the side
 # bar popups slide out of the bar, notifications slide in from the right, and
 # the side bar slides in after you sign in. No shadows or blur here: this one is
-# for plain Cherrystone and old computers. Bloom uses picom-bloom.conf (made
-# from this one below), which adds soft shadows. (No corner-radius:
+# for old computers. The rest use picom-shadows.conf (made from this one
+# below), which adds soft shadows. (No corner-radius:
 # the start menu, the popups and the notifications round their own corners.)
 # use-damage stays off, even if it would be faster: with it (picom 13, xrender),
 # windows are left half drawn after others move, open or close, whatever else
@@ -564,7 +525,7 @@ rules = (
     animations = (); fade = false; }
 );
 EOF
-# Bloom: the same, plus soft shadows (not on the shelf, the desktop, the
+# The same, plus soft shadows (not on the shelf, the desktop, the
 # sign-in screen, the snipping tool's dimmed screen or anything full screen)
 sed -e 's/^shadow = false;$/shadow = true;\
 shadow-radius = 18;\
@@ -574,18 +535,18 @@ shadow-opacity = 0.28;\
 shadow-color = "#12050a";/' \
     -e "s/^rules = ($/rules = (\\
   { match = \"class_g = 'Tint2' || class_g = 'CherryTablet' || class_g = 'CherrySignin' || class_g = 'CherrySnip' || window_type = 'desktop' || window_type = 'dock' || fullscreen\"; shadow = false; },/" \
-    "$tmp"/etc/xdg/picom.conf > "$tmp"/etc/xdg/picom-bloom.conf
-chmod 0644 "$tmp"/etc/xdg/picom-bloom.conf
-grep -q '^shadow = true;' "$tmp"/etc/xdg/picom-bloom.conf && grep -q "class_g = 'Tint2' ||" "$tmp"/etc/xdg/picom-bloom.conf ||
-	{ echo "error: picom-bloom.conf didn't come out right" >&2; exit 1; }
+    "$tmp"/etc/xdg/picom.conf > "$tmp"/etc/xdg/picom-shadows.conf
+chmod 0644 "$tmp"/etc/xdg/picom-shadows.conf
+grep -q '^shadow = true;' "$tmp"/etc/xdg/picom-shadows.conf && grep -q "class_g = 'Tint2' ||" "$tmp"/etc/xdg/picom-shadows.conf ||
+	{ echo "error: picom-shadows.conf didn't come out right" >&2; exit 1; }
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-picom <<'EOF'
 #!/bin/sh
-# Starts the animations (picom) if they aren't running: with soft shadows on
-# Cherrystone Bloom, without on plain Cherrystone
+# Starts the animations (picom) if they aren't running: with soft shadows,
+# but not on old computers
 pgrep -x picom >/dev/null && exit 0
-conf=/etc/xdg/picom.conf
-[ "$(cherrystone-edition)" = bloom ] && conf=/etc/xdg/picom-bloom.conf
+conf=/etc/xdg/picom-shadows.conf
+[ -n "$CHERRYSTONE_OLD_PC" ] && conf=/etc/xdg/picom.conf
 exec picom -b --config "$conf"
 EOF
 
@@ -650,16 +611,8 @@ makefile root:root 0644 "$tmp"/usr/share/cherrystone/apps <<'EOF'
 Web Browser|web-browser|cherrystone-browser
 Files|system-file-manager|pcmanfm
 Notes|accessories-text-editor|cherrystone-notes
-Calculator|accessories-calculator|cherrystone-calculator
-Clock|gnome-clocks|cherrystone-clock
-Photos|gpicview|cherrystone-photos
-Media Player|mpv|cherrystone-media
-Paint|applications-graphics|cherrystone-paint
-Screenshot|accessories-screenshot|cherrystone-screenshot-app
 Phone transfer|phone|cherrystone-phone
-Backup|drive-removable-media|cherrystone-backup-app
 Settings|preferences-system|cherrystone-settings
-Add apps|system-software-install|cherrystone-gallery
 EOF
 
 # Linux tools, shown only after Settings > Advanced > Advanced tools (like the
@@ -741,20 +694,13 @@ if [ "$1" != --list ]; then
 	pkill -x rofi && exit 0
 fi
 apps="/tmp/cherrystone-apps.$(id -u)"
-if [ "$(cherrystone-edition)" = bloom ]; then
-	cat /usr/share/cherrystone/apps > "$apps"
-else                                   # plain: Bloom apps only if you added them
-	while IFS= read -r l; do
-		cherrystone-edition has "${l##*|}" && printf '%s\n' "$l"
-	done < /usr/share/cherrystone/apps > "$apps"
-fi
+cat /usr/share/cherrystone/apps > "$apps"
 # Install is only for the USB stick
 grep -qw cherrystone.live /proc/cmdline || sed -i '/|cherrystone-installer$/d' "$apps"
-# Classroom/Library mode: nothing to add or install, nothing to copy off
-[ -n "$CHERRYSTONE_CLASSROOM" ] && sed -i -e '/|cherrystone-gallery$/d' -e '/|cherrystone-phone$/d' \
-	-e '/|cherrystone-backup-app$/d' -e '/|cherrystone-installer$/d' "$apps"
+# Classroom/Library mode: nothing to install, nothing to copy off
+[ -n "$CHERRYSTONE_CLASSROOM" ] && sed -i -e '/|cherrystone-phone$/d' -e '/|cherrystone-installer$/d' "$apps"
 [ -f ~/.config/cherrystone/linux-apps ] && cat /usr/share/cherrystone/apps-linux >> "$apps"
-# web apps added in Add apps
+# web apps added on the home page (Popular)
 [ -f ~/.config/cherrystone/apps-user ] && cat ~/.config/cherrystone/apps-user >> "$apps"
 [ "$1" = --list ] && exec cat "$apps"
 # "Good evening, Sam" at the top
@@ -1019,13 +965,12 @@ else
 fi
 cherrystone-touchpad apply &
 # Animations: Settings > Display turns them on or off. Until you choose,
-# they're on with Cherrystone Bloom and off with plain Cherrystone (and on
-# old computers, where every moving thing, like games, videos and scrolling,
-# would pay for them).
+# they're on, except on old computers, where every moving thing, like games,
+# videos and scrolling, would pay for them.
 anim="$(cat ~/.config/cherrystone/animations 2>/dev/null)"
 [ -f ~/.config/cherrystone/no-animations ] && anim=off
 if [ -z "$anim" ]; then
-	if [ -n "$CHERRYSTONE_OLD_PC" ] || [ "$(cherrystone-edition)" = plain ]; then anim=off; else anim=on; fi
+	if [ -n "$CHERRYSTONE_OLD_PC" ]; then anim=off; else anim=on; fi
 fi
 [ "$anim" = on ] && cherrystone-picom
 # Get the browser ready while you sign in (just its files read into memory:
@@ -1056,15 +1001,13 @@ cherrystone-home
 # choose, on, except on old computers.
 wg="$(cat ~/.config/cherrystone/widgets 2>/dev/null)"
 [ -n "$wg" ] || { [ -n "$CHERRYSTONE_OLD_PC" ] && wg=off || wg=on; }
-[ "$wg" = on ] && cherrystone-edition has cherrystone-widgets && cherrystone-widgets &
+[ "$wg" = on ] && cherrystone-widgets &
 # Tablet mode: the keyboard waits for you to tap a text box, and holding your
 # finger still is a right click
 if [ "$(cherrystone-tablet status)" != off ]; then
 	cherrystone-keyboard wait &
 	cherrystone-press &
 fi
-# plain Cherrystone: no widget items in the right-click menu unless you added them
-cherrystone-edition menu
 # The browser opens after signing in (after the welcome screen, the first
 # time). ~/.config/cherrystone/open-browser saying "off" stops that. The
 # welcome screen only shows until it has been answered once (which is every
@@ -1100,8 +1043,6 @@ fi
  pcmanfm --daemon-mode &
  cherrystone-watch &
  ls /sys/class/bluetooth/hci* >/dev/null 2>&1 && blueman-applet &
- # Cherrystone Bloom: a tip from Stony, once a day
- [ "$(cherrystone-edition)" = bloom ] && (sleep 50; cherrystone-tips) &
  wait) &
 if [ -n "$CHERRYSTONE_CLASSROOM" ]; then
 	# Start over after a few minutes with nobody here (a warning first)
@@ -1650,8 +1591,7 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-screenshot <<'EOF'
 # cherrystone-screenshot done FILE   (a picture from the snipping tool)
 # Print Screen (or Super+Shift+S) opens the snipping tool (snip.py): part of
 # the screen, a window or all of it. Shift+Print Screen: the whole screen at
-# once. Alt+Print Screen: the window you're using. The Screenshot app
-# (cherrystone-ui screenshot) picks these with a timer. Saved to Pictures
+# once. Alt+Print Screen: the window you're using. Saved to Pictures
 # and copied, so Ctrl+V pastes it right away.
 mkdir -p "$HOME/Pictures/Screenshots"
 f="$HOME/Pictures/Screenshots/Screenshot $(date '+%Y-%m-%d %H.%M.%S').png"
@@ -1762,8 +1702,8 @@ install -m 0755 "$BRAND"/../tablet.py "$tmp"/usr/local/bin/cherrystone-tablet
 install -m 0755 "$BRAND"/../press.py "$tmp"/usr/local/bin/cherrystone-press
 install -m 0644 "$BRAND"/../touch.py "$tmp"/usr/lib/cherrystone/touch.py
 # Photos: pick a picture when opened without one (pick.py). Media Player:
-# a simple window with big controls around mpv (media.py). Paint, a small
-# drawing app
+# a simple window with big controls around mpv (media.py). Neither is in the
+# launcher: they open from Files (and Photos from tablet mode's Start).
 install -m 0755 "$BRAND"/../pick.py "$tmp"/usr/local/bin/cherrystone-photos
 install -m 0755 "$BRAND"/../media.py "$tmp"/usr/local/bin/cherrystone-media
 # Videos and songs opened from Files play in it too
@@ -1777,7 +1717,6 @@ Icon=mpv
 NoDisplay=true
 MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;video/3gpp;audio/mpeg;audio/mp4;audio/x-m4a;audio/ogg;audio/flac;audio/x-flac;audio/wav;audio/x-wav;audio/aac;audio/opus;audio/webm;
 EOF
-install -m 0755 "$BRAND"/../paint.py "$tmp"/usr/local/bin/cherrystone-paint
 # Desktop widgets: clock, weather, sticky note
 install -m 0755 "$BRAND"/../widgets.py "$tmp"/usr/local/bin/cherrystone-widgets
 # Start Page Maker (Classroom/Library mode): one offline page that makes the
@@ -1821,26 +1760,6 @@ title=${media-title}
 windowcontrols=no
 timecode_color=#E8334F
 EOF
-makefile root:root 0644 "$tmp"/usr/share/applications/cherrystone-paint.desktop <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Paint
-Comment=Draw a picture
-Exec=cherrystone-paint
-Icon=applications-graphics
-Categories=Graphics;
-EOF
-
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-gallery <<'EOF'
-#!/bin/sh
-# Add apps: popular web apps as home page tiles (part of cherrystone-ui)
-if [ -n "$CHERRYSTONE_CLASSROOM" ]; then
-	notify-send -i cherrystone "Add apps is off" "This computer is in Classroom mode."
-	exit 0
-fi
-exec cherrystone-ui gallery
-EOF
-
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-about <<'EOF'
 #!/bin/sh
 # Settings > About (part of cherrystone-ui)
@@ -2107,7 +2026,7 @@ makefile root:root 0644 "$tmp"/etc/xdg/fastfetch/config.jsonc <<'EOF'
     {
       "type": "command",
       "key": "System",
-      "text": "r=$(tr - ' ' < /etc/cherrystone-release); [ \"$(cherrystone-edition 2>/dev/null)\" = bloom ] && r=\"$r, Bloom\"; echo \"Cherrystone $r\""
+      "text": "echo \"Cherrystone $(tr - ' ' < /etc/cherrystone-release)\""
     },
     { "type": "host", "key": "Computer" },
     { "type": "kernel", "key": "Linux" },
@@ -2397,7 +2316,7 @@ done
 # shutdown sound
 . "$(dirname "$0")/extras2.sh"
 . "$(dirname "$0")/extras3.sh"
-# New in 0.5: battery saver, Screenshot, Backup, Phone transfer, wallpapers
+# New in 0.5: battery saver, Backup, Phone transfer, wallpapers
 . "$(dirname "$0")/extras4.sh"
 
 # doas reads /etc/doas.d in name order and the last rule that matches wins.

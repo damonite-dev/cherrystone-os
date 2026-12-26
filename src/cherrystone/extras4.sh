@@ -1,6 +1,6 @@
 #!/bin/sh
 # Cherrystone extras, part 4 (sourced by rootfs-config.sh, same $tmp, $BRAND
-# and helpers): what's new in 0.5. Battery saver, the Screenshot app,
+# and helpers): what's new in 0.5. Battery saver,
 # Backup to USB, Phone transfer and the new wallpapers.
 # (The tab saver is in the browser: badwolf-cherrystone.patch.)
 
@@ -175,13 +175,6 @@ makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-phone <<'EOF'
 exec cherrystone-ui phone
 EOF
 
-# ======================================================= Screenshot app
-
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-screenshot-app <<'EOF'
-#!/bin/sh
-exec cherrystone-ui screenshot
-EOF
-
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-backup-app <<'EOF'
 #!/bin/sh
 exec cherrystone-ui backup
@@ -267,13 +260,7 @@ fi
 # ======================================================= snipping tool
 # Print Screen: the screen freezes and dims, and a bar at the top picks part
 # of it, a window or the whole screen (snip.py)
-install -m 0755 "$BRAND"/../snip.py "$tmp"/usr/local/bin/cherrystone-snip-tool
-# Plain Cherrystone without the Screenshot app: Print Screen saves the whole screen
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-snip <<'EOF'
-#!/bin/sh
-cherrystone-edition has cherrystone-screenshot-app || exec cherrystone-screenshot screen
-exec cherrystone-snip-tool "$@"
-EOF
+install -m 0755 "$BRAND"/../snip.py "$tmp"/usr/local/bin/cherrystone-snip
 
 # ========================================================== new wallpapers
 

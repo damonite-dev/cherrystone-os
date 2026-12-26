@@ -1013,7 +1013,7 @@ class Start(Gtk.Window):
         if w:
             first.append(self.live(w[0], w[1], ["cherrystone-browser", "https://www.google.com/search?q=weather"]))
         apps = self.apps()
-        pb = self.photo() if any(c == "cherrystone-photos" for _, _, c in apps) else None
+        pb = self.photo()
         if pb:
             b = Gtk.Button()
             b.get_style_context().add_class("tile")
@@ -1026,7 +1026,6 @@ class Start(Gtk.Window):
             b.words, b.launch = "photos", "cherrystone-photos"
             b.again = lambda: self.tile("Photos", "gpicview", "cherrystone-photos")[0]
             first.append((b, 2, 2))
-            apps = [a for a in apps if a[2] != "cherrystone-photos"]
         groups.append(("Today", first))
         have = {n for n, _, _ in apps}
         web = [self.tile(n, i, c) for n, i, c in self.web() if n not in have]
@@ -1038,7 +1037,8 @@ class Start(Gtk.Window):
         self.row.set_margin_start(side)
         self.row.set_margin_end(side)
         self.row.set_valign(Gtk.Align.START)
-        used = hello.get_preferred_height()[1] + px(24 + 24 + 34 + 56)
+        top.show_all()                         # (hidden widgets have no height)
+        used = top.get_preferred_height()[1] + px(24 + 24 + 34 + 38)
         rows = max(2, min(5 if sw > sh else 10, (sh - used + GAP) // (CELL + GAP)))
         for title, tiles in groups:
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=px(10))

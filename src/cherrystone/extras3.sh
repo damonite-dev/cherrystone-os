@@ -1,7 +1,7 @@
 #!/bin/sh
 # Cherrystone extras, part 3 (sourced by rootfs-config.sh, same $tmp and
-# helpers): the browser's "can't reach this page" and history pages, the
-# Notes and Calculator apps, and the update check.
+# helpers): the browser's "can't reach this page" and history pages,
+# Notes, and the update check.
 
 mkdir -p "$tmp"/usr/share/cherrystone
 
@@ -71,7 +71,6 @@ window.CHERRY_HIDDEN = true;
     for (var x = 0; x < 12; x++)
       if (rows[y][x] !== ".") { sg.fillStyle = col[rows[y][x]]; sg.fillRect(x, y, 1, 1); }
 })();
-// @CHERRY-RUN@
 EOF
 cat "$BRAND"/../games/cherry-run.js
 cat <<'EOF'
@@ -93,19 +92,8 @@ cat <<'EOF'
 </script>
 </body></html>
 EOF
-} > "$tmp"/usr/share/cherrystone/error-bloom.html
-# Plain Cherrystone: the same page without Cherry Run. At start-up
-# cherrystone-edition.start points /run/cherrystone-error.html at one of them.
-awk '{ print } /^\/\/ @CHERRY-RUN@/ { exit }' "$tmp"/usr/share/cherrystone/error-bloom.html \
-	> "$tmp"/usr/share/cherrystone/error-plain.html
-printf '</script>\n</body></html>\n' >> "$tmp"/usr/share/cherrystone/error-plain.html
-chmod 0644 "$tmp"/usr/share/cherrystone/error-bloom.html "$tmp"/usr/share/cherrystone/error-plain.html
-ln -sf /run/cherrystone-error.html "$tmp"/usr/share/cherrystone/error.html
-mkdir -p "$tmp"/etc/local.d
-makefile root:root 0755 "$tmp"/etc/local.d/cherrystone-edition.start <<'EOF'
-#!/bin/sh
-ln -sf "/usr/share/cherrystone/error-$(/usr/local/bin/cherrystone-edition).html" /run/cherrystone-error.html
-EOF
+} > "$tmp"/usr/share/cherrystone/error.html
+chmod 0644 "$tmp"/usr/share/cherrystone/error.html
 
 # ------------------------------------------------------- browser: history
 # Ctrl+H. The browser adds each page you visit to history.js next to this
@@ -429,209 +417,6 @@ except Exception:
     p.load_from_data(_accent(CSS))
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
 Notes().show_all()
-Gtk.main()
-EOF
-
-# ------------------------------------------------------------- Calculator
-makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-calculator <<'EOF'
-#!/usr/bin/env python3
-import ast, operator, os, re
-import gi
-gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk, Pango
-
-CSS = b"""
-window { background: #ffffff; }
-.screen { font-size: 30px; color: #202124; padding: 10px 6px; }
-.prev { font-size: 12px; color: #5f6368; }
-button { background: #f1f3f4; background-image: none; border: none; border-radius: 4px;
-         font-size: 17px; min-height: 46px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); color: #202124; }
-button:hover { background: #fde4e8; }
-button.op { background: #fde4e8; color: #b3122f; }
-button.eq { background: #d81e3c; color: #ffffff; }
-button.eq label { color: #ffffff; }
-"""
-OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-       ast.Div: operator.truediv, ast.Mod: operator.mod, ast.Pow: operator.pow}
-
-
-def calc(node):
-    if isinstance(node, ast.Expression):
-        return calc(node.body)
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        return node.value
-    if isinstance(node, ast.BinOp) and type(node.op) in OPS:
-        a, b = calc(node.left), calc(node.right)
-        if isinstance(node.op, ast.Pow) and (abs(b) > 1000 or abs(a) > 1e15):
-            a = float(a)                   # not thousands of digits
-        return OPS[type(node.op)](a, b)
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
-        v = calc(node.operand)
-        return -v if isinstance(node.op, ast.USub) else v
-    raise ValueError
-
-
-def ready(text):
-    """What's typed, as Python: 50% is 0.5, 007 is 7, 2(3) is 2*3."""
-    t = text.replace("^", "**").replace(",", ".")
-    t = re.sub(r"(?<![\d.])0+(?=\d)", "", t)
-    t = re.sub(r"(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|\))%", r"\1/100", t)
-    t = re.sub(r"(?<=[\d.)])\(|(?<=\))(?=[\d.])", lambda m: "*" + m.group(), t)
-    return t + ")" * (t.count("(") - t.count(")"))
-
-
-def nice(v):
-    if isinstance(v, complex) or v != v or v in (float("inf"), float("-inf")):
-        raise ValueError
-    if isinstance(v, int) and abs(v) >= 10 ** 15:
-        v = float(v)                       # 1e+20, so it fits
-    if isinstance(v, float):
-        if v.is_integer() and abs(v) < 1e15:
-            return str(int(v))
-        return ("%.10g" % v)
-    return str(v)
-
-
-win = Gtk.Window(title="Calculator")
-win.set_icon_name("accessories-calculator")
-win.set_resizable(False)
-win.connect("destroy", Gtk.main_quit)
-box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-box.set_border_width(14)
-prev = Gtk.Label(xalign=1)
-prev.get_style_context().add_class("prev")
-screen = Gtk.Label(label="0", xalign=1)
-screen.get_style_context().add_class("screen")
-screen.set_selectable(True)
-for lb in (prev, screen):                  # a long sum doesn't stretch the window: you see its end
-    lb.set_ellipsize(Pango.EllipsizeMode.START)
-    lb.set_max_width_chars(1)
-    lb.set_hexpand(True)
-box.pack_start(prev, False, False, 0)
-box.pack_start(screen, False, False, 0)
-expr = [""]
-done = [False]                             # the screen shows an answer: a digit starts a new sum
-
-
-def update():
-    screen.set_text(expr[0].replace("*", "×").replace("/", "÷") or "0")
-
-
-def press(k):
-    answer, done[0] = done[0], False
-    if k == "C":
-        expr[0] = ""
-        prev.set_text("")
-    elif k == "⌫":
-        expr[0] = "" if answer else expr[0][:-1]
-    elif k == "=":
-        if not expr[0]:
-            return
-        try:
-            r = nice(calc(ast.parse(ready(expr[0]), mode="eval")))
-            prev.set_text(screen.get_text() + " =")
-            expr[0] = r
-            done[0] = True
-        except ZeroDivisionError:
-            prev.set_text("Can't divide by zero")
-        except OverflowError:
-            prev.set_text("That's too big")
-        except Exception:
-            prev.set_text("That doesn't add up")
-    else:
-        if answer and (k.isdigit() or k in ".("):
-            expr[0] = ""
-        expr[0] += {"×": "*", "÷": "/", "−": "-", ",": "."}.get(k, k)
-    update()
-
-
-grid = Gtk.Grid(row_spacing=8, column_spacing=8, column_homogeneous=True)
-keys = ["C", "(", ")", "÷",
-        "7", "8", "9", "×",
-        "4", "5", "6", "−",
-        "1", "2", "3", "+",
-        "0", ".", "⌫", "="]
-for i, k in enumerate(keys):
-    b = Gtk.Button(label=k)
-    b.set_size_request(64, -1)
-    if k in "÷×−+":
-        b.get_style_context().add_class("op")
-    if k == "=":
-        b.get_style_context().add_class("eq")
-    b.connect("clicked", lambda _b, k=k: press(k))
-    b.set_can_focus(False)
-    grid.attach(b, i % 4, i // 4, 1, 1)
-box.pack_start(grid, False, False, 0)
-
-
-clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-
-
-def key(w, e):
-    ch = e.string
-    if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or ch == "=":
-        press("=")
-    elif e.keyval == Gdk.KEY_BackSpace:
-        press("⌫")
-    elif e.keyval == Gdk.KEY_Escape or ch in ("c", "C"):
-        press("C")
-    elif e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_c, Gdk.KEY_C):
-        clip.set_text(expr[0] or "0", -1)
-    elif e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_v, Gdk.KEY_V):
-        for c in (clip.wait_for_text() or "").strip()[:60].replace("×", "*").replace("÷", "/"):
-            if c in "0123456789.+-*/()%^":
-                press(c)
-    elif ch and ch in "0123456789.,+-*/()%^":
-        press(ch)
-    else:
-        return False
-    return True
-
-
-win.connect("key-press-event", key)
-# Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
-import re
-_DARK = [('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]
-
-
-try:                                       # Personalize > Accent colour
-    import sys as _sys
-    _sys.path.insert(0, "/usr/lib/cherrystone")
-    from accent import accent as _accent
-except Exception:
-    def _accent(css):
-        return css
-
-
-def _darken(css):
-    if open(os.path.expanduser("~/.config/cherrystone/theme")).read().strip() != "dark":
-        return css
-    s = css.decode()
-    s = re.sub(r"(?<![-.\w])color: #ffffff", "color: @KEEPWHITE@", s)
-    for i, (a, _) in enumerate(_DARK):
-        s = re.sub(a, "@C%d@" % i, s, flags=re.I)
-    for i, (_, b) in enumerate(_DARK):
-        s = s.replace("@C%d@" % i, b)
-    return s.replace("@KEEPWHITE@", "#ffffff").encode()
-
-
-p = Gtk.CssProvider()
-try:
-    p.load_from_data(_accent(_darken(CSS)))
-except Exception:
-    p.load_from_data(_accent(CSS))
-Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-win.add(box)
-# tablet mode: the keys fill the screen
-_sys.path.insert(0, "/usr/lib/cherrystone")
-import touch
-if touch.fit(win, fill=True):
-    win.get_style_context().add_class("calc")
-    box.set_child_packing(grid, True, True, 0, Gtk.PackType.START)
-    grid.set_row_homogeneous(True)
-win.show_all()
-screen.select_region(0, 0)          # don't open with the number highlighted
-win.set_focus(None)
 Gtk.main()
 EOF
 
