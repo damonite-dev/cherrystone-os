@@ -208,8 +208,9 @@ kernel for touch, which Cherrystone doesn't have. The screen doesn't turn by its
 ## Keeping your stuff
 Running from a USB stick, Cherrystone forgets everything when it shuts down, unless:
 - **Install to disk** (Settings): erases a disk in the computer and installs Cherrystone on it. It
-  starts faster and keeps settings, Wi-Fi passwords and files automatically. BIOS computers only for
-  now (that includes most PCs from before about 2012).
+  starts faster and keeps settings, Wi-Fi passwords and files automatically. It gets the whole screen
+  while it works, and it starts on both older (BIOS) and newer (UEFI) computers. In tablet mode it's a
+  window, so the on-screen keyboard has room.
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
