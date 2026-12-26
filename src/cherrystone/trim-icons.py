@@ -1,8 +1,8 @@
 # Trims the Papirus icon theme (about 200 MB) to what this system can show.
 # Papirus has icons for thousands of programs Cherrystone doesn't have, and
 # every folder in about 25 colours. Kept: app icons whose name appears in a
-# .desktop file or in Cherrystone's own scripts (that includes the Add apps
-# gallery), the standard generic names, everything that isn't an app or a
+# .desktop file or in Cherrystone's own scripts (that includes the
+# home page's popular sites), the standard generic names, everything that isn't an app or a
 # folder colour, and whatever a kept icon links to.
 # Run inside the system image by mkiso.sh, before the icon cache is made.
 import os

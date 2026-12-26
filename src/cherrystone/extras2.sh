@@ -71,8 +71,6 @@ a.go { display: inline-block; margin-top: 18px; background: #d81e3c; color: #fff
 <img src="file:///usr/share/cherrystone/stony/stony-love-small.png" alt="" style="width:36px;height:auto;image-rendering:pixelated;vertical-align:-10px;margin-left:12px"></p>
 </div></body></html>
 EOF
-echo "Tour|help-browser|cherrystone-browser file:///usr/share/cherrystone/tour.html" \
-	>> "$tmp"/usr/share/cherrystone/apps
 
 # ============================================================ touchpad
 
