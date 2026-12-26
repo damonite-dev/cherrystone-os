@@ -392,6 +392,9 @@ repair)
 	if ! extlinux --install "$t/boot/syslinux" >/dev/null 2>&1; then
 		umount "$t"; die "couldn't fix the boot loader"
 	fi
+	# back to one copy of the system, the fresh one (selfupdate.py makes the other)
+	extlinux --clear-once "$t/boot/syslinux" >/dev/null 2>&1
+	rm -rf "$t/b" "$t/update"
 	dd if=/usr/share/syslinux/mbr.bin of="$disk" bs=440 count=1 conv=notrunc 2>/dev/null
 	# UEFI computers start from the CHERRYBOOT partition: fresh files there too
 	esp="$(blkid -t LABEL=CHERRYBOOT -o device 2>/dev/null | grep "^$disk" | head -n1)"

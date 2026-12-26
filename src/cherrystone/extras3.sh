@@ -424,60 +424,44 @@ EOF
 # Settings > About > Check for updates, and once per start-up (quietly).
 # New versions are GitHub releases, named like v0.4-beta. Each build knows
 # its version (/etc/cherrystone-release, from VERSION in the source), and a
-# release with a higher number is newer. (Builds from before 0.3 don't have
-# that file: for them, a release published more than 3 days after the build
-# date counts as newer.)
+# release with a higher number is newer. selfupdate.py looks for one, and an
+# installed Cherrystone downloads it and puts it in by itself (Settings >
+# Updates). The USB stick can't: it says to write a new one.
+install -m 0755 "$BRAND"/../selfupdate.py "$tmp"/usr/local/sbin/cherrystone-selfupdate
+cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-selfupdate
+permit nopass guest as root cmd /usr/local/sbin/cherrystone-selfupdate args good
+EOF
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-update <<'EOF'
 #!/bin/sh
-# cherrystone-update [--quiet]: is there a newer Cherrystone?
-REPO=damonite-dev/cherrystone-os
-PAGE="https://github.com/$REPO/releases"
-mine="$(head -n1 /etc/cherrystone-release 2>/dev/null)"
-built="$(cat /etc/cherrystone-version 2>/dev/null | tr -dc 0-9)"
-json="$(wget -q -T 15 -U cherrystone-update -O - "https://api.github.com/repos/$REPO/releases?per_page=1" 2>/dev/null)"
-tag="$(printf '%s' "$json" | grep -o '"tag_name": *"[^"]*' | head -n1 | sed 's/.*"//')"
-pub="$(printf '%s' "$json" | grep -o '"published_at": *"[0-9-]*' | head -n1 | grep -o '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]')"
-name="$(printf '%s' "$json" | grep -o '"name": *"[^"]*' | head -n1 | sed 's/.*"//')"
-if [ -z "$tag" ]; then
-	[ "$1" = --quiet ] || notify-send -i cherrystone "Updates" "Couldn't check. Are you online?"
-	exit 0
-fi
-
-# is version $1 newer than $2? (like 0.4-beta, 1.0, 1.0.2; a leading v is fine)
-newer_than() {
-	a="${1#v}"; b="${2#v}"
-	an="${a%%-*}"; bn="${b%%-*}"
-	set -f
-	old_ifs="$IFS"; IFS=.
-	set -- $an; a1="$(echo "${1:-0}" | tr -cd 0-9)"; a2="$(echo "${2:-0}" | tr -cd 0-9)"; a3="$(echo "${3:-0}" | tr -cd 0-9)"
-	set -- $bn; b1="$(echo "${1:-0}" | tr -cd 0-9)"; b2="$(echo "${2:-0}" | tr -cd 0-9)"; b3="$(echo "${3:-0}" | tr -cd 0-9)"
-	IFS="$old_ifs"; set +f
-	for p in 1 2 3; do
-		eval "x=\${a$p:-0}; y=\${b$p:-0}"
-		[ "$x" -gt "$y" ] && return 0
-		[ "$x" -lt "$y" ] && return 1
-	done
-	# the same numbers: a finished release beats a beta of it
-	[ "$a" = "$an" ] && [ "$b" != "$bn" ] && return 0
-	return 1
-}
-
-newer=no
-if [ -n "$mine" ]; then
-	newer_than "$tag" "$mine" && newer=yes
-elif [ -n "$built" ] && [ -n "$pub" ]; then
-	a="$(date -d "$(echo "$built" | sed 's/\(....\)\(..\)\(..\)/\1-\2-\3/')" +%s 2>/dev/null)"
-	b="$(date -d "$pub" +%s 2>/dev/null)"
-	[ -n "$a" ] && [ -n "$b" ] && [ $((b - a)) -gt $((3 * 86400)) ] && newer=yes
-fi
-if [ "$newer" = yes ]; then
-	( act="$(notify-send -i cherrystone -t 0 "${name:-A new Cherrystone} is out" \
-		"Write it to a USB stick and start from it. On an installed computer, choose Recovery > Fix Cherrystone: your settings and files stay." \
-		-A get="Download")"
-	  [ "$act" = get ] && cherrystone-browser "$PAGE" ) &
+# cherrystone-update            Settings > Updates
+# cherrystone-update --quiet    a notification, only if there's something to say
+[ "$1" = --quiet ] || exec cherrystone-ui update
+[ "$USER" = guest ] && exit 0
+state=/run/cherrystone-selfupdate.json
+has() { jq -r "$1 // empty" "$state" 2>/dev/null; }
+case "$(has .state)" in
+	updated)
+		notify-send -i cherrystone -t 15000 "Cherrystone is up to date" "This is $(has .version | tr - ' ')." ;;
+	didnt-start)
+		notify-send -i cherrystone -t 0 "The update didn't start" \
+			"So you're back on the version you had. Your files and settings are fine." ;;
+	?*) exit 0 ;;                  # already on it
+esac
+new="$(/usr/local/sbin/cherrystone-selfupdate check)"
+[ "$(printf '%s' "$new" | jq -r .newer)" = true ] || exit 0
+# (one that didn't start isn't offered again, but it's still in Settings)
+[ "$(printf '%s' "$new" | jq -r .didnt_start)" = true ] && exit 0
+name="$(printf '%s' "$new" | jq -r .name)"
+if [ "$(printf '%s' "$new" | jq -r .installed)" = true ]; then
+	act="$(notify-send -i cherrystone -t 0 "$name is out" \
+		"It downloads while you do other things. Your files and settings stay." -A get="Update")"
+	[ "$act" = get ] && doas /usr/local/sbin/cherrystone-selfupdate start && exec cherrystone-ui update
 else
-	[ "$1" = --quiet ] || notify-send -i cherrystone "Updates" "You have the newest Cherrystone${mine:+ ($mine)}."
+	act="$(notify-send -i cherrystone -t 0 "$name is out" "Write it to your USB stick to use it." -A get="Download")"
+	[ "$act" = get ] && exec cherrystone-browser "https://github.com/damonite-dev/cherrystone-os/releases"
 fi
+exit 0
 EOF
 
 # ================================================================ the clock
