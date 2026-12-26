@@ -371,6 +371,10 @@ splash
 # Load storage drivers and wait for the boot media to show up
 nlplug-findfs -p /sbin/mdev ${usbdelay:+-t $((usbdelay * 1000))} "LABEL=$LABEL"
 
+# An installed Cherrystone can have two copies of the system: updates go in the
+# one that isn't running (selfupdate.py)
+grep -qw cherrystone.slot=b /proc/cmdline && IMAGE=b/cherrystone.sfs
+
 # The boot media is the drive with the system image. Started from the USB
 # stick or CD (cherrystone.live), skip a Cherrystone installed on the
 # computer's disk (it has /persist); started from the disk, prefer it.

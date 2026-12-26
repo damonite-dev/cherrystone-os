@@ -121,6 +121,7 @@ EVERYDAY = [
     ("Tablet mode", "input-tablet preferences-desktop-peripherals", "cherrystone-ui tablet"),
     ("Home page", "user-home web-browser", "cherrystone-tiles"),
     ("Browser", "web-browser firefox", "cherrystone-ui browser"),
+    ("Updates", "system-software-update software-update-available", "cherrystone-update"),
     ("About", "help-about dialog-information", "cherrystone-about"),
 ]
 def classroom():

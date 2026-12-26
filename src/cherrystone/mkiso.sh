@@ -400,13 +400,32 @@ grub-mkimage \
 	--format="$GRUB_FMT" \
 	--compression="xz" \
 	all_video disk part_gpt part_msdos linux normal configfile search \
-	search_label efi_gop fat cat echo ls test true help gzio \
+	search_label efi_gop fat cat echo ls test true help gzio loadenv \
 	font gfxterm gfxterm_background gfxmenu png
 # (no menu on an installed computer: there's only one thing to start. Esc or
 # Shift while it starts still shows it. Recovery and OEM, after it, are left out)
 sed -e 's/ cherrystone\.live//' "$ISO/boot/grub/grub.cfg" |
 	awk '/^menuentry "Recovery/ { skip = 1 } !skip { print } /^set timeout=/ { print "set timeout_style=hidden" }' \
 	> "$ISO/boot/grub/disk.cfg"
+# The disk can have a second copy of Cherrystone, from an update (selfupdate.py
+# says which one starts, in grubenv: "slot" normally, "once" just this time)
+cat >> "$ISO/boot/grub/disk.cfg" <<EOF
+if [ -f /b/vmlinuz ]; then
+menuentry "Cherrystone (the other version)" {
+linux	/b/vmlinuz ${CMDLINE% cherrystone.live} cherrystone.slot=b
+initrd	/b/initramfs
+}
+fi
+if [ -f /boot/grub/grubenv ]; then
+	load_env --file /boot/grub/grubenv slot once
+	if [ -n "\$once" ]; then
+		set slot=\$once
+		set once=
+		save_env --file /boot/grub/grubenv once
+	fi
+	if [ "\$slot" = b ]; then set default=1; fi
+fi
+EOF
 # ---- grub (UEFI) end
 mformat -i "$ISO/boot/grub/efi.img" -C -f 1440 -N 0 ::
 mcopy -i "$ISO/boot/grub/efi.img" -s "$ISO/efi" ::

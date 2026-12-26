@@ -964,6 +964,8 @@ else
 	cherrystone-chime &
 fi
 cherrystone-touchpad apply &
+# The desktop works, so after an update this version stays (selfupdate.py)
+doas /usr/local/sbin/cherrystone-selfupdate good &
 # Animations: Settings > Display turns them on or off. Until you choose,
 # they're on, except on old computers, where every moving thing, like games,
 # videos and scrolling, would pay for them.

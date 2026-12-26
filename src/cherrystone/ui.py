@@ -2,7 +2,7 @@
 # Cherrystone's small screens, all in the same look as Settings and the
 # sign-in screen. Installed as /usr/local/bin/cherrystone-ui:
 #   wifi | power | slider volume|brightness | password | notifications |
-#   profile | wallpaper | display | touchpad | tablet | about | shortcuts | tiles |
+#   profile | wallpaper | display | touchpad | tablet | about | update | shortcuts | tiles |
 #   message TITLE HEADING TEXT
 import atexit, json, os, re, shutil, signal, subprocess, sys, threading, time
 import gi
@@ -1094,6 +1094,16 @@ def tablet():
 
 # ------------------------------------------------------------------- browser
 
+def browser_picked():
+    """firefox or badwolf: the one cherrystone-browser opens."""
+    pick = read(CONF + "/browser").strip()
+    if pick in ("firefox", "badwolf"):
+        return pick
+    mem = next((int(l.split()[1]) // 1024 for l in read("/proc/meminfo").splitlines()
+                if l.startswith("MemTotal:")), 0)
+    return "firefox" if mem >= 1400 else "badwolf"
+
+
 def browser():
     """Settings > Browser: Firefox, Badwolf, or let Cherrystone pick (by how
     much memory there is).
@@ -1658,7 +1668,7 @@ def about():
         ver = "%s (built %s)" % (rel, ver)
     rows = [("Version", ver),
             ("This computer", "%s, %d MB memory (%s)" % (cpu, mem, "64-bit" if os.uname().machine == "x86_64" else "32-bit")),
-            ("Browser", "Badwolf (WebKit), with ad blocking"),
+            ("Browser", "Firefox" if browser_picked() == "firefox" else "Badwolf (WebKit), with ad blocking"),
             ("Based on", "Alpine Linux " + read("/etc/alpine-release"))]
     if started:
         rows.append(("Started in", started + " seconds"))
@@ -1667,9 +1677,133 @@ def about():
         g.attach(label(k, "sub"), 0, i, 1, 1)
         g.attach(label(v, wrap=True), 1, i, 1, 1)
     box.pack_start(g, False, False, 0)
-    buttons(box, button("Check for updates", "plain", lambda: run("cherrystone-update")),
+    buttons(box, button("Check for updates", "plain", lambda: (run("cherrystone-update"), win.destroy())),
             button("Close", "main", win.destroy))
     win.show_all()
+
+
+# ------------------------------------------------------------------- updates
+# An installed Cherrystone updates itself: selfupdate.py does the work in the
+# background and says how it's going in this file, so the window can be closed.
+UPDATE_STATE = "/run/cherrystone-selfupdate.json"
+
+
+def update():
+    single("update")
+    win, box = window("Updates", "system-software-update", 500)
+    top = Gtk.Box(spacing=14)
+    face = picture(STONY % "thinking", 56)
+    top.pack_start(face, False, False, 0)
+    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    t.set_valign(Gtk.Align.CENTER)
+    head, sub = label("", "bold", wrap=True), label("", "sub", wrap=True)
+    t.pack_start(head, False, False, 0)
+    t.pack_start(sub, False, False, 0)
+    top.pack_start(t, True, True, 0)
+    box.pack_start(top, False, False, 0)
+    prog = Gtk.ProgressBar()
+    prog.set_no_show_all(True)
+    box.pack_start(prog, False, False, 0)
+    close = button("Close", "plain", win.destroy)
+    go = button("Update", "main", lambda: act["do"]())
+    go.set_no_show_all(True)
+    buttons(box, close, go)
+    act = {"do": lambda: None, "seen": None, "wait": 0}
+
+    def show(mood, title, text, done=None, press=None):
+        face.set_from_file(STONY % mood)
+        head.set_text(title)
+        sub.set_text(text)
+        prog.set_visible(done is not None)
+        if done is not None:
+            prog.set_fraction(min(1.0, done))
+        go.set_visible(press is not None)
+        if press:
+            go.set_label(press[0])
+            act["do"] = press[1]
+
+    def nice(version):
+        return "Cherrystone " + str(version or "").replace("-", " ")
+
+    def start():
+        # (what the file says from before doesn't count until this one writes it)
+        act["wait"], act["seen"] = 10, read(UPDATE_STATE)
+        show("thinking", "Getting ready...", "", 0)
+        run(["doas", "/usr/local/sbin/cherrystone-selfupdate", "start"])
+
+    def state():
+        try:
+            return json.loads(read(UPDATE_STATE) or "{}")
+        except ValueError:
+            return {}
+
+    def look():
+        if act["wait"]:
+            if read(UPDATE_STATE) == act["seen"]:
+                act["wait"] -= 1
+                return True
+            act["wait"] = 0
+        s = state()
+        now, v = s.get("state"), nice(s.get("version"))
+        part = s.get("done", 0) / float(s.get("size") or 1)
+        if now == "looking":
+            show("thinking", "Looking for the new version...", "", 0)
+        elif now == "downloading":
+            show("happy", "Downloading " + v, "%d of %d MB. You can close this and keep using the computer."
+                 % (s["done"] / 1e6, s["size"] / 1e6), part * 0.8)
+        elif now == "checking":
+            show("thinking", "Checking " + v, "Making sure it all arrived.", 0.8)
+        elif now == "installing":
+            show("cool", "Putting in " + v, "You can keep using the computer.", 0.82 + part * 0.18)
+        elif now == "ready":
+            show("excited", v + " is ready", "Restart to start using it. Your files and settings stay.", None,
+                 ("Restart now", lambda: run(["cherrystone-power", "restart"])))
+        elif now == "problem":
+            show("sad", "That didn't work", s.get("text", ""), None, ("Try again", start))
+        elif now == "newest":
+            show("love", "You have the newest Cherrystone", nice(read("/etc/cherrystone-release").strip()) + ".")
+        else:
+            return False
+        return True
+
+    def checked(text):
+        try:
+            c = json.loads(text)
+        except ValueError:
+            c = {"problem": "Couldn't check for updates. Are you online?"}
+        mine = nice(read("/etc/cherrystone-release").strip())
+        if c.get("problem"):
+            show("sad", c["problem"], "This is %s." % mine, None, ("Try again", check))
+        elif not c.get("newer"):
+            show("love", "You have the newest Cherrystone", mine + ".")
+        elif not c.get("installed"):
+            show("excited", c["name"] + " is out", "You're using the USB stick, so write the new one to it.", None,
+                 ("Download", lambda: (run(["cherrystone-browser",
+                                            "https://github.com/damonite-dev/cherrystone-os/releases"]),
+                                       win.destroy())))
+        elif c.get("didnt_start"):
+            show("surprised", nice(c["version"]) + " didn't start last time",
+                 "So this is still %s. You can try it again, or wait for the next one." % mine, None,
+                 ("Try again", start))
+        else:
+            show("excited", c["name"] + " is out",
+                 "It's a %d MB download. Your files and settings stay." % (c.get("size", 0) / 1e6), None,
+                 ("Update", start))
+        return False
+
+    def check():
+        show("thinking", "Looking for updates...", "")
+        in_thread(lambda: out(["/usr/local/sbin/cherrystone-selfupdate", "check"], timeout=60), checked)
+
+    win.show_all()
+    if state().get("state") in ("looking", "downloading", "checking", "installing", "ready"):
+        look()
+    else:
+        check()
+    # follow along, but only once an update has been started
+    GLib.timeout_add(1000, lambda: (look() if act["wait"] or act["seen"] is not None or
+                                    state().get("state") in ("looking", "downloading", "checking", "installing",
+                                                             "ready") else None) or True)
 
 
 # ----------------------------------------------------------------- shortcuts
@@ -3300,7 +3434,7 @@ SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": 
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
            "battery": battery,
-           "backup": backup, "phone": phone, "browser": browser}
+           "backup": backup, "phone": phone, "browser": browser, "update": update}
 
 # Dark mode (Settings > Personalize): the same colour swap as the rest of Cherrystone
 _DARK = [('#f8eef0', '#26262a'), ('#ffffff', '#18181a'), ('#f8f9fa', '#1e1e21'), ('#f1f3f4', '#26262a'), ('#e8eaed', '#303035'), ('#dadce0', '#3c3c42'), ('#d7d9dc', '#303035'), ('#c4c7cc', '#3c3c42'), ('#fde4e8', '#4a1a26'), ('#fbe3e8', '#4a1a26'), ('#f9c9d2', '#5c1f2e'), ('#202124', '#ececef'), ('#3c4043', '#c8c8cc'), ('#5f6368', '#a0a0a6'), ('#80868b', '#8a8a90'), ('#9aa0a6', '#76767c'), ('#bdc1c6', '#5a5a60')]

@@ -170,6 +170,22 @@ clean for every person. No website or server needed.
 - Updates still work: the update check is left to staff (Settings > About), so
   students don't see update popups.
 
+## Updates
+An installed Cherrystone updates itself. When a new release is out it says so when you start the computer, and
+Settings > Updates does the rest: it downloads the new version, checks it against the release's
+checksum and puts it next to the one that's running. Restart to start using it. Files and settings stay.
+
+- **Two versions, one disk:** version a is `/cherrystone.sfs` with its kernel in `/boot`, version b is all in `/b`.
+  An update always goes where the running one isn't. `cherrystone.slot=b` on the kernel command line
+  means b is running.
+- **If the new one doesn't start:** it only gets one try. It becomes the usual one after the desktop
+  has come up, so turning the computer off and on again brings the old version back. The Updates
+  window then says the new one didn't start.
+- **Room:** it needs about twice the size of the download free on the disk while it works.
+- **On the USB stick** there's nothing to update, so it offers the download instead.
+- 0.8 and older can't do this. Write a new USB stick and pick Recovery > Fix Cherrystone once.
+- `selfupdate.py` is the program (`cherrystone-selfupdate check`, `start` and `good`).
+
 ## Tablet mode
 For Surfaces and other tablets with a touchscreen. It's off until you turn it on (Settings >
 Tablet mode, or the button in quick settings on computers with a touchscreen), and it comes in two
@@ -233,6 +249,7 @@ Keys:
 - `extras2.sh`: Reset, the sign-in clock, the tour, touchpad settings,
   wallpapers and the shutdown sound.
 - `extras3.sh`: the browser's error and history pages, Notes and the update check.
+- `selfupdate.py`: updates an installed Cherrystone (see Updates).
 - `extras4.sh` (new in 0.5): battery saver, Backup, Phone transfer
   and the new wallpapers (`wallpapers.py`). The tab saver is in
   `badwolf-cherrystone.patch`.
