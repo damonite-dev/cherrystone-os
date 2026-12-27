@@ -748,7 +748,7 @@ cherry="/tmp/cherrystone-cherry.$(id -u)/pipe"
 choice="$(while IFS='|' read -r name icon cmd; do
 		printf '%s\0icon\037%s\n' "$name" "$icon"
 	done < "$apps" |
-	rofi -dmenu -i -p "" -kb-cancel "Escape,Control+g,Super_L" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"} ${round:+-theme-str "$round"})"
+	rofi -dmenu -i -p "" -hover-select -me-select-entry "" -me-accept-entry MousePrimary -kb-cancel "Escape,Control+g,Super_L" -mesg "$greeting" -theme "$rasi" ${dark:+-theme-str "$dark"} ${round:+-theme-str "$round"})"
 [ -p "$cherry" ] && { echo shut > "$cherry" & }
 [ -n "$choice" ] || exit 0
 cmd="$(awk -F'|' -v n="$choice" '$1 == n { print $3; exit }' "$apps")"
