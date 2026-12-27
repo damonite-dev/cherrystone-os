@@ -2,23 +2,17 @@ This is still a beta. Try it from the USB stick first, and don't install it on a
 
 ## What's new
 
-- **Easier home page.** There's one button now, "Add or change tiles". Type in any website or pick a popular one, and rename, move or remove your tiles in the same window. Clicking the star in Firefox puts the page on your home page too.
-- **Clock app**, with alarms, a timer and a stopwatch. They ring even if you close the window, as long as the computer is on and awake.
-- **Windows side by side.** Super (the Windows key) with the left or right arrow puts a window on that half of the screen. Up makes it full size.
-- **Night light by itself**, from 7 pm to 7 am if you want. It's in Settings > Display, and quick settings has a button for it.
-- **12 or 24-hour clock**, in Settings > Keyboard and time.
-- **More languages show up.** Chinese, Japanese, Korean, Hindi, Bengali, Tamil and Thai used to be empty boxes. There's colour emoji now too.
-- **Notes** has search.
+- **It updates itself.** If Cherrystone is installed on your computer, Settings > Updates downloads the new version and puts it in, and you restart to use it. Your files and settings stay. If the new version doesn't start, turn the computer off and on again and the old one comes back. This works from 0.9 on, so you need a USB stick one last time to get here.
+- **The installer gets the whole screen** and looks like the first setup. It works on both older (BIOS) and newer (UEFI) computers.
+- **Fewer apps.** Cherrystone is supposed to be a fast browser and the stuff you need around it, so Clock, Calculator, Paint, the screenshot timer and the daily tips are gone. Print Screen still takes screenshots.
+- **One Cherrystone.** Setup doesn't ask you to pick between two versions anymore. You get Firefox with 1.5 GB of RAM or more, and Badwolf with less. You can still change it in Settings > Browser.
+- **A shorter start menu.** Pictures, videos and songs open from Files, and Backup is in Settings > Advanced.
+- **There's a [guide](https://cherrystone.damonite.com/guide)** on the website now.
 
 ## Fixed
 
-- Windows could be left half drawn when you moved, opened or closed another one.
-- Shortcuts with the Windows key also opened the start menu.
-- The calculator added on to your last answer when you started typing a new number, didn't understand 50%, and stretched off the screen with big numbers.
-- The cherry sometimes didn't open Start in tablet mode.
-- After an update, parts of the desktop kept running the old version.
-- In Notes, the wrong note could be highlighted after you switched.
-- Super+E opens Files. It didn't do anything before.
+- Settings > About always said the browser was Badwolf, even when it was Firefox.
+- The bottom row of Start in tablet mode was cut off on some screens.
 
 ## Good to know
 
@@ -29,7 +23,9 @@ This is still a beta. Try it from the USB stick first, and don't install it on a
 
 ## Updating
 
-Write this version to a USB stick, start from it, choose **Recovery**, then **Update**. It's meant to keep your settings and files, but it hasn't been tested on a real install, so back up your stuff first.
+From 0.8 or older: write this version to a USB stick, start from it, choose **Recovery**, then **Fix Cherrystone**. It's meant to keep your settings and files, but it hasn't been tested on a real computer, so back up your stuff first. After that, updates are in Settings > Updates.
+
+If you have alarms set in Clock, they're gone after updating, because the app is.
 
 ## Downloads
 
