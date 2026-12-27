@@ -13,6 +13,7 @@ This is still a beta. Try it from the USB stick first, and don't install it on a
 
 - Settings > About always said the browser was Badwolf, even when it was Firefox.
 - The bottom row of Start in tablet mode was cut off on some screens.
+- Apps in Start open with one click. It took a double click before.
 
 ## Good to know
 
