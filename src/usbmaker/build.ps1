@@ -17,7 +17,7 @@ foreach ($f in 'happy','thinking','excited','love','cool','sad') {
 }
 & "$fw\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /out:"$out\Cherrystone-USB-Maker.exe" `
   /win32manifest:"$here\app.manifest" /win32icon:"$out\cherrystone.ico" `
-  /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll `
-  @res "$here\Engine.cs" "$here\Ui.cs"
+  /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.Core.dll /r:Microsoft.CSharp.dll `
+  @res "$here\Engine.cs" "$here\Disc.cs" "$here\Ui.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Get-Item "$out\Cherrystone-USB-Maker.exe" | Select-Object Name, Length
