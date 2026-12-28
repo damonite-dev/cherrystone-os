@@ -2381,7 +2381,7 @@ def upgrade_or_fresh(have, fresh):
     step = label("Getting ready...", "bold", wrap=True)
     prog = Gtk.ProgressBar()
     add("working", "happy", step, prog,
-        label("Keep the computer plugged in, and leave the USB stick in.", "small", wrap=True))
+        label("Keep the computer plugged in, and leave the USB stick or DVD in.", "small", wrap=True))
     res_text = label("", "sub", wrap=True)
     add("result", "cool", res_text,
         bar(button("Close", "plain", win.destroy),
@@ -2425,7 +2425,7 @@ def upgrade_or_fresh(have, fresh):
             win.set_deletable(True)
             good, errs = r
             if good:
-                res_text.set_text("Press Restart, and take out the USB stick when the screen goes dark. "
+                res_text.set_text("Press Restart, and take out the USB stick or DVD when the screen goes dark. "
                                   "Everything you had is still there.")
                 show("result", "Upgraded")
             else:
@@ -2478,7 +2478,7 @@ def install_steps(found):
     step_names = [s[0] for s in STEPS]
     if not found:
         return message("Install Cherrystone", "No disk to install on",
-                       "Cherrystone couldn't find a disk other than the USB stick it's running from.")
+                       "Cherrystone couldn't find a disk other than the one it's running from.")
 
     taken = {l.split(":")[0] for l in read("/etc/passwd").splitlines()} - {"cherrystone"}
     orig_kb = current_layout()
@@ -2810,16 +2810,16 @@ def install_steps(found):
         checks.pack_start(r, False, False, 0)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     for w in (checks, prog, now,
-              label("Keep the computer plugged in, and leave the USB stick in.", "small", wrap=True)):
+              label("Keep the computer plugged in, and leave the USB stick or DVD in.", "small", wrap=True)):
         p.pack_start(w, False, False, 0)
     stack.add_named(p, "run")
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    p.pack_start(label("Press Restart now, and take out the USB stick when the screen goes dark. "
+    p.pack_start(label("Press Restart now, and take out the USB stick or DVD when the screen goes dark. "
                        "Cherrystone will start from the disk, set up the way you picked.",
                        "sub", wrap=True), False, False, 0)
     stack.add_named(p, "done")
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    p.pack_start(label("Shut it down and take out the USB stick. The first time it starts, its new "
+    p.pack_start(label("Shut it down and take out the USB stick or DVD. The first time it starts, its new "
                        "owner sets it up: their name, a password, Wi-Fi, and light or dark.",
                        "sub", wrap=True), False, False, 0)
     stack.add_named(p, "done-oem")
@@ -3430,7 +3430,7 @@ def recovery():
             good, errs = r
             if good:
                 result("cool", "Fixed",
-                       "Take out the USB stick and restart to start Cherrystone from the disk.")
+                       "Take out the USB stick or DVD and restart to start Cherrystone from the disk.")
             else:
                 result("sad", "It didn't finish",
                        errs[0] if errs else "Something went wrong.")
