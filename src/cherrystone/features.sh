@@ -121,6 +121,10 @@ makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-install <<'EOF'
 # The installer's choices come on stdin as key=value lines (see
 # cherrystone-setup-account); with none, it's set up like the USB stick.
 # Prints "# message" lines and percentages (the installer screen shows them).
+# With keep=/dev/sdY1 (a USB drive), the files on the disk are copied there and
+# checked first, and put back at the end (see keepfiles.py). If that goes wrong,
+# it stops before the disk is touched. keepskip=1: leave out unreadable files.
+# keepdone=1: they're on the USB drive already, from a try that stopped after that.
 set -e
 die() { echo "# Error: $*"; echo "ERROR: $*" >&2; exit 1; }
 disk="$1"
@@ -136,8 +140,19 @@ src=/media/.boot
 [ -f "$src/cherrystone.sfs" ] || die "can't find the Cherrystone system image"
 settings=""
 [ -t 0 ] || settings="$(cat)"
+keep="$(printf '%s\n' "$settings" | sed -n 's/^keep=//p')"
+skip=""; printf '%s\n' "$settings" | grep -qx keepskip=1 && skip=skip
+# How far the install itself has got (keeping files takes up part of the bar)
+from=0; to=100
+at() { echo $(( from + $1 * (to - from) / 100 )); }
 
-echo 3; echo "# Preparing the disk"
+if [ -n "$keep" ]; then
+	from=45; to=70
+	printf '%s\n' "$settings" | grep -qx keepdone=1 ||
+		cherrystone-keepfiles save "$disk" "$keep" 0 "$from" $skip || exit 1
+fi
+
+at 3; echo "# Preparing the disk"
 for m in $(awk -v d="$disk" 'index($1, d) == 1 { print $2 }' /proc/mounts); do umount "$m" || true; done
 swapoff -a 2>/dev/null || true
 dd if=/dev/zero of="$disk" bs=1M count=4 conv=fsync 2>/dev/null
@@ -147,7 +162,7 @@ printf 'label: dos\nstart=2048, size=128MiB, type=ef\ntype=83, bootable\n' | sfd
 sleep 2; mdev -s; [ -b "$part" ] || sleep 3
 [ -b "$esp" ] && [ -b "$part" ] || die "the new partitions didn't appear"
 
-echo 10; echo "# Formatting"
+at 10; echo "# Formatting"
 # syslinux can't boot from ext4 with the 64bit or metadata_csum features
 mkfs.ext4 -q -F -L CHERRYSTONE -O ^64bit,^metadata_csum "$part"
 mkfs.vfat -F 32 -n CHERRYBOOT "$esp" >/dev/null
@@ -155,7 +170,7 @@ mkdir -p /mnt/cherrystone-install
 mount -t ext4 "$part" /mnt/cherrystone-install
 t=/mnt/cherrystone-install
 
-echo 15; echo "# Copying Cherrystone"
+at 15; echo "# Copying Cherrystone"
 mkdir -p "$t/boot/syslinux" "$t/persist/upper"
 cp "$src/boot/vmlinuz" "$src/boot/initramfs" "$t/boot/"
 # the big copy, with how far it's got (sizes in 100ths so 32-bit sums fit)
@@ -165,13 +180,13 @@ cpid=$!
 while kill -0 "$cpid" 2>/dev/null; do
 	sleep 1
 	now="$(stat -c %s "$t/cherrystone.sfs" 2>/dev/null || echo 0)"
-	echo $(( 15 + 60 * (now / (size / 100 + 1)) / 100 ))
+	at $(( 15 + 60 * (now / (size / 100 + 1)) / 100 ))
 done
 wait "$cpid" || die "copying didn't work (is the disk all right?)"
 sync
-echo 78
+at 78
 
-echo 80; echo "# Setting up your account"
+at 80; echo "# Setting up your account"
 if [ -n "$settings" ]; then
 	printf '%s\n' "$settings" | cherrystone-setup-account "$t/persist/upper" \
 		|| die "couldn't set up your account"
@@ -182,7 +197,7 @@ if [ -d /etc/NetworkManager/system-connections ]; then
 	cp -a /etc/NetworkManager/system-connections "$t/persist/upper/etc/NetworkManager/" 2>/dev/null || true
 fi
 
-echo 86; echo "# Installing the boot loader"
+at 86; echo "# Installing the boot loader"
 for f in ldlinux.c32 libutil.c32 libcom32.c32 menu.c32 vesamenu.c32; do
 	cp /usr/share/syslinux/$f "$t/boot/syslinux/"
 done
@@ -192,10 +207,22 @@ extlinux --install "$t/boot/syslinux" >/dev/null 2>&1
 dd if=/usr/share/syslinux/mbr.bin of="$disk" bs=440 count=1 conv=notrunc 2>/dev/null
 cherrystone-efiboot "$esp" || die "couldn't set up starting on UEFI computers"
 
-echo 95; echo "# Finishing"
+if [ -n "$keep" ]; then
+	at 95
+	cherrystone-keepfiles restore "$keep" "$t/persist/upper" "$to" 98 || true
+	# for someone else, they stay put until there's an account
+	# (cherrystone-setup-account does this then)
+	user="$(cat "$t/persist/upper/etc/cherrystone-user" 2>/dev/null || echo cherrystone)"
+	printf '%s\n' "$settings" | grep -qx oem=1 ||
+		cherrystone-keepfiles settle "$t/persist/upper/home" "$t/persist/upper/home/$user" \
+			$(awk -F: '$1 == "cherrystone" { print $3, $4 }' /media/.ro/etc/passwd) || true
+	from=98; to=100
+fi
+
+at 95; echo "# Finishing"
 sync
 umount "$t"
-echo 100; echo "# Done"
+at 100; echo "# Done"
 EOF
 
 # cherrystone-setup-account UPPER [CLEAN]: put the installer's choices into a
@@ -336,6 +363,11 @@ mkdir -p "$h/.config/cherrystone"
 [ "$oem" = 1 ] || touch "$h/.config/cherrystone/welcomed"
 chown -R "$uid:$gid" "$h"
 [ -d "$h/.config" ] && chmod 0755 "$h/.config"
+# files kept from Windows, waiting for this account (keepfiles.py). If it can't,
+# they stay in /home/.from-windows, and the account still works.
+if [ "$inplace" = 1 ] && [ -d "$up/home/.from-windows" ]; then
+	/usr/local/sbin/cherrystone-keepfiles settle "$up/home" "$h" "$uid" "$gid" || true
+fi
 exit 0
 EOF
 
@@ -417,6 +449,19 @@ rm -rf "$m/b"
 sync; umount "$m"
 EOF
 
+# Keeping the files on a Windows disk (keepfiles.py). The installer screen only
+# gets to look: copying and the rest is done by cherrystone-install.
+install -m 0755 "$BRAND"/../keepfiles.py "$tmp"/usr/local/sbin/cherrystone-keepfiles
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-keepfiles-look <<'EOF'
+#!/bin/sh
+case "$1:$2" in
+	scan:/dev/*|drives:/dev/*) exec /usr/local/sbin/cherrystone-keepfiles "$1" "$2" ;;
+	# lsblk only sees what's on a partition when root runs it
+	kinds:/dev/*) exec lsblk -lnpo NAME,TYPE,FSTYPE,LABEL "$2" ;;
+esac
+exit 1
+EOF
+
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-installer <<'EOF'
 #!/bin/sh
 # Install Cherrystone on this computer's disk (a screen in cherrystone-ui;
@@ -479,6 +524,7 @@ echo "Install|system-software-install|cherrystone-installer" >> "$tmp"/usr/share
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-setpass
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-install
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-keepfiles-look
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-oem-account
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-make-save
 EOF
