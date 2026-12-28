@@ -1,0 +1,47 @@
+# Builds the USB Maker with the C# compiler that comes with Windows.
+# On a pull request it only builds and checks it. To release it:
+# GitHub > Actions > "USB Maker" > Run workflow, which puts it on the newest release.
+name: USB Maker
+
+on:
+  pull_request:
+    paths: ['src/usbmaker/**', '.github/workflows/usbmaker.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: powershell -ExecutionPolicy Bypass -File src/usbmaker/build.ps1
+      - name: Check the disc burning parts
+        shell: pwsh
+        run: |
+          $p = Start-Process src/usbmaker/out/Cherrystone-USB-Maker.exe -ArgumentList '--disc-check', "$PWD\check.txt" -Wait -PassThru
+          $said = if (Test-Path check.txt) { (Get-Content check.txt) -join ' | ' } else { 'nothing' }
+          if ($p.ExitCode -ne 0) { "::error::Disc check: $said"; exit 1 }
+          "::notice::Disc check: $said"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cherrystone-USB-Maker
+          path: src/usbmaker/out/Cherrystone-USB-Maker.exe
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Cherrystone-USB-Maker
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')"
+          gh release upload "$tag" Cherrystone-USB-Maker.exe --clobber --repo "$GITHUB_REPOSITORY"

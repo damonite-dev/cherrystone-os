@@ -29,6 +29,11 @@ namespace Cherrystone
         public long Size;
         public List<string> Letters = new List<string>();
         public List<string> Labels = new List<string>();
+        // Disc drives only (Disc.cs). Problem says why the disc in it can't be used.
+        public string DriveId, Media, Problem;
+        public bool Reusable, HasStuff;
+        public bool IsDisc { get { return DriveId != null; } }
+        public string Key { get { return IsDisc ? DriveId + "|" + Media + "|" + HasStuff + "|" + Problem + "|" + Size : "disk" + Number; } }
         public bool LooksLikeHardDrive { get { return Size > 1100L * 1000 * 1000 * 1000 || (MediaType ?? "").IndexOf("hard disk", StringComparison.OrdinalIgnoreCase) >= 0; } }
     }
 
@@ -185,6 +190,84 @@ namespace Cherrystone
                 sha.TransformFinalBlock(buf, 0, 0);
                 return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant() == rel.Sha256;
             }
+        }
+
+        // ---------- straight to the installer ----------
+
+        // The ISO's boot menu has three choices, and starts the first one by itself: Cherrystone. This makes it
+        // start the "Install for someone else (OEM)" one instead (or puts it back). It changes the two menu files
+        // inside the ISO without changing their length, so nothing else in it moves.
+        public static void SetInstaller(string iso, bool on)
+        {
+            const string Oem = "cherrystone.oem";
+            using (var f = new FileStream(iso, FileMode.Open, FileAccess.ReadWrite))
+            {
+                string[] names = { "boot/syslinux/syslinux.cfg", "boot/grub/grub.cfg" }; // old computers, newer ones
+                var at = new long[2];
+                var text = new string[2];
+                for (int i = 0; i < 2; i++) text[i] = ReadIsoFile(f, names[i], out at[i]);
+
+                // Which entry in the second menu is the installer? (The first menu goes by name.)
+                int n = -1, line = text[1] != null ? text[1].IndexOf(Oem) : -1;
+                for (int p = 0; line >= 0 && (p = text[1].IndexOf("menuentry ", p)) >= 0 && p < line; p++) n++;
+                if (text[0] == null || !text[0].Contains("LABEL oem") || !text[0].Contains(Oem) || n < 1 || n > 9)
+                    throw new Exception("This version of Cherrystone can't go straight to the installer. Go back and turn that off.");
+
+                string[] normal = { "DEFAULT cherrystone\n", "set default=0\n" };
+                string[] install = { "DEFAULT         oem\n", "set default=" + n + "\n" };
+                var where = new int[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    where[i] = text[i].IndexOf(on ? normal[i] : install[i]);
+                    if (where[i] < 0 && text[i].IndexOf(on ? install[i] : normal[i]) < 0)
+                        throw new Exception("This version of Cherrystone can't go straight to the installer. Go back and turn that off.");
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    if (where[i] < 0) continue; // already that way
+                    byte[] b = System.Text.Encoding.ASCII.GetBytes(on ? install[i] : normal[i]);
+                    f.Position = at[i] + where[i];
+                    f.Write(b, 0, b.Length);
+                }
+            }
+        }
+
+        // Finds a small text file in an ISO (ISO 9660) and reads it. Null if it's not there.
+        static string ReadIsoFile(FileStream f, string path, out long at)
+        {
+            var rec = new byte[34];
+            f.Position = 16 * 2048 + 156; // the root folder's record, in the main volume descriptor
+            ReadFull(f, rec, rec.Length);
+            long start = BitConverter.ToUInt32(rec, 2) * 2048L;
+            int size = BitConverter.ToInt32(rec, 10);
+            at = 0;
+            foreach (string part in path.Split('/'))
+            {
+                if (size <= 0 || size > 1 << 20) return null;
+                var dir = new byte[size];
+                f.Position = start;
+                if (ReadFull(f, dir, size) != size) return null;
+                bool found = false;
+                for (int p = 0; p + 33 < size && !found; )
+                {
+                    int len = dir[p];
+                    if (len == 0) { p = (p / 2048 + 1) * 2048; continue; } // records don't cross sectors
+                    if (p + 33 + dir[p + 32] > size) return null;
+                    string name = System.Text.Encoding.ASCII.GetString(dir, p + 33, dir[p + 32]).Split(';')[0].TrimEnd('.');
+                    if (name.Equals(part, StringComparison.OrdinalIgnoreCase))
+                    {
+                        start = BitConverter.ToUInt32(dir, p + 2) * 2048L;
+                        size = BitConverter.ToInt32(dir, p + 10);
+                        found = true;
+                    }
+                    p += len;
+                }
+                if (!found) return null;
+            }
+            if (size <= 0 || size > 1 << 20) return null;
+            var data = new byte[size];
+            f.Position = at = start;
+            return ReadFull(f, data, size) == size ? System.Text.Encoding.GetEncoding(28591).GetString(data) : null; // one byte, one letter
         }
 
         // ---------- disks ----------
@@ -512,7 +595,7 @@ namespace Cherrystone
         // A log of each step on the stick, for working out what went wrong:
         // C:\ProgramData\Cherrystone USB Maker.log (kept small)
         public static readonly string LogFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Cherrystone USB Maker.log");
-        static void Log(string line)
+        internal static void Log(string line)
         {
             try
             {
