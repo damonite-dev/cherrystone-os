@@ -5,7 +5,8 @@ want to try it, get it from https://cherrystone.damonite.com.
 
 It's Alpine Linux (musl, busybox, OpenRC) with a small desktop made for it, and it opens the browser
 when you sign in. It runs from a USB stick without touching the computer's disk, or you can install
-it, which erases the disk. You don't need an account.
+it, which erases the disk (it can copy the files from Windows to a USB drive first, and put them
+back after). You don't need an account.
 
 It needs a PC from about 2012 or newer (2008 might work, just slow), 32-bit or 64-bit, with 1 GB of RAM.
 
@@ -211,6 +212,12 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
   starts faster and keeps settings, Wi-Fi passwords and files automatically. It gets the whole screen
   while it works, and it starts on both older (BIOS) and newer (UEFI) computers. In tablet mode it's a
   window, so the on-screen keyboard has room.
+- **Keep the files on it** (a step in the installer): copies everyone's files from Windows to a USB
+  drive, reads every one back to check it, and only then erases the disk. After installing they go
+  in Documents, Pictures and so on, and the rest in "From Windows". The copy on the USB drive stays.
+  It needs a USB drive with enough room, besides the one Cherrystone starts from. It doesn't keep
+  programs, saved passwords, bookmarks, or email kept in a program. It can't open a disk locked with
+  BitLocker, or get files that are only in OneDrive, and it says so before anything is erased.
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
@@ -245,6 +252,8 @@ Keys:
 - `rootfs-config.sh`: system config: services, autologin, theme, status strip, launcher, helper scripts.
 - `features.sh`: quick settings, Wi-Fi picker, notification history, lock screen, web apps,
   install to disk and Save my stuff (sourced by `rootfs-config.sh`).
+- `keepfiles.py`: finds the files on a Windows disk, copies them to a USB drive and puts them back
+  (used by the installer).
 - `extras.sh`: the home page and its tiles, sign-in and guest mode,
   the shortcut list, the session watcher (offline, battery, USB), Bluetooth, startup sound.
 - `extras2.sh`: Reset, the sign-in clock, the tour, touchpad settings,

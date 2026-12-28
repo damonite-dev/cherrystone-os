@@ -50,6 +50,9 @@ Note how long each takes to become usable, roughly.
 ## 5. Keeping things
 - [ ] **Install to disk** (Settings > Advanced): installs; it then starts from the disk without the
       USB stick, faster than from USB. Time to sign-in: ____ s
+- [ ] On a disk with Windows, with a second USB drive in: **Keep the files** copies them, and after the
+      restart they're in Documents, Pictures and "From Windows". The USB drive still has its copy.
+      (Try it with a Windows you don't need: this erases it.)
 - [ ] After installing: Wi-Fi password, wallpaper and a file in Downloads are still there after a
       restart.
 - [ ] **Recovery** from the USB stick finds the installed copy; **Fix Cherrystone** works and keeps your

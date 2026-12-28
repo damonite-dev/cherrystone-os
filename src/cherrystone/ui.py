@@ -2210,11 +2210,11 @@ KEYBOARDS = [
 NON_LATIN = {"gr", "ru", "ua", "by", "bg", "rs", "il", "ara", "in", "th"}
 
 STEPS = [("lang", "Language"), ("kb", "Keyboard"), ("tz", "Time zone"),
-         ("account", "Account"), ("disk", "Disk"), ("review", "Review")]
+         ("account", "Account"), ("disk", "Disk"), ("files", "Files"), ("review", "Review")]
 # "Install for someone else (OEM)" in the stick's boot menu: only the
 # disk. The new owner does the rest, and makes their account, in the
 # full-screen setup the first time it starts.
-OEM_STEPS = [("disk", "Disk"), ("review", "Review")]
+OEM_STEPS = [("disk", "Disk"), ("files", "Files"), ("review", "Review")]
 OEM = "cherrystone.oem" in read("/proc/cmdline").split()
 
 INSTALL_STEPS = [  # the "# message" lines cherrystone-install prints, and Stony's mood
@@ -2225,6 +2225,11 @@ INSTALL_STEPS = [  # the "# message" lines cherrystone-install prints, and Stony
     ("Installing the boot loader", "cool", "Teaching the computer to start Cherrystone."),
     ("Finishing", "excited", "Nearly there..."),
 ]
+KEEP_FIRST = [     # and with the files on the disk kept (keepfiles.py), before and near the end
+    ("Copying your files", "happy", "Copying your files to the USB drive first. Nothing's been erased yet."),
+    ("Checking every file", "thinking", "Reading every copy back, to be sure they're all good."),
+]
+KEEP_LAST = ("Putting your files back", "love", "Your files are coming home.")
 
 
 def layout_value(code):
@@ -2278,12 +2283,12 @@ def time_in(z, twelve):
 def whats_on(dev):
     """A short guess at what's on a disk now, for the "it will be erased" warning."""
     seen, fat = [], False
-    for line in out(["lsblk", "-lnpo", "NAME,TYPE,FSTYPE,LABEL", dev]).splitlines():
+    for line in out(["doas", "/usr/local/sbin/cherrystone-keepfiles-look", "kinds", dev]).splitlines():
         f = line.split(None, 3)
         if len(f) < 3 or f[1] != "part":
             continue
         fs, lab = f[2], (f[3].strip() if len(f) > 3 else "")
-        what = {"ntfs": "Windows", "ext4": "Linux", "ext3": "Linux", "ext2": "Linux", "btrfs": "Linux",
+        what = {"ntfs": "Windows", "BitLocker": "Windows", "ext4": "Linux", "ext3": "Linux", "ext2": "Linux", "btrfs": "Linux",
                 "xfs": "Linux", "hfsplus": "a Mac system", "apfs": "a Mac system",
                 "exfat": "files"}.get(fs, "")
         if lab == "CHERRYSTONE":
@@ -2485,7 +2490,9 @@ def install_steps(found):
     lang0 = next((l for l in LANGUAGES if l[3] != "us" and layout_value(l[3]) == orig_kb), LANGUAGES[0])
     st = {"i": 0, "lang": lang0, "kb": orig_kb, "tz": read("/etc/timezone") or lang0[4],
           "kb_picked": False, "tz_picked": False, "user_typed": False, "host_typed": False,
-          "disk": found[0], "running": False, "done": False, "target": 0.0}
+          "disk": found[0], "running": False, "done": False, "target": 0.0,
+          # keeping the files on the disk: what's on it, "keep" or "erase", and the USB drive
+          "scan": None, "scan_for": None, "files": None, "drive": None, "skip": False, "saved": False}
     if st["tz"] == "UTC":
         st["tz"] = lang0[4]
 
@@ -2754,13 +2761,180 @@ def install_steps(found):
         sure.get_child().set_text("I understand. Erase %s." % d["model"])
         sure.set_active(False)
     drives.connect("row-selected", disk_picked)
-    sure.connect("toggled", lambda *_: nextb.set_sensitive(st["i"] != 4 or sure.get_active()))
+    sure.connect("toggled", lambda *_: nextb.set_sensitive(STEPS[st["i"]][0] != "disk" or sure.get_active()))
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     p.pack_start(scroller(drives, min(52 * len(found), 156)), False, False, 0)
     p.pack_start(warn, False, False, 0)
     stack.add_named(p, "disk")
 
-    # ---- 6. review
+    # ---- 6. the files on it: copy them to a USB drive first?
+    LOOK = ["doas", "/usr/local/sbin/cherrystone-keepfiles-look"]
+    files = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    usb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    stack.add_named(files, "files")
+
+    def look(*args):
+        try:
+            r = subprocess.run(LOOK + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            return json.loads(r.stdout)
+        except (OSError, ValueError):
+            return None
+
+    def files_ok():
+        s = st["scan"]
+        if not s:
+            return False
+        if s["found"] or s["trouble"]:
+            return st["files"] == "erase" or (st["files"] == "keep" and st["drive"] is not None)
+        return True
+
+    def check_next():
+        if STEPS[st["i"]][0] == "files":
+            nextb.set_sensitive(files_ok())
+
+    TROUBLE = {
+        "locked": "%s of this disk is locked with BitLocker, so I can't see the files on it. To keep them, start "
+                  "Windows, turn off BitLocker (or Device encryption) in Settings, let it finish, then come back.",
+        "asleep": "Windows isn't all the way off, so its files (%s) aren't safe to copy yet. To keep them, start "
+                  "Windows and choose Restart instead of Shut down, then come back.",
+        "linux": "There's Linux on this disk too (%s). I can't keep files from that.",
+        "mac": "There's a Mac system on this disk (%s). I can't keep files from that.",
+        "unreadable": "I can't read a part of this disk (%s), so I can't keep what's on it.",
+    }
+
+    def fill_files():
+        for c in files.get_children():
+            files.remove(c)
+        s = st["scan"]
+        if not s:
+            files.pack_start(label("I couldn't look at this disk. Go back and pick it again.", "error", wrap=True),
+                             False, False, 0)
+            files.show_all()
+            return
+        for t in s["trouble"]:
+            b = Gtk.Box()
+            b.get_style_context().add_class("danger")
+            b.pack_start(label(TROUBLE[t["what"]] % t["size"], "sub", wrap=True), True, True, 0)
+            files.pack_start(b, False, False, 0)
+        if not s["found"] and not s["trouble"]:
+            files.pack_start(label("I didn't find any files of yours on it.", "bold", wrap=True), False, False, 0)
+        first = None
+        if s["found"]:
+            who = [f["name"] for f in s["found"] if f["person"] and f["name"].lower() not in ("public", "all users")]
+            first = Gtk.RadioButton()
+            first.add(two_lines("Keep the files (%s)" % size_text(s["size"]),
+                                "Copied to a USB drive, checked, and put back at the end."))
+            files.pack_start(first, False, False, 0)
+            files.pack_start(usb, False, False, 0)
+            usb.set_margin_start(28)
+        if s["found"] or s["trouble"]:
+            hidden = Gtk.RadioButton.new_from_widget(first) if first else Gtk.RadioButton()   # so neither starts picked
+            gone = Gtk.RadioButton.new_from_widget(hidden)
+            gone.add(two_lines("Erase everything", "The files on it are gone for good."))
+            files.pack_start(gone, False, False, 0)
+            hidden.set_active(True)
+
+            def picked(*_):
+                st["files"] = "keep" if first and first.get_active() else "erase" if gone.get_active() else None
+                st["skip"] = False
+                usb.set_visible(st["files"] == "keep")
+                check_next()
+                snug()
+            for r, what in ((first, "keep"), (gone, "erase")):
+                if r:
+                    r.set_active(st["files"] == what)
+                    r.connect("toggled", picked)
+        if s["found"]:
+            note = "This keeps everyone's folders%s, and other folders of yours on the disk. It doesn't keep " \
+                   "programs, saved passwords, bookmarks, or email kept in a program like Outlook." % (
+                       " (%s)" % ", ".join(who) if who else "")
+            if s["online"]:
+                note += " %d more %s only in OneDrive, not on this computer, so get %s from onedrive.com." % (
+                    s["online"], "file is" if s["online"] == 1 else "files are", "it" if s["online"] == 1 else "them")
+            if s["skipped"]:
+                note += " I left out %s." % ", ".join(s["skipped"])
+            files.pack_start(label(note, "small", wrap=True), False, False, 0)
+        files.show_all()
+        usb.set_visible(st["files"] == "keep")
+        snug()
+
+    def fill_usb(found_now):
+        s, old = st["scan"], st["drive"] and st["drive"]["dev"]
+        for c in usb.get_children():
+            usb.remove(c)
+        st["drive"] = None
+        if not found_now:
+            usb.pack_start(label("Plug in a USB drive with %s free. It keeps whatever's on it already." %
+                                 size_text(s["size"] * 1.05 + 1e8), "sub", wrap=True), False, False, 0)
+        group = None
+        for d in found_now or []:
+            need = s["size"] + s["files"] * d["block"] + 5e7
+            why = d["why"]
+            if not why and d["free"] < need:
+                why = "Too full: %s free, and it needs %s" % (size_text(d["free"]), size_text(need))
+            if not why and d["kind"] == "vfat" and s["biggest"] >= 2 ** 32 - 1:
+                why = "Can't hold files over 4 GB. Use one formatted as exFAT"
+            rb = Gtk.RadioButton.new_from_widget(group)
+            group = group or rb
+            rb.add(label("%s  ·  %s" % (d["name"], why or size_text(d["free"]) + " free"), *(["small"] if why else [])))
+            rb.set_sensitive(not why)
+            usb.pack_start(rb, False, False, 0)
+            if not why and (st["drive"] is None or d["dev"] == old):
+                st["drive"] = d
+                rb.set_active(True)
+            rb.connect("toggled", lambda b, d=d: b.get_active() and st.update(drive=d))
+        usb.show_all()
+        usb.set_visible(st["files"] == "keep")
+        check_next()
+
+    def watch_usb():
+        """USB drives being plugged in or out, while this page is open."""
+        dev, seen = st["disk"]["dev"], [None]
+
+        def here():
+            return STEPS[st["i"]][0] == "files" and not st["running"] and st["scan_for"] == dev and win.get_visible()
+
+        def got(now):
+            if here():
+                if now != seen[0]:
+                    seen[0] = now
+                    fill_usb(now)
+                GLib.timeout_add_seconds(3, again)
+
+        def again():
+            if here():
+                in_thread(lambda: look("drives", dev), got)
+            return False
+        again()
+
+    def open_files():
+        """The page comes up: look at the disk, if that hasn't been done yet."""
+        dev = st["disk"]["dev"]
+        if st["scan_for"] == dev and st["scan"]:
+            watch_usb()
+            return
+        st.update(scan=None, scan_for=dev, files=None, drive=None, skip=False, saved=False)
+        for c in files.get_children():
+            files.remove(c)
+        wait = Gtk.Spinner()
+        wait.start()
+        h = Gtk.Box(spacing=10)
+        h.pack_start(wait, False, False, 0)
+        h.pack_start(label("Looking for files on it. A full disk can take a minute.", "sub", wrap=True), True, True, 0)
+        files.pack_start(h, False, False, 0)
+        files.show_all()
+
+        def got(s):
+            if st["scan_for"] != dev or st["running"]:
+                return
+            st["scan"] = s
+            fill_files()
+            check_next()
+            if s and s["found"] and STEPS[st["i"]][0] == "files":
+                watch_usb()
+        in_thread(lambda: look("scan", dev), got)
+
+    # ---- 7. review
     review = Gtk.Grid(column_spacing=14, row_spacing=3)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     p.pack_start(review, False, False, 0)
@@ -2781,6 +2955,9 @@ def install_steps(found):
                 ("Computer name", host.get_text().strip(), "account"),
                 ("Sign in automatically", "Yes" if auto.get_active() else "No", "account"),
                 ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), "disk")]
+        if st["files"]:
+            rows.append(("Files on it", "Copied to %s first, then put back" % st["drive"]["name"]
+                         if st["files"] == "keep" else "Erased", "files"))
         rows = [r for r in rows if r[2] in step_names]
         if OEM:
             rows.append(("Account", "Made by the new owner the first time it starts", "review"))
@@ -2791,11 +2968,12 @@ def install_steps(found):
             val.set_hexpand(True)
             val.set_ellipsize(Pango.EllipsizeMode.END)
             review.attach(val, 1, r, 1, 1)
-            if k in ("Language", "Keyboard", "Time zone", "Your name", "Install on", "Edition"):
+            if k in ("Language", "Keyboard", "Time zone", "Your name", "Install on", "Files on it", "Edition"):
                 ch = button("Change", "link", lambda s=step: jump(s))
                 ch.get_style_context().add_class("mini")
                 review.attach(ch, 2, r, 1, 1)
-        gone = label("Everything on %s will be erased." % d["model"], "error", wrap=True)
+        gone = label("Everything on %s will be erased%s." % (
+            d["model"], ", once the files are copied and checked" if st["files"] == "keep" else ""), "error", wrap=True)
         review.attach(gone, 0, len(rows), 3, 1)
         review.show_all()
 
@@ -2803,11 +2981,18 @@ def install_steps(found):
     now = label("Getting ready...", "bold", wrap=True)
     prog = Gtk.ProgressBar()
     checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-    check_rows = []
-    for text, _, _ in INSTALL_STEPS:
-        r = label("○   " + text, "sub")
-        check_rows.append(r)
-        checks.pack_start(r, False, False, 0)
+    check_rows, todo = [], []
+
+    def list_steps():
+        todo[:] = INSTALL_STEPS
+        if st["files"] == "keep":
+            todo[:] = ([] if st["saved"] else KEEP_FIRST) + INSTALL_STEPS[:-1] + [KEEP_LAST, INSTALL_STEPS[-1]]
+        for r in check_rows:
+            checks.remove(r)
+        check_rows[:] = [label("○   " + text, "sub") for text, _, _ in todo]
+        for r in check_rows:
+            checks.pack_start(r, False, False, 0)
+        checks.show_all()
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     for w in (checks, prog, now,
               label("Keep the computer plugged in, and leave the USB stick or DVD in.", "small", wrap=True)):
@@ -2817,17 +3002,40 @@ def install_steps(found):
     p.pack_start(label("Press Restart now, and take out the USB stick or DVD when the screen goes dark. "
                        "Cherrystone will start from the disk, set up the way you picked.",
                        "sub", wrap=True), False, False, 0)
+    kept = [label("", "bold", wrap=True) for _ in range(2)]       # about the files, on both "done" pages
+    p.pack_start(kept[0], False, False, 0)
     stack.add_named(p, "done")
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     p.pack_start(label("Shut it down and take out the USB stick or DVD. The first time it starts, its new "
                        "owner sets it up: their name, a password, Wi-Fi, and light or dark.",
                        "sub", wrap=True), False, False, 0)
+    p.pack_start(kept[1], False, False, 0)
     stack.add_named(p, "done-oem")
+
+    def say_kept():
+        if st["files"] != "keep":
+            return
+        try:
+            r = json.loads(read("/run/cherrystone-keep-result.json"))
+        except ValueError:
+            r = {"why": "stopped", "bad": 0, "folder": "Files from Windows"}
+        where_ = "on the USB drive, in \"%s\"" % r["folder"]
+        if r["why"] == "space":
+            text = "There wasn't enough room to put your files back. They're all safe " + where_ + "."
+        elif r["why"]:
+            text = "Putting your files back stopped partway. They're all safe " + where_ + "."
+        elif r["bad"]:
+            text = "Your files are back, except %d that didn't copy right. Those are " % r["bad"] + where_ + "."
+        else:
+            text = "Your files are back%s. There's still a copy " % (
+                ", for when the new owner makes their account" if OEM else "") + where_ + "."
+        for l in kept:
+            l.set_text(text)
     err = label("", "sub", wrap=True)
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     p.pack_start(err, False, False, 0)
-    p.pack_start(label("Nothing on the USB stick was changed. You can try again.", "sub", wrap=True),
-                 False, False, 0)
+    err_note = label("", "sub", wrap=True)
+    p.pack_start(err_note, False, False, 0)
     stack.add_named(p, "error")
 
     # ---- moving between steps
@@ -2839,15 +3047,16 @@ def install_steps(found):
         "tz": ("sleepy", "This keeps the clock right. I don't like being woken up at the wrong time."),
         "account": ("wink", "Now this computer gets your name on it. If you pick a password, "
                             "make it one you'll remember!"),
-        "disk": ("surprised", "Careful now. I'm going to wipe this disk completely clean, so make "
-                              "sure there's nothing on it you still need."),
+        "disk": ("surprised", "Careful now. I'm going to wipe this disk completely clean. If there are "
+                              "files on it you want, I can copy them to a USB drive first. That's next."),
+        "files": ("thinking", "Is there anything on it you'd miss?"),
         "review": ("cool", "Here's everything. Nothing happens until you press Install, "
                            "so take your time."),
     }
     if OEM:
         SAYS["disk"] = ("excited", "Setting this computer up for someone else? I'll put Cherrystone on it, "
                                    "and they'll make their account the first time it starts. "
-                                   "This disk gets wiped completely clean.")
+                                   "This disk gets wiped completely clean, but you can keep the files on it.")
 
     def show_step(i):
         st["i"] = i
@@ -2859,7 +3068,7 @@ def install_steps(found):
         stony_says(*SAYS[name])
         title.set_text({"lang": "Pick your language", "kb": "Pick your keyboard",
                         "tz": "Where are you?", "account": "Make your account",
-                        "disk": "Where should Cherrystone go?",
+                        "disk": "Where should Cherrystone go?", "files": "Keep the files on it?",
                         "review": "Ready to install"}[name])
         back.set_visible(i > 0)
         nextb.set_label("Install" if name == "review" else "Next")
@@ -2878,6 +3087,9 @@ def install_steps(found):
         elif name == "disk":
             if not drives.get_selected_row():
                 drives.select_row(drives.get_row_at_index(0))
+        elif name == "files":
+            nextb.set_sensitive(files_ok())
+            open_files()
         elif name == "review":
             fill_review()
             GLib.idle_add(lambda: nextb.grab_focus() and False)
@@ -2894,6 +3106,8 @@ def install_steps(found):
         if STEPS[i][0] == "account" and not account_ok():
             return
         if STEPS[i][0] == "disk" and not sure.get_active():
+            return
+        if STEPS[i][0] == "files" and not files_ok():
             return
         if STEPS[i][0] == "review":
             return start()
@@ -2917,7 +3131,7 @@ def install_steps(found):
 
     def mark(n):
         for k, r in enumerate(check_rows):
-            text = INSTALL_STEPS[k][0]
+            text = todo[k][0]
             ctx = r.get_style_context()
             if k < n:
                 r.set_text("✓   " + text)
@@ -2927,13 +3141,16 @@ def install_steps(found):
                 r.set_text("●   " + text)
                 ctx.remove_class("sub")
                 ctx.add_class("bold")
-        if n < len(INSTALL_STEPS):
-            _, mood, line = INSTALL_STEPS[n]
+        if n < len(todo):
+            _, mood, line = todo[n]
             stony_says(mood, line)
 
     def start():
         st["running"] = True
-        finished("Installing Cherrystone", "run", "thinking", INSTALL_STEPS[0][2])
+        list_steps()
+        st["target"] = 0.0
+        prog.set_fraction(0.0)
+        finished("Installing Cherrystone", "run", "thinking", todo[0][2])
         mark(0)
         win.set_deletable(False)
         GLib.timeout_add(50, tick)
@@ -2944,6 +3161,10 @@ def install_steps(found):
             ("password", pw1.get_text())))
         if OEM:
             settings = "oem=1\n"
+        if st["files"] == "keep":
+            settings += "keep=%s\n" % st["drive"]["dev"]
+            settings += "keepskip=1\n" if st["skip"] else ""
+            settings += "keepdone=1\n" if st["saved"] else ""
         cmd = os.environ.get("CHERRYSTONE_INSTALL_CMD")   # for trying the screens out
         cmd = cmd.split() if cmd else ["doas", "/usr/local/sbin/cherrystone-install"]
         proc = subprocess.Popen(cmd + [st["disk"]["dev"]], stdin=subprocess.PIPE,
@@ -2954,7 +3175,9 @@ def install_steps(found):
         def update(line):
             if line.startswith("#"):
                 msg = line[1:].strip()
-                names = [s[0] for s in INSTALL_STEPS]
+                names = [s[0] for s in todo]
+                if msg == "Preparing the disk" and st["files"] == "keep":
+                    st["saved"] = True             # copied and checked, and from here on it's being erased
                 if msg in names:
                     mark(names.index(msg))
                 elif msg == "Done":
@@ -2976,6 +3199,7 @@ def install_steps(found):
             good, errors = result
             st["running"] = False
             win.set_deletable(True)
+            say_kept()
             if good and OEM:
                 st["done"] = True
                 prog.set_fraction(1.0)
@@ -2992,10 +3216,22 @@ def install_steps(found):
                              False, False, 0)
                 nav.pack_end(button("Later", "plain", win.destroy), False, False, 0)
             else:
-                err.set_text("It stopped with: %s." % (errors[0] if errors else "an unknown problem"))
+                why = errors[0] if errors else "an unknown problem"
+                some = why.startswith("BAD ")          # files on the disk that can't be read
+                err.set_text("%s." % why[4:] if some else "It stopped with: %s." % why)
+                err_note.set_text(
+                    "Your files are safe on the USB drive. You can try again." if st["saved"] else
+                    "Nothing was erased. The rest of the files are copied and checked." if some else
+                    "Nothing was erased. You can try again." if st["files"] == "keep" else
+                    "You can try again.")
+                def without():
+                    st["skip"] = True
+                    start()
                 finished("The install didn't finish", "error", "sad",
                          "Oh no. Something went wrong, sorry about that.")
                 nav.pack_end(button("Try again", "main", lambda: (top.show(), retry())), False, False, 0)
+                if some:
+                    nav.pack_end(button("Go on without them", "plain", without), False, False, 0)
                 nav.pack_end(button("Close", "plain", win.destroy), False, False, 0)
             nav.show_all()
             return False
