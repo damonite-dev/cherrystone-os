@@ -183,7 +183,7 @@
         <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/cherrystone-x86_64.iso">Download 0.9 beta</a>
         <p>784 MB, 64-bit, for most PCs. Really old PC, or it won't start?
           <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/cherrystone-x86.iso">Get the 32-bit one</a> (556 MB).</p>
-        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 800 MB) and puts it on a USB stick for you. It erases the stick first.</p>
+        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 800 MB) and puts it on a USB stick or a blank DVD for you. It erases the stick first.</p>
         <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
         <p>Trying it on a modern Windows laptop? You'll probably have to turn off Secure Boot, and then BitLocker can lock you out of Windows.
           <a href="#secure-boot">Save your recovery key first</a>.</p>
@@ -280,6 +280,7 @@
         <li>YouTube is slow on very old devices. Wikipedia and email might be fine. (no, you are not bringing your Windows 95 tower back from the dead)</li>
         <li>Tablet mode hasn't been tried on a real tablet yet, and newer Surfaces might not have touch at all. If you try it, tell me how it goes.</li>
         <li>Updating from 0.8 or older: start from a 0.9 stick and choose Recovery, then Fix Cherrystone. It should keep your settings and files, but nobody has tested that on a real computer yet, so back up your stuff first. After that it updates itself.</li>
+        <li>Burning a DVD with the USB Maker hasn't been tried with a real disc yet. If you try it, tell me how it goes.</li>
         <li>It's a beta. If you find a bug,
           <a href="https://github.com/damonite-dev/cherrystone-os/issues">tell me on GitHub</a>.</li>
       </ul>
@@ -289,11 +290,11 @@
   <section id="install" class="narrow">
     <h2>Install</h2>
     <ol>
-      <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
+      <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
         Otherwise, write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
-        normal ISO mode when it asks.</li>
-      <li>Plug it in, turn the computer on and pick the stick from the boot menu
+        normal ISO mode when it asks. The USB Maker can also burn a blank DVD.</li>
+      <li>Plug it in, turn the computer on and pick the stick (or the DVD drive) from the boot menu
         (usually F12, F11 or Esc). On a modern laptop, <a href="#secure-boot">do this first</a>.</li>
       <li>It runs from the stick without changing anything on the computer. To keep it, click Install on the taskbar.
         That erases the whole disk, Windows and your files too.</li>
@@ -328,7 +329,7 @@
     <h2>Questions</h2>
     <dl>
       <dt>What do I need?</dt>
-      <dd>A PC from about 2012 or newer with 1 GB of RAM, and a USB stick of 1 GB or more. Not sure about yours? <a href="/will-it-run">Check if it'll run</a>.</dd>
+      <dd>A PC from about 2012 or newer with 1 GB of RAM, and a USB stick of 1 GB or more, or a blank DVD. Not sure about yours? <a href="/will-it-run">Check if it'll run</a>.</dd>
       <dt>Is this like ChromeOS?</dt>
       <dd>It's a similar idea, but it's not related. Cherrystone is its own thing, built on Alpine Linux, and it isn't made by Google.
         It's made for older PCs, including 32-bit ones.</dd>
