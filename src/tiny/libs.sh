@@ -27,7 +27,7 @@ libs_base() {
 	conf libpng-1.6.43
 	mkdir -p "$W/jpeg"; cd "$W/jpeg"
 	cmake "$W"/libjpeg-turbo-* -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=i486 -DCMAKE_C_COMPILER=$H-gcc -DCMAKE_INSTALL_PREFIX="$P" \
-		-DCMAKE_INSTALL_LIBDIR=lib -DENABLE_SHARED=0 -DWITH_SIMD=0 -DWITH_TURBOJPEG=0 -DCMAKE_BUILD_TYPE=MinSizeRel > build.log 2>&1
+		-DCMAKE_INSTALL_LIBDIR="$P/lib" -DENABLE_SHARED=0 -DWITH_SIMD=0 -DWITH_TURBOJPEG=0 -DCMAKE_BUILD_TYPE=MinSizeRel > build.log 2>&1
 	make -j$J >> build.log 2>&1 && make install >> build.log 2>&1 && echo built jpeg
 	cd "$W"/libexpat-*/expat; [ -x configure ] || ./buildconf.sh > /dev/null 2>&1
 	cd "$W"; conf libexpat-R_2_6_1/expat --without-docbook --without-tests --without-examples

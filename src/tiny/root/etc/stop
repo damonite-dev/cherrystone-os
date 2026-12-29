@@ -1,2 +1,2 @@
 #!/bin/sh
-sync; killall -q jwm dillo tiny; sleep 1; umount -a -r 2>/dev/null; sync
+sync; killall -q jwm dillo tiny st mpg123; sleep 1; swapoff -a 2>/dev/null; umount /home/me 2>/dev/null; umount /mnt/* 2>/dev/null; umount -a -r 2>/dev/null; sync

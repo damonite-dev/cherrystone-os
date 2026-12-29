@@ -18,6 +18,8 @@ echo /sbin/hotplug > /proc/sys/kernel/hotplug
 		echo '+0x000d0000 - 0x000dffff' > $s/available_resources_mem; echo 1 > $s/available_resources_setup_done
 	done 2>/dev/null
 	find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | while read -r m; do modprobe -q "$m"; done
+	for i in $(cat /sys/bus/pnp/devices/*/id 2>/dev/null | sort -u); do modprobe -q "pnp:d$i"; done # ISA cards
+	chmod 644 /dev/sr*
 	for i in /sys/class/net/*; do INTERFACE=${i##*/} ACTION=add SUBSYSTEM=net /sbin/hotplug; done
-	echo drives > /run/do
+	echo drives > /run/do; echo disks > /run/do
 ) > /dev/null 2>&1 &

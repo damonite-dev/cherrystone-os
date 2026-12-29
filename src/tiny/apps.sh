@@ -58,5 +58,14 @@ app_wpa() {
 	cp wpa_supplicant wpa_cli "$P/bin/"; echo built wpa
 }
 app_tiny() {
-	$CXX $CXXFLAGS -fno-exceptions "$HERE/tiny.cxx" $LDFLAGS -L"$P/lib" -lfltk_images -lfltk $XLIBS -o "$P/bin/tiny" && echo built tiny
+	$CXX $CXXFLAGS -fno-exceptions "$HERE/tiny.cxx" $LDFLAGS -L"$P/lib" -lfltk_images -lfltk -ljpeg $XLIBS -o "$P/bin/tiny" && echo built tiny
+}
+app_mpg123() { # plays MP3s. Picks the fastest code for the processor by itself
+	conf mpg123-1.32.5 --with-cpu=x86 --with-audio=oss --with-default-audio=oss --disable-modules --disable-components --enable-programs --enable-libmpg123 --enable-libout123 --enable-libsyn123 --enable-network=no --disable-ipv6
+	cp "$W/mpg123-1.32.5/src/mpg123" "$P/bin/"
+}
+app_e2fs() { # makes and repairs the disk that an installed Cherrystone keeps files on
+	cd "$W/e2fsprogs-1.47.0"; ./configure --host=$H --disable-nls --disable-elf-shlibs --disable-fuse2fs --disable-debugfs --disable-imager --disable-resizer --disable-defrag --disable-uuidd --disable-tdb --without-libarchive > build.log 2>&1
+	make -j$J libs >> build.log 2>&1 && make -j$J -C misc mke2fs >> build.log 2>&1 && make -j$J -C e2fsck e2fsck >> build.log 2>&1 || { tail -20 build.log; exit 1; }
+	cp misc/mke2fs e2fsck/e2fsck "$P/bin/"; echo built e2fsprogs
 }

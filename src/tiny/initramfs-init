@@ -4,7 +4,18 @@
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev 2>/dev/null
 mkdir -p /cd /ram /sys2 /new
 echo; echo "  Cherrystone is starting..."
+id=$(sed -n 's/.* disk=\([0-9a-f]*\).*/\1/p' /proc/cmdline) # set when it's installed on a hard disk
+find_disk() {
+	for d in /sys/class/block/sd*[0-9]; do
+		d=${d##*/}; [ -b "/dev/$d" ] || continue
+		mount -t vfat -o ro "/dev/$d" /cd 2>/dev/null || continue
+		[ "$(cat /cd/cherry/id 2>/dev/null)" = "$id" ] && return 0
+		umount /cd
+	done
+	return 1
+}
 find_cd() {
+	[ -n "$id" ] && { find_disk; return; }
 	for d in /sys/class/block/sr* /sys/class/block/sd*; do
 		d=${d##*/}; [ -b "/dev/$d" ] || continue
 		for t in iso9660 vfat; do
@@ -19,7 +30,7 @@ n=0
 until find_cd; do
 	n=$((n + 1))
 	[ $n = 15 ] && echo "  Still looking for the CD or USB stick..."
-	[ $n -gt 60 ] && { echo "  Can't find the Cherrystone CD or USB stick. This computer's drive might not have a driver here."; exec sh; }
+	[ $n -gt 60 ] && { echo "  Can't find the Cherrystone disc. This computer's drive might not have a driver here."; exec sh; }
 	sleep 1
 done
 mem=$(sed -n 's/MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo)
@@ -32,5 +43,6 @@ fi
 mount -t squashfs -o ro,loop $sfs /sys2 || { echo "  The system file is damaged. Try making the disc again."; exec sh; }
 mkdir -p /ram/up /ram/work
 mount -t overlay -o lowerdir=/sys2,upperdir=/ram/up,workdir=/ram/work over /new
+echo $d > /new/etc/from
 mount --move /proc /new/proc; mount --move /sys /new/sys; mount --move /dev /new/dev
 exec switch_root /new /sbin/init

@@ -15,5 +15,5 @@ as_me() { su me -s /bin/sh -c "export DISPLAY=:0 HOME=/home/me TZ=$(cat /run/tz)
 if [ -n "$try" ]; then
 	(sleep 2; if as_me "tiny confirm"; then echo $try > /run/screen; [ -e /run/kept ] && cp /run/screen /home/me/.tiny/screen; else killall jwm; fi) &
 fi
-as_me "exec jwm"
+as_me "tiny jwmrc; exec jwm"
 killall -q dillo tiny st; kill $x; wait $x 2>/dev/null

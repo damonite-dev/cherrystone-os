@@ -12,6 +12,12 @@ net)
 		ifconfig $INTERFACE up
 	fi
 	udhcpc -b -S -i $INTERFACE -s /usr/share/tiny/dhcp -x hostname:cherrystone -t 5 -T 3 -A 15 > /dev/null 2>&1 & ;;
-block) echo drives > /run/do ;;
+sound)
+	[ "$ACTION" = add ] || exit 0
+	case "$DEVNAME" in
+	snd/controlC*) chmod 666 /dev/$DEVNAME; modprobe -q snd-mixer-oss; modprobe -q snd-pcm-oss; tiny unmute 75 ;;
+	dsp*|mixer*) chmod 666 /dev/$DEVNAME ;;
+	esac ;;
+block) case "$DEVNAME" in sr*) chmod 644 /dev/$DEVNAME;; esac; echo drives > /run/do ;;
 esac
 exit 0

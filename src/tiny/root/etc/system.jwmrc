@@ -5,17 +5,20 @@
 		<Program label="Web">web</Program>
 		<Program label="Files">tiny files</Program>
 		<Program label="Notes">tiny notes</Program>
+		<Program label="Music">tiny music</Program>
+		<Menu label="Games" height="28"><Program label="Solitaire">tiny solitaire</Program><Program label="Minesweeper">tiny mines</Program><Program label="Snake">tiny snake</Program><Program label="Blocks">tiny blocks</Program></Menu>
+		<Program label="Rescue files">tiny rescue</Program>
 		<Program label="Terminal">st</Program>
 		<Separator/>
 		<Program label="Settings">tiny settings</Program>
 		<Program label="Turn off">tiny off</Program>
 	</RootMenu>
 	<Group>
-		<Class>tinyhome</Class>
+		<Class>^Tinyhome$</Class>
 		<Option>noborder</Option><Option>notitle</Option><Option>nolist</Option><Option>nopager</Option><Option>sticky</Option>
 		<Option>layer:below</Option><Option>x:0</Option><Option>y:0</Option>
 	</Group>
-	<Group><Class>tiny</Class><Option>centered</Option></Group>
+	<Group><Class>^Tiny$</Class><Option>centered</Option></Group>
 	<Group><Class>Dillo</Class><Option>maximized</Option></Group>
 	<Tray x="0" y="-1" height="34" layer="above" autohide="off">
 		<TrayButton icon="cherry.png" popup="Menu">root:3</TrayButton>
@@ -33,7 +36,6 @@
 	<TaskListStyle list="all" group="false">
 		<Font>Selawik:pixelsize=13</Font><Foreground>#ffffff</Foreground><Background>#160509</Background>
 		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background></Active>
-		<Minimized><Foreground>#b9a3a8</Foreground><Background>#160509</Background></Minimized>
 	</TaskListStyle>
 	<TrayButtonStyle><Font>Selawik:pixelsize=15</Font><Foreground>#ffffff</Foreground><Background>#160509</Background>
 		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background></Active></TrayButtonStyle>
