@@ -33,7 +33,7 @@
   .film { position: absolute; inset: 0; overflow: hidden; background: top left / cover no-repeat; opacity: 0; transition: opacity 800ms; }
   .film.on { opacity: 1; }
   .film video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-  .film::after { content: ""; position: absolute; inset: 0; background: rgba(176, 18, 46, .8); }
+  .film::after { content: ""; position: absolute; inset: 0; background: rgba(176, 18, 46, .9); }
   .stop { font: inherit; font-size: 14px; color: #ffffff; background: none; border: 0; padding: 8px 0; margin-top: 18px;
           text-decoration: underline; cursor: pointer; }
   nav { display: flex; flex-wrap: wrap; align-items: center; gap: 26px; padding: 24px 0 0; font-size: 15px; }
@@ -167,6 +167,7 @@
           <a href="#demos">demos</a>
           <a href="#tour">what's in it</a>
           <a href="#faq">questions</a>
+          <a href="/help">it won't start</a>
           <a href="/how-it-started">how it started</a>
           <a href="https://damonite.com/">damonite.com</a>
         </div>
@@ -183,14 +184,10 @@
         <a class="dl" href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/cherrystone-x86_64.iso">Download 0.9 beta</a>
         <p>784 MB, 64-bit, for most PCs. Really old PC, or it won't start?
           <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/cherrystone-x86.iso">Get the 32-bit one</a> (556 MB).</p>
-        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads Cherrystone (up to 800 MB) and puts it on a USB stick or a blank DVD for you. It erases the stick first.</p>
-        <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!!</p>
+        <p>On Windows? The <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe">USB Maker</a> downloads it and puts it on a USB stick or DVD for you. It erases the stick first.</p>
+        <p>WARNING!!!! this is a beta, don't install it on anything you wanna keep yet!! Installing erases the whole disk.</p>
         <p>Trying it on a modern Windows laptop? You'll probably have to turn off Secure Boot, and then BitLocker can lock you out of Windows.
           <a href="#secure-boot">Save your recovery key first</a>.</p>
-        <p>You use Cherrystone at your own risk. If anything happens to your computer or your files, it's not our fault. Back up your stuff first.</p>
-        <p><a href="https://github.com/damonite-dev/cherrystone-os/releases">All releases</a> &middot;
-          <a href="https://github.com/damonite-dev/cherrystone-os">Source code</a> &middot;
-          <a href="#checksums">Checksums</a></p>
       </div>
     </div>
   </div>
@@ -293,12 +290,19 @@
       <li>On Windows, the <a href="https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe">USB Maker</a> does this step for you.
         Otherwise, write the download to a USB stick with <a href="https://rufus.ie/">Rufus</a> or
         <a href="https://etcher.balena.io/">balenaEtcher</a>. This erases the stick. In Rufus, keep the
-        normal ISO mode when it asks. The USB Maker can also burn a blank DVD.</li>
+        normal ISO mode when it asks. The USB Maker can also burn a blank DVD.<br>
+        Windows might say it protected your PC when you open the USB Maker, because the program isn't signed. If you got it from this page,
+        click More info, then Run anyway. You can <a href="#checksums">check the file</a> first.</li>
       <li>Plug it in, turn the computer on and pick the stick (or the DVD drive) from the boot menu
         (usually F12, F11 or Esc). On a modern laptop, <a href="#secure-boot">do this first</a>.</li>
       <li>It runs from the stick without changing anything on the computer. To keep it, click Install on the taskbar.
         That erases the whole disk, Windows and your files too.</li>
     </ol>
+    <p>If it won't start, <a href="/help">look up what the screen says</a>.</p>
+    <p>You use Cherrystone at your own risk. If anything happens to your computer or your files, it's not our fault. Back up your stuff first.</p>
+    <p><a href="https://github.com/damonite-dev/cherrystone-os/releases">All releases</a> &middot;
+      <a href="https://github.com/damonite-dev/cherrystone-os">Source code</a> &middot;
+      <a href="#checksums">Checksums</a></p>
   </section>
 
   <section id="secure-boot" class="narrow">
@@ -350,16 +354,17 @@
       <dt>Will it erase my computer?</dt>
       <dd>Only if you choose Install. On a modern laptop, <a href="#secure-boot">save your BitLocker key</a> before you try it.</dd>
       <dt>Something stopped working.</dt>
-      <dd>Go to Settings &gt; Advanced &gt; Reset. That erases your files and settings in Cherrystone, so copy what you need first. If it won't start, boot from the stick and choose Recovery.</dd>
+      <dd>Go to Settings &gt; Advanced &gt; Reset. That erases your files and settings in Cherrystone, so copy what you need first. If it won't start, boot from the stick and choose Recovery. If the stick won't start either, <a href="/help">look up what the screen says</a>.</dd>
       <dt>Does it save my files?</dt>
       <dd>If you install it, yes. From the stick, it forgets everything when it turns off, unless you set up a second USB stick or SD card in Settings &gt; Advanced &gt; Save my stuff. That erases the second stick.</dd>
       <dt id="checksums">How do I check the download isn't broken?</dt>
       <dd>Compare its SHA-256 checksum with the one here. On Windows, open PowerShell in your Downloads folder and run
-        <span class="sum">Get-FileHash cherrystone-x86_64.iso</span> (or the 32-bit file name). On Linux or a Mac, run
+        <span class="sum">Get-FileHash cherrystone-x86_64.iso</span> (or the name of the file you downloaded). On Linux or a Mac, run
         <span class="sum">sha256sum</span> or <span class="sum">shasum -a 256</span> with the file name.
         If they don't match, download it again.<br>
         32-bit: <span class="sum">00819a0fe448b26e625e4e5568a1f2c0503baa421e61519d7fcc53d148238ae9</span><br>
-        64-bit: <span class="sum">78805b82e180a714220829dfc5f66a910f6eca820fb655b228f9612b77e77452</span></dd>
+        64-bit: <span class="sum">78805b82e180a714220829dfc5f66a910f6eca820fb655b228f9612b77e77452</span><br>
+        USB Maker: <span class="sum">b3d8e3397315f4d7078cd5c279ea03018b47f12f0d410b5475dd280fe1487fcc</span></dd>
       <dt>How do I use it?</dt>
       <dd>There's a <a href="/guide">guide</a>.</dd>
       <dt>Where do I report bugs?</dt>
