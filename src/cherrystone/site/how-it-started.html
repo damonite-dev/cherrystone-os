@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Cherrystone started</title>
+<meta name="description" content="Where the name comes from, and what the first version looked like.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cherrystone.damonite.com/how-it-started">
+<meta property="og:title" content="How Cherrystone started">
+<meta property="og:description" content="Where the name comes from, and what the first version looked like.">
+<meta property="og:image" content="https://cherrystone.damonite.com/img/started/cherry-lite.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#d81e3c">
+<link rel="icon" href="/img/favicon.png">
+<style>
+  :root { --cherry: #d81e3c; --ink: #1a1a1a; --dim: #5f6368; --line: #e8eaed; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #ffffff; color: var(--ink);
+         font-family: "Segoe UI", "Selawik", Cantarell, "Helvetica Neue", Arial, sans-serif;
+         font-size: 17px; line-height: 1.55; }
+  a { color: var(--cherry); }
+  .page { max-width: 900px; margin: 0 auto; padding: 0 28px; }
+
+  .band { background: var(--cherry); color: #ffffff; padding-bottom: 44px; }
+  .band a { color: #ffffff; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 26px; padding: 24px 0 0; font-size: 15px; }
+  nav a { text-decoration: none; opacity: .85; }
+  nav a:hover { opacity: 1; }
+  nav .name { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; margin-right: auto; opacity: 1; }
+  nav .name img { width: 34px; height: 34px; background: #fff; padding: 4px; }
+  /* the less used pages, behind "more" */
+  .more { position: relative; }
+  .more summary { cursor: pointer; opacity: .85; }
+  .more summary:hover, .more[open] summary { opacity: 1; }
+  .more div { position: absolute; right: 0; top: 100%; z-index: 5; margin-top: 10px; padding: 8px 0; background: #1a1a1a; }
+  .more div a { display: block; padding: 9px 22px; white-space: nowrap; opacity: 1; }
+  .more div a:hover { background: #333333; }
+  h1 { font-size: 72px; font-weight: 200; line-height: 1; letter-spacing: -2.5px; margin: 56px 0 16px; }
+  .band p { font-size: 21px; font-weight: 300; margin: 0; max-width: 640px; }
+
+  h2 { font-size: 30px; font-weight: 300; letter-spacing: -.5px; margin: 0 0 14px; }
+  section { padding-top: 56px; }
+  .story { max-width: 700px; }
+  .story p { margin: 0 0 14px; }
+  figure { margin: 26px 0 0; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 15px; color: var(--dim); margin-top: 8px; }
+  .story .after { margin-top: 26px; }
+  .stony { display: flex; gap: 24px; align-items: center; margin-top: 26px; }
+  .stony p { margin: 0; }
+  .stony img { width: 72px; height: auto; image-rendering: pixelated; flex: none; }
+  footer { margin-top: 72px; padding: 22px 0 30px; border-top: 1px solid var(--line); font-size: 14px; color: #6b6f73; }
+  @media (max-width: 760px) {
+    .page { padding: 0 18px; }
+    nav { gap: 18px; } nav .name { width: 100%; }
+    h1 { font-size: 46px; letter-spacing: -1.5px; margin-top: 34px; }
+    .band p { font-size: 18px; }
+      .stony img { width: 48px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="band">
+  <div class="page">
+    <nav>
+      <a class="name" href="/"><img src="img/cherrystone.png" alt="">Cherrystone</a>
+      <a href="/will-it-run">will it run?</a>
+      <a href="/#install">install</a>
+      <a href="/guide">guide</a>
+      <details class="more">
+        <summary>more</summary>
+        <div>
+          <a href="/#demos">demos</a>
+          <a href="/#tour">what's in it</a>
+          <a href="/#faq">questions</a>
+          <a href="/how-it-started" aria-current="page">how it started</a>
+          <a href="https://damonite.com/">damonite.com</a>
+        </div>
+      </details>
+    </nav>
+    <h1>How it started</h1>
+    <p>Where the name comes from, and what the first version looked like.</p>
+  </div>
+</div>
+
+<div class="page">
+ <div class="story">
+  <section>
+    <h2>The name</h2>
+    <p>In 2009, before you could buy a Chromebook, someone called Hexxeh was making versions of ChromeOS that you could put on a USB stick and run
+      on a normal computer. One of them was called <a href="https://chrometecha.blogspot.com/2009/12/chrome-os-updated-cherry-version.html">Cherry</a>.
+      I found it because I was looking up old ChromeOS stuff for some reason. Cherrystone was supposed to be a ChromeOS fork at first, so the name is a reference to that one.</p>
+    <p>Using Linux was easier, so I did that instead. Cherrystone is built on Alpine Linux and none of it comes from ChromeOS, but it still has the name.</p>
+    <p>A cherrystone is the pit of a cherry, if you didn't know. The other names on the list were Pit, Morello, Stem, Wisp, Mote, Pico, Featherlinux,
+      Second Wind, Encore and Lazarus.</p>
+    <div class="stony">
+      <img src="img/stony.png" alt="Stony, the Cherrystone mascot">
+      <p>This is Stony, the mascot. I almost named him Pit, but that sounds too much like pip.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Cherry Lite</h2>
+    <p>The first version was called Cherry Lite. It's from November 9, 2026 and I never released it. It has Firefox, a taskbar and a menu when you right-click the desktop.</p>
+    <figure>
+      <img src="img/started/cherry-lite.png" width="1280" height="800" alt="Cherry Lite with the Cherrystone website open in Firefox and a black taskbar at the bottom">
+      <figcaption>Cherry Lite with this website open</figcaption>
+    </figure>
+    <p class="after">Nobody had started it up until December 28, 2026, when 0.9 was already out. It crashed because one setting was missing, so the picture above is from after that was fixed. This is the crash:</p>
+    <figure>
+      <img src="img/started/crash.png" width="1280" height="800" alt="A black screen of text with the error: Cannot open virtual console 1 (Permission denied)">
+    </figure>
+  </section>
+
+  <section>
+    <h2>Cherrystone</h2>
+    <p>Cherrystone 0.1 came out on November 21, 2026. The newest one is 0.9 and you can <a href="/#download">download it here</a>.</p>
+    <figure>
+      <img src="img/demo/desktop.jpg" width="1280" height="800" alt="The Cherrystone 0.9 desktop">
+      <figcaption>Cherrystone 0.9</figcaption>
+    </figure>
+  </section>
+ </div>
+
+  <footer>
+    Made by <a href="https://damonite.com/">damonite</a>. Cherrystone isn't made by Google or Hexxeh. <a href="/license">License and credits</a>.
+  </footer>
+</div>
+
+<script>
+// the "more" menu closes when you pick something, click somewhere else or press Esc
+(function () {
+  var more = document.querySelector(".more");
+  document.addEventListener("click", function (e) {
+    if (!more.contains(e.target) || e.target.tagName === "A") more.open = false;
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && more.open) { more.open = false; more.querySelector("summary").focus(); }
+  });
+})();
+</script>
+
+</body>
+</html>
