@@ -49,4 +49,4 @@ It runs on Windows 7 SP1 with .NET 4.5 or later, and on Windows 8, 10 and 11 (32
 ## Releasing
 
 Actions > "USB Maker" > Run workflow builds it and puts it on the newest release. It also builds on every pull
-request that changes this folder.
+request that changes this folder. After a new one is out, change its checksum on the website (`src/cherrystone/site/index.html`).

@@ -101,13 +101,14 @@
           <a href="/#demos">demos</a>
           <a href="/#tour">what's in it</a>
           <a href="/#faq">questions</a>
+          <a href="/help">it won't start</a>
           <a href="/how-it-started">how it started</a>
           <a href="https://damonite.com/">damonite.com</a>
         </div>
       </details>
     </nav>
     <h1>Will it run Cherrystone?</h1>
-    <p>Type your computer's name and you'll know before you make a USB stick.</p>
+    <p>Type your computer's name to see if it should run, before you make a USB stick.</p>
   </div>
 </div>
 
@@ -232,6 +233,8 @@
           "<small>" + (d.confident ? "This is AI's guess at the usual specs. Yours might have more RAM if someone upgraded it." :
                                      "AI isn't sure about this exact model, so check these against the sticker or Settings.") + " If anything's wrong, tap the right answer below.</small>";
         picked.bits = d.bits || 0;
+        picked.cpu = d.cpu || "";
+        picked.name = d.name || name;
         if (d.year) choose("age", d.year >= 2012 ? "new" : d.year >= 2008 ? "mid" : "old"); else choose("age", "idk");
         if (d.ram_gb) choose("ram", d.ram_gb >= 2 ? "2" : d.ram_gb >= 1 ? "1" : "0"); else choose("ram", "idk");
         choose("kind", { pc: "pc", chromebook: "cb", mac: "mac" }[d.kind] || "other");
@@ -241,9 +244,12 @@
       .then(function () { go.disabled = false; go.textContent = "look it up"; });
   });
 
+  var FAST = /\bi[3579]\b/i;
+  var SLOW = /\batom\b|(celeron|pentium)\D*n[23]\d{3}|\bamd\D*[ce][12]?-\d/i;
+
   function answer() {
     if (!picked.age || !picked.ram || !picked.kind) return;
-    var a = picked.age, r = picked.ram, k = picked.kind, cls, title, text = [];
+    var a = picked.age, r = picked.ram, k = picked.kind, cpu = picked.cpu || "", cls, title, text = [];
     var get = (picked.bits !== 32 && (picked.bits === 64 ? r === "2" : (a === "new" && r === "2")))
       ? 'Get the <a href="' + X64 + '">64-bit download</a>. If that one won\'t start, use the <a href="' + X86 + '">32-bit one</a>.'
       : 'Get the <a href="' + X86 + '">32-bit download</a>. It works on almost any PC.';
@@ -261,17 +267,22 @@
       text.push("If you can add more RAM, that can change the answer.");
     } else if (a === "idk" || r === "idk") {
       cls = "idk"; title = "Find out first";
-      text.push("Check the year and the RAM using the hints above. If it's from about 2012 or newer with 1 GB of RAM or more, it'll run.");
-    } else if (a === "mid") {
-      cls = "maybe"; title = "Probably, but slow";
-      text.push("It should start and work, but big websites like YouTube will be slow. Simple sites, Wikipedia and email are usually fine.");
+      text.push("Check the year and the RAM using the hints above. If it's from about 2012 or newer with 1 GB of RAM or more, it should run.");
+    } else if (SLOW.test(cpu) || (a === "mid" && !(FAST.test(cpu) && r === "2"))) {
+      cls = "maybe"; title = "Should run, but slow";
+      text.push("Big websites like YouTube will be slow. Simple sites, Wikipedia and email are usually fine.");
+      if (!cpu && r === "2") text.push("If it has a Core i3, i5 or i7, it should be faster than that.");
       text.push(get);
     } else {
-      cls = "yes"; title = "Yes";
-      text.push(r === "1" ? "It'll run. With 1 GB of RAM, keep it to a few tabs at a time." : "It'll run.");
+      cls = "yes"; title = "Should run";
+      text.push(r === "1" ? "It's new enough, but with 1 GB of RAM, keep it to a few tabs at a time." : "It's new enough and has enough RAM.");
       text.push(get);
     }
     if (k === "cb" && cls !== "no") text.push('It\'s a Chromebook, so read <a href="#chromebooks">the Chromebook part</a> first.');
+    if ((cls === "yes" || cls === "maybe") && k === "pc")
+      text.push(/aspire one/i.test(picked.name || "")
+        ? 'I tested an Aspire One that came with Windows XP. It works, but the browser is slow on big websites.'
+        : 'This is a guess from the specs. <a href="#tested">See what\'s been tested</a>.');
     if (cls === "yes" || cls === "maybe") text.push('Then follow the <a href="/#install">install steps</a>. It runs from the stick without changing anything until you choose Install.');
 
     var el = document.getElementById("answer");
