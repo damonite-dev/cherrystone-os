@@ -1,0 +1,15 @@
+#!/bin/sh
+case "$1" in
+bound|renew)
+	ifconfig $interface $ip netmask ${subnet:-255.255.255.0}
+	while route del default dev $interface 2>/dev/null; do :; done
+	for r in $router; do route add default gw $r dev $interface; done
+	: > /etc/resolv.conf; for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done
+	how="by cable"; [ "$interface" = "$(cat /run/wlan 2>/dev/null)" ] && how="by Wi-Fi"
+	echo "Connected $how, $ip" > /run/net; echo $interface > /run/net.if
+	[ "$1" = bound ] && { timeout 30 ntpd -n -q -p pool.ntp.org > /dev/null 2>&1 & } ;;
+deconfig)
+	ifconfig $interface 0.0.0.0 up
+	[ "$interface" = "$(cat /run/net.if 2>/dev/null)" ] && : > /run/net ;;
+esac
+exit 0

@@ -1,0 +1,17 @@
+#!/bin/sh
+# The kernel runs this when something gets plugged in or out
+[ "$ACTION" = add ] && [ -n "$MODALIAS" ] && modprobe -q "$MODALIAS"
+case "$SUBSYSTEM" in
+net)
+	[ "$ACTION" = add ] || exit 0
+	case "$INTERFACE" in lo|"") exit 0;; esac
+	mkdir /run/dhcp.$INTERFACE 2>/dev/null || exit 0
+	if [ -d /sys/class/net/$INTERFACE/wireless ] || [ -d /sys/class/net/$INTERFACE/phy80211 ]; then
+		echo $INTERFACE > /run/wlan; echo "wlan $INTERFACE" > /run/do
+	else
+		ifconfig $INTERFACE up
+	fi
+	udhcpc -b -S -i $INTERFACE -s /usr/share/tiny/dhcp -x hostname:cherrystone -t 5 -T 3 -A 15 > /dev/null 2>&1 & ;;
+block) echo drives > /run/do ;;
+esac
+exit 0

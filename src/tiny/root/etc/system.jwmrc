@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<JWM>
+	<StartupCommand>tiny home</StartupCommand>
+	<RootMenu onroot="3" height="28">
+		<Program label="Web">web</Program>
+		<Program label="Files">tiny files</Program>
+		<Program label="Notes">tiny notes</Program>
+		<Program label="Terminal">st</Program>
+		<Separator/>
+		<Program label="Settings">tiny settings</Program>
+		<Program label="Turn off">tiny off</Program>
+	</RootMenu>
+	<Group>
+		<Class>tinyhome</Class>
+		<Option>noborder</Option><Option>notitle</Option><Option>nolist</Option><Option>nopager</Option><Option>sticky</Option>
+		<Option>layer:below</Option><Option>x:0</Option><Option>y:0</Option>
+	</Group>
+	<Group><Class>tiny</Class><Option>centered</Option></Group>
+	<Group><Class>Dillo</Class><Option>maximized</Option></Group>
+	<Tray x="0" y="-1" height="34" layer="above" autohide="off">
+		<TrayButton icon="cherry.png" popup="Menu">root:3</TrayButton>
+		<TrayButton label="Home">showdesktop</TrayButton>
+		<Spacer width="6"/>
+		<TaskList maxwidth="190"/>
+		<Clock format="%I:%M %p "/>
+	</Tray>
+	<WindowStyle decorations="flat">
+		<Font>Selawik Semibold:pixelsize=14</Font><Width>3</Width><Height>26</Height><Corner>0</Corner>
+		<Foreground>#5f6368</Foreground><Background>#dfe1e4</Background><Outline>#c5c8cc</Outline>
+		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background><Outline>#b01530</Outline></Active>
+	</WindowStyle>
+	<TrayStyle decorations="flat"><Font>Selawik:pixelsize=15</Font><Background>#160509</Background><Foreground>#ffffff</Foreground><Outline>#160509</Outline></TrayStyle>
+	<TaskListStyle list="all" group="false">
+		<Font>Selawik:pixelsize=13</Font><Foreground>#ffffff</Foreground><Background>#160509</Background>
+		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background></Active>
+		<Minimized><Foreground>#b9a3a8</Foreground><Background>#160509</Background></Minimized>
+	</TaskListStyle>
+	<TrayButtonStyle><Font>Selawik:pixelsize=15</Font><Foreground>#ffffff</Foreground><Background>#160509</Background>
+		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background></Active></TrayButtonStyle>
+	<ClockStyle><Font>Selawik:pixelsize=15</Font><Foreground>#ffffff</Foreground><Background>#160509</Background></ClockStyle>
+	<MenuStyle decorations="flat"><Font>Selawik:pixelsize=16</Font><Foreground>#1a1a1a</Foreground><Background>#ffffff</Background><Outline>#c5c8cc</Outline>
+		<Active><Foreground>#ffffff</Foreground><Background>#d81e3c</Background></Active></MenuStyle>
+	<PopupStyle><Font>Selawik:pixelsize=13</Font><Foreground>#1a1a1a</Foreground><Background>#ffffff</Background><Outline>#c5c8cc</Outline></PopupStyle>
+	<IconPath>/usr/share/tiny</IconPath><DefaultIcon>cherry.png</DefaultIcon>
+	<Desktops width="1" height="1"><Background type="solid">#22090f</Background></Desktops>
+	<FocusModel>click</FocusModel><SnapMode distance="8">border</SnapMode>
+	<MoveMode>outline</MoveMode><ResizeMode>outline</ResizeMode>
+	<Key key="Super_L">root:3</Key>
+	<Key mask="A" key="Tab">nextstacked</Key>
+	<Key mask="A" key="F4">close</Key>
+</JWM>

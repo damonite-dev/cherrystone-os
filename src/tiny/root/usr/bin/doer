@@ -1,0 +1,96 @@
+#!/bin/sh
+# Does the few things that need root. The desktop writes one line to /run/do for each.
+# Everything that comes in is checked, since any program can write there.
+unhex() { printf "$(echo "$1" | sed 's/../\\x&/g')"; }
+okdev() { case "$1" in *[!a-z0-9]*|"") return 1;; esac; [ -b /dev/$1 ] && [ -e /sys/class/block/$1 ]; }
+isusb() { readlink -f /sys/class/block/$1 | grep -q /usb; }
+
+drives() {
+	t=/run/drives.new; : > $t
+	for s in /sys/class/block/sd* /sys/class/block/sr*; do
+		d=${s##*/}; [ -b /dev/$d ] || continue
+		case $d in sd?) ls -d $s/$d[0-9]* > /dev/null 2>&1 && continue;; esac
+		size=$(($(cat $s/size) * 512)); [ $size -gt 1000000 ] || continue
+		b=$(blkid /dev/$d 2>/dev/null); case "$b" in *TYPE=*) ;; *) continue;; esac
+		case "$b" in *'"swap"'*) continue;; esac
+		l=$(echo "$b" | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p' | tr -d '\t')
+		[ "$l" = CHERRYTINY ] && continue # the disc we started from
+		at=$(awk -v d=/dev/$d '$1 == d && $2 ~ /^\/mnt/ {print $2; exit}' /proc/mounts)
+		case $d in sr*) k=cd; l=${l:-CD};; *) isusb $d && k=usb || k=disk;; esac
+		printf '%s\t%s\t%s\t%s\t%s\n' $d $size $k "${at:--}" "${l:--}" >> $t
+	done
+	chmod 644 $t; mv $t /run/drives
+}
+# USB sticks can be written to. The computer's own disks are only for reading, so nothing on them can break.
+mnt() {
+	okdev $1 || return 1; grep -q "^/dev/$1 /mnt" /proc/mounts && return 0
+	mkdir -p /mnt/$1; rw=ro; isusb $1 && rw=rw
+	modprobe -q ntfs3; modprobe -q ext4
+	for t in vfat ntfs3 ext4 iso9660; do
+		o=$rw,nosuid,nodev; case $t in vfat) o=$o,uid=1000,gid=1000,utf8;; ntfs3) o=$o,uid=1000,gid=1000;; esac
+		mount -t $t -o $o /dev/$1 /mnt/$1 2>/dev/null && return 0
+	done
+	rmdir /mnt/$1; return 1
+}
+usehome() { # the folder on the drive becomes the home folder
+	mount --bind /mnt/$1/cherrystone /home/me || return 1
+	k=/home/me/.tiny
+	[ -s $k/tz ] && case "$(cat $k/tz)" in *[!A-Za-z0-9,./:-]*) ;; *) cp $k/tz /run/tz;; esac
+	[ -s $k/screen ] && [ "$(wc -l < $k/screen)" = 1 ] && grep -qxE '[0-9]+x[0-9]+x[0-9]+' $k/screen && cp $k/screen /run/screen
+	[ -s $k/wifi ] && cp $k/wifi /run/wpa.conf && chmod 600 /run/wpa.conf
+	echo $1 > /run/kept
+}
+remember() { [ -e /run/kept ] && { mkdir -p /home/me/.tiny; cp $1 /home/me/.tiny/$2; sync; }; }
+wpa_conf() { printf 'ctrl_interface=/run/wpa\nap_scan=1\n'; }
+wlan() {
+	w=$(cat /run/wlan 2>/dev/null); [ -n "$w" ] || { echo none > /run/wifi; return 1; }
+	[ -s /run/wpa.conf ] || wpa_conf > /run/wpa.conf; chmod 600 /run/wpa.conf
+	pidof wpa_supplicant > /dev/null || { ifconfig $w up; wpa_supplicant -B -D wext -i $w -c /run/wpa.conf > /run/wpa.log 2>&1; sleep 1; }
+}
+wpac() { wpa_cli -p /run/wpa -i $w "$@"; }
+
+keep() {
+	okdev "$1" && isusb "$1" && mnt "$1" || return 1
+	to=/mnt/$1/cherrystone; [ ! -L $to ] && mkdir -p $to/.tiny || return 1
+	# bring over what was saved so far, and never write over something already there
+	for f in /home/me/* /home/me/.[!.]*; do
+		[ -e "$f" ] || continue; n=${f##*/}; [ "$n" = .tiny ] && continue
+		if [ -e "$to/$n" ]; then case "$n" in .*) continue;; esac; n="new $(date +%Y-%m-%d-%H%M%S) $n"; fi
+		cp -r "$f" "$to/$n" || return 1
+	done
+	sync; chown -R 1000:1000 $to 2>/dev/null
+	usehome $1; [ -s /home/me/.tiny/tz ] || remember /run/tz tz; return 0
+}
+
+do_line() {
+	set -f; set -- $1; set +f
+	case "$1" in
+	drives) drives ;;
+	mount) mnt "$2"; drives ;;
+	keep)
+		[ -e /run/kept ] && return; : > /run/keep.failed
+		keep "$2" || echo no > /run/keep.failed; drives ;;
+	wlan) wlan ;;
+	scan)
+		wlan || return; wpac scan > /dev/null; sleep 3
+		wpac scan_results | awk -F'\t' 'NR > 1 && $5 != "" && !s[$5]++ {print $3 "\t" $4 "\t" $5}' | sort -rn > /run/wifi.new; mv /run/wifi.new /run/wifi ;;
+	wifi)
+		wlan || return; case "$2" in *[!0-9a-f]*|"") return;; esac; case "$3" in *[!0-9a-f-]*|"") return;; esac
+		{ wpa_conf; echo "network={"; echo "ssid=$2"
+			if [ "$3" = - ]; then echo "key_mgmt=NONE"; else
+				p=$(unhex $3 | tr -d '"\n'); echo "psk=\"$p\""; fi; echo "}"; } > /run/wpa.conf
+		remember /run/wpa.conf wifi; wpac reconfigure > /dev/null; pkill -USR1 -f "udhcpc.*-i $w" ;;
+	tz) case "$2" in *[!A-Za-z0-9,./:-]*|"") return;; esac; echo "$2" > /run/tz; remember /run/tz tz; killall jwm ;;
+	screen) echo "$2" | grep -qxE '[0-9]+x[0-9]+x[0-9]+' || return; echo "$2" > /run/screen.try; killall jwm ;;
+	off) poweroff ;;
+	restart) reboot ;;
+	esac
+}
+if [ "$1" = findhome ]; then
+	for s in /sys/class/block/sd*; do d=${s##*/}; [ -b /dev/$d ] && isusb $d || continue
+		blkid /dev/$d 2>/dev/null | grep -q TYPE= || continue
+		mnt $d || continue; [ -d /mnt/$d/cherrystone/.tiny ] && { usehome $d; exit; }; umount /mnt/$d; done
+	exit
+fi
+exec 3<> /run/do
+while read -r l <&3; do do_line "$l"; done

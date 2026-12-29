@@ -1,0 +1,2 @@
+#!/bin/sh
+sync; killall -q jwm dillo tiny; sleep 1; umount -a -r 2>/dev/null; sync
