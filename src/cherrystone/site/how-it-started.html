@@ -46,19 +46,17 @@
   figure { margin: 26px 0 0; }
   figure img { display: block; width: 100%; height: auto; }
   figcaption { font-size: 15px; color: var(--dim); margin-top: 8px; }
-  .names { margin: 22px 0; padding: 0; list-style: none; font-size: 30px; font-weight: 200; line-height: 1.35; letter-spacing: -.5px; color: var(--dim); }
-  .names li { display: inline-block; margin-right: 22px; }
-  .names .won { color: var(--cherry); font-weight: 400; }
-  .stony { display: flex; gap: 24px; align-items: flex-start; }
-  .stony img { width: 72px; height: auto; image-rendering: pixelated; flex: none; margin-top: 6px; }
+  .story .after { margin-top: 26px; }
+  .stony { display: flex; gap: 24px; align-items: center; margin-top: 26px; }
+  .stony p { margin: 0; }
+  .stony img { width: 72px; height: auto; image-rendering: pixelated; flex: none; }
   footer { margin-top: 72px; padding: 22px 0 30px; border-top: 1px solid var(--line); font-size: 14px; color: #6b6f73; }
   @media (max-width: 760px) {
     .page { padding: 0 18px; }
     nav { gap: 18px; } nav .name { width: 100%; }
     h1 { font-size: 46px; letter-spacing: -1.5px; margin-top: 34px; }
     .band p { font-size: 18px; }
-    .names { font-size: 24px; }
-    .stony img { width: 48px; }
+      .stony img { width: 48px; }
   }
 </style>
 </head>
@@ -83,74 +81,45 @@
       </details>
     </nav>
     <h1>How it started</h1>
-    <p>Cherrystone was going to be a version of ChromeOS.</p>
+    <p>Where the name comes from, and what the first version looked like.</p>
   </div>
 </div>
 
 <div class="page">
  <div class="story">
   <section>
-    <h2>ChromeOS Cherry</h2>
-    <p>In December 2009 someone called Hexxeh put out a build of Chromium OS called
-      <a href="https://chrometecha.blogspot.com/2009/12/chrome-os-updated-cherry-version.html">Cherry</a>. You could put it on a USB stick and try
-      ChromeOS on a normal computer, before there were any Chromebooks to buy.</p>
-    <p>I found it while I was reading about old versions of ChromeOS, and I wanted to make my own fork. That's where the cherry comes from.</p>
-  </section>
-
-  <section>
-    <h2>Then I switched to Linux</h2>
-    <p>Starting from normal Linux was easier than forking ChromeOS, so I did that. Cherrystone is built on Alpine Linux and there's no ChromeOS in it.</p>
-  </section>
-
-  <section>
-    <h2>Cherry Lite</h2>
-    <p>This was the first version, from November 9, 2026. It was four small files that built a disc image with Alpine, Firefox and a taskbar.
-      I never released it.</p>
-    <p>Nobody started it up until December 28, 2026, after Cherrystone 0.9 was already out. It crashed before it got to the desktop.</p>
-    <figure>
-      <img src="img/started/crash.png" width="1280" height="800" alt="Cherry Lite's text screen with an error: cannot open virtual console 1">
-      <figcaption>The first time it ever ran</figcaption>
-    </figure>
-    <p style="margin-top: 26px">It needed one setting changed, and then it worked.</p>
-    <figure>
-      <img src="img/started/cherry-lite.png" width="1280" height="800" alt="Cherry Lite with Firefox open and a black taskbar at the bottom">
-      <figcaption>Cherry Lite with that fixed</figcaption>
-    </figure>
-  </section>
-
-  <section>
     <h2>The name</h2>
-    <p>These were the options:</p>
-    <ul class="names">
-      <li>Pit</li>
-      <li class="won">Cherrystone</li>
-      <li>Morello</li>
-      <li>Stem</li>
-      <li>Wisp</li>
-      <li>Mote</li>
-      <li>Pico</li>
-      <li>Featherlinux</li>
-      <li>Second Wind</li>
-      <li>Encore</li>
-      <li>Lazarus</li>
-    </ul>
-    <p>A cherrystone is the hard bit in the middle of a cherry. It kept the cherry from Hexxeh's version, and it's easier to search for than Pit.</p>
-  </section>
-
-  <section class="stony">
-    <img src="img/stony.png" alt="Stony, the Cherrystone mascot">
-    <div>
-      <h2>Stony</h2>
-      <p>Stony was almost called Pit too, but it sounded too much like pip.</p>
+    <p>In 2009, before you could buy a Chromebook, someone called Hexxeh was making versions of ChromeOS that you could put on a USB stick and run
+      on a normal computer. One of them was called <a href="https://chrometecha.blogspot.com/2009/12/chrome-os-updated-cherry-version.html">Cherry</a>.
+      I found it because I was looking up old ChromeOS stuff for some reason. Cherrystone was supposed to be a ChromeOS fork at first, so the name is a reference to that one.</p>
+    <p>Using Linux was easier, so I did that instead. Cherrystone is built on Alpine Linux and none of it comes from ChromeOS, but it still has the name.</p>
+    <p>A cherrystone is the pit of a cherry, if you didn't know. The other names on the list were Pit, Morello, Stem, Wisp, Mote, Pico, Featherlinux,
+      Second Wind, Encore and Lazarus.</p>
+    <div class="stony">
+      <img src="img/stony.png" alt="Stony, the Cherrystone mascot">
+      <p>This is Stony, the mascot. I almost named him Pit, but that sounds too much like pip.</p>
     </div>
   </section>
 
   <section>
-    <h2>Now</h2>
-    <p>Cherrystone 0.1 came out on November 21, 2026, 12 days after Cherry Lite. This is 0.9.</p>
+    <h2>Cherry Lite</h2>
+    <p>The first version was called Cherry Lite. It's from November 9, 2026 and I never released it. It has Firefox, a taskbar and a menu when you right-click the desktop.</p>
+    <figure>
+      <img src="img/started/cherry-lite.png" width="1280" height="800" alt="Cherry Lite with the Cherrystone website open in Firefox and a black taskbar at the bottom">
+      <figcaption>Cherry Lite with this website open</figcaption>
+    </figure>
+    <p class="after">Nobody had started it up until December 28, 2026, when 0.9 was already out. It crashed because one setting was missing, so the picture above is from after that was fixed. This is the crash:</p>
+    <figure>
+      <img src="img/started/crash.png" width="1280" height="800" alt="A black screen of text with the error: Cannot open virtual console 1 (Permission denied)">
+    </figure>
+  </section>
+
+  <section>
+    <h2>Cherrystone</h2>
+    <p>Cherrystone 0.1 came out on November 21, 2026. The newest one is 0.9 and you can <a href="/#download">download it here</a>.</p>
     <figure>
       <img src="img/demo/desktop.jpg" width="1280" height="800" alt="The Cherrystone 0.9 desktop">
-      <figcaption><a href="/#download">Download 0.9 beta</a></figcaption>
+      <figcaption>Cherrystone 0.9</figcaption>
     </figure>
   </section>
  </div>
