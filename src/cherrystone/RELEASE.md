@@ -33,4 +33,4 @@ If you have alarms set in Clock, they're gone after updating, because the app is
 - **cherrystone-x86_64.iso**: most computers from about 2012 on
 - **cherrystone-x86.iso**: older 32-bit computers, like the first netbooks
 
-Write it to a USB stick with the [Cherrystone USB Maker](https://github.com/damonite-dev/cherrystone-os/releases/download/v0.5.1-beta/Cherrystone-USB-Maker.exe), Rufus (keep the normal ISO mode) or balenaEtcher, then start the computer from the stick.
+Write it to a USB stick (or a blank DVD) with the [Cherrystone USB Maker](https://github.com/damonite-dev/cherrystone-os/releases/download/v0.9-beta/Cherrystone-USB-Maker.exe), Rufus (keep the normal ISO mode) or balenaEtcher, then start the computer from it.
