@@ -42,6 +42,13 @@
   nav .name { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600;
               margin-right: auto; opacity: 1; }
   nav .name img { width: 34px; height: 34px; background: #fff; padding: 4px; }
+  /* the less used pages, behind "more" */
+  .more { position: relative; }
+  .more summary { cursor: pointer; opacity: .85; }
+  .more summary:hover, .more[open] summary { opacity: 1; }
+  .more div { position: absolute; right: 0; top: 100%; z-index: 5; margin-top: 10px; padding: 8px 0; background: #1a1a1a; }
+  .more div a { display: block; padding: 9px 22px; white-space: nowrap; opacity: 1; }
+  .more div a:hover { background: #333333; }
 
   .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; align-items: end; padding-top: 64px; }
   .hero h1 { font-size: 92px; font-weight: 200; line-height: .95; letter-spacing: -3px; margin: 0 0 22px; }
@@ -151,13 +158,19 @@
   <div class="page">
     <nav>
       <a class="name" href="/"><img src="img/cherrystone.png" alt="">Cherrystone</a>
-      <a href="#demos">demos</a>
-      <a href="#tour">what's in it</a>
       <a href="/will-it-run">will it run?</a>
       <a href="#install">install</a>
       <a href="/guide">guide</a>
-      <a href="#faq">questions</a>
-      <a href="https://damonite.com/">damonite.com</a>
+      <details class="more">
+        <summary>more</summary>
+        <div>
+          <a href="#demos">demos</a>
+          <a href="#tour">what's in it</a>
+          <a href="#faq">questions</a>
+          <a href="/how-it-started">how it started</a>
+          <a href="https://damonite.com/">damonite.com</a>
+        </div>
+      </details>
     </nav>
 
     <div class="hero">
@@ -476,6 +489,19 @@
   var face = document.querySelector("#stony img");
   document.getElementById("stony").addEventListener("click", function () {
     face.src = "img/stony/" + MOODS[m = (m + 1) % MOODS.length] + ".png";
+  });
+})();
+</script>
+
+<script>
+// the "more" menu closes when you pick something, click somewhere else or press Esc
+(function () {
+  var more = document.querySelector(".more");
+  document.addEventListener("click", function (e) {
+    if (!more.contains(e.target) || e.target.tagName === "A") more.open = false;
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && more.open) { more.open = false; more.querySelector("summary").focus(); }
   });
 })();
 </script>
