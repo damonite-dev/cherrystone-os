@@ -1381,6 +1381,8 @@ class Tablet:
                 if "_OB_WM_STATE_UNDECORATED" not in state:
                     x.bare(w)
                     self.bared.add(w)
+                elif again and self.known is None:
+                    self.bared.add(w)         # taken off by the one that ran before this
                 # Cherrystone's own apps stay above other windows; here that
                 # would hide the app you switch to
                 x.state(w, False, "_NET_WM_STATE_ABOVE")
@@ -1487,7 +1489,10 @@ class Tablet:
     def make_room(self):
         """The side bar is back: move windows out from under it."""
         side = px(60) + 1
-        for w in self.filled:
+        sx, sy, sw, sh = screen_size()
+        for i, w in enumerate(self.pair):     # two side by side: normal windows again, title bars and all
+            self.x.place(w, sx + side + px(20 + 60 * i), sy + px(20 + 50 * i), (sw - side) * 6 // 10, sh * 6 // 10)
+        for w in self.filled - set(self.pair):
             win = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), w)
             if win and win.get_frame_extents().x < side and \
                     "_NET_WM_STATE_MAXIMIZED_VERT" not in self.x.names_in(w, "_NET_WM_STATE"):
