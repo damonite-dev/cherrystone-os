@@ -7,6 +7,8 @@ app_x() {
 	[ -x configure ] || { ACLOCAL_PATH="$P/share/aclocal" autoreconf -fi > auto.log 2>&1 || { tail auto.log; exit 1; }; }
 	sed -i 's|X11/extensions/XTest.h|X11/extensions/xtestconst.h|' mi/miinitext.c
 	sed -i '/^InitFonts/,/^}/{/#ifdef KDRIVESERVER/d;/#endif/d}' dix/dixfonts.c # always use the fonts built into libXfont
+	sed -i '/^\tcase XK_Delete:$/d; /^\tcase XK_KP_Delete:$/d' kdrive/src/kinput.c # Ctrl+Alt+Delete opens Tasks, it doesn't end the desktop
+	sed -i 's/k\[j\] = linux_to_x\[kval\];/k[j] = i == 99 ? XK_Print : linux_to_x[kval];/' kdrive/linux/keyboard.c # 99 is Print Screen
 	conf tinyx-master --enable-kdrive --enable-xvesa --disable-xfbdev --disable-xdmcp --disable-xdm-auth-1 \
 		--with-default-font-path=built-ins --with-int10=vm86
 	# libtool needs its own word for a static program
@@ -48,6 +50,8 @@ app_dillo() {
 }
 app_st() {
 	cd "$W/stterm-0.9"; cp "$HERE/st-config.h" config.h
+	# the usual way to set a title needs locale files, which aren't here
+	grep -q 'tiny title' x.c || sed -i '/^xsettitle(char \*p)/,/^}/{s/^\tDEFAULT(p, opt_title);/&\n\tif (p) { \/* tiny title *\/ XStoreName(xw.dpy, xw.win, p); XChangeProperty(xw.dpy, xw.win, xw.netwmname, XInternAtom(xw.dpy, "UTF8_STRING", False), 8, PropModeReplace, (unsigned char *)p, strlen(p)); return; }/}' x.c
 	$CC $CFLAGS -DVERSION='"0.9"' -D_XOPEN_SOURCE=600 -I"$P/include/freetype2" st.c x.c $LDFLAGS $XLIBS -lutil -o "$P/bin/st" && echo built st
 }
 app_wpa() {
@@ -56,6 +60,11 @@ app_wpa() {
 		CONFIG_NO_CONFIG_BLOBS=y CONFIG_WEP=y CONFIG_CRYPTO=internal > .config
 	unset CPPFLAGS; make -j$J LDFLAGS="$LDFLAGS" wpa_supplicant wpa_cli > build.log 2>&1 || { tail -20 build.log; exit 1; }
 	cp wpa_supplicant wpa_cli "$P/bin/"; echo built wpa
+}
+app_ssh() { # only the part that logs in to other computers
+	conf_only="--host=$H --prefix=/usr --disable-zlib --disable-syslog --disable-lastlog --disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx --disable-harden"
+	cd "$W/dropbear-2022.83"; ./configure $conf_only > build.log 2>&1 && make -j$J PROGRAMS=dbclient >> build.log 2>&1 || { tail -20 build.log; exit 1; }
+	cp dbclient "$P/bin/"; echo built ssh
 }
 app_tiny() {
 	$CXX $CXXFLAGS -fno-exceptions "$HERE/tiny.cxx" $LDFLAGS -L"$P/lib" -lfltk_images -lfltk -ljpeg $XLIBS -o "$P/bin/tiny" && echo built tiny

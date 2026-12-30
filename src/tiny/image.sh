@@ -11,6 +11,7 @@ put "$P/bin/busybox" bin/busybox
 for p in Xvesa jwm st tiny mpg123; do put "$P/bin/$p" usr/bin/$p; done
 for p in wpa_supplicant wpa_cli; do put "$P/bin/$p" usr/sbin/$p; done
 for p in mke2fs e2fsck; do put "$P/bin/$p" sbin/$p; done
+put "$P/bin/dbclient" usr/bin/dbclient; ln -s dbclient usr/bin/ssh
 for p in dillo dpid dpidc; do put "$P/dillo/usr/bin/$p" usr/bin/$p; done
 for p in bookmarks/bookmarks.dpi cookies/cookies.dpi datauri/datauri.filter.dpi downloads/downloads.dpi file/file.dpi ftp/ftp.filter.dpi vsource/vsource.filter.dpi; do
 	mkdir -p usr/lib/dillo/dpi/${p%/*}; put "$P/dillo/usr/lib/dillo/dpi/$p" usr/lib/dillo/dpi/$p; done

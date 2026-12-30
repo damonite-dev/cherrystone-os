@@ -7,8 +7,9 @@
 		<Program label="Notes">tiny notes</Program>
 		<Program label="Music">tiny music</Program>
 		<Menu label="Games" height="28"><Program label="Solitaire">tiny solitaire</Program><Program label="Minesweeper">tiny mines</Program><Program label="Snake">tiny snake</Program><Program label="Blocks">tiny blocks</Program></Menu>
+		<Menu label="Apps" height="28"><Program label="Pictures">tiny pictures</Program><Program label="Paint">tiny paint</Program><Program label="Calculator">tiny calc</Program><Program label="Sheet">tiny sheet</Program><Program label="Chat">tiny chat</Program><Program label="SSH">tiny ssh</Program><Program label="Tasks">tiny tasks</Program><Program label="Screenshot">tiny shot</Program></Menu>
 		<Program label="Rescue files">tiny rescue</Program>
-		<Program label="Terminal">st</Program>
+		<Program label="Terminal">st -T Terminal</Program>
 		<Separator/>
 		<Program label="Settings">tiny settings</Program>
 		<Program label="Turn off">tiny off</Program>
@@ -49,5 +50,7 @@
 	<MoveMode>outline</MoveMode><ResizeMode>outline</ResizeMode>
 	<Key key="Super_L">root:3</Key>
 	<Key mask="A" key="Tab">nextstacked</Key>
+	<Key key="Print">exec:tiny shoot</Key>
+	<Key mask="CA" key="Delete">exec:tiny tasks</Key>
 	<Key mask="A" key="F4">close</Key>
 </JWM>

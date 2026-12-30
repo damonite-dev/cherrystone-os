@@ -22,7 +22,7 @@ g github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.
 [ -s sel.zip ] || curl -sfL -o sel.zip https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip
 python3 -m zipfile -e sel.zip "$W/fonts"
 cd u # these need "deb-src" turned on for Ubuntu 24.04
-for p in xorgproto xtrans libxau libxdmcp libxcb xcb-proto libx11 libxext libxrender xft libxfixes libxinerama freetype fontconfig expat libpng1.6 libjpeg-turbo libfontenc libxpm stterm wpa mpg123 e2fsprogs; do
+for p in xorgproto xtrans libxau libxdmcp libxcb xcb-proto libx11 libxext libxrender xft libxfixes libxinerama freetype fontconfig expat libpng1.6 libjpeg-turbo libfontenc libxpm stterm wpa mpg123 e2fsprogs dropbear; do
 	apt-get source --download-only -qq $p > /dev/null; done
 [ -s libxfont1.orig.tar.gz ] || curl -sfL -o libxfont1.orig.tar.gz http://archive.ubuntu.com/ubuntu/pool/main/libx/libxfont/libxfont_1.5.1.orig.tar.gz
 for f in *.orig.tar.*; do case $f in *.asc) ;; *) tar xf "$f" -C "$W";; esac; done

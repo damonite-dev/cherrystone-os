@@ -1,8 +1,8 @@
 # Cherrystone Tiny
 
 A separate, very small Cherrystone for computers from the Windows 95 to XP years. It has a web browser,
-files, notes, music, games, a terminal and settings, and it starts from a CD or a USB stick. It can also be installed
-on a hard disk. The ISO is about 17 MB.
+files, notes, music, pictures, Paint, a calculator, a simple spreadsheet, chat (IRC), SSH, games, a terminal and
+settings, and it starts from a CD or a USB stick. It can also be installed on a hard disk. The ISO is about 17 MB.
 
 It isn't built on Alpine like the normal one, because Alpine's 32-bit packages need newer processors.
 Everything here is compiled for a 486: Linux 6.12, BusyBox, the TinyX screen server, JWM and the Dillo browser.
@@ -14,6 +14,12 @@ Everything here is compiled for a 486: Linux 6.12, BusyBox, the TinyX screen ser
 - A CD drive or USB port the computer can start from, and a graphics card that knows VESA (most from 1995 on)
 
 This was checked in an emulator (QEMU) with a 486, a Pentium and a Pentium 3. It hasn't been tried on a real old computer yet.
+
+## Good to know
+
+- Chat isn't encrypted, so don't type passwords there. SSH is
+- Sheets are saved as .csv, so formulas are kept but colors and fonts don't exist
+- Print Screen saves a picture of the screen in your files. Ctrl+Alt+Delete shows what's open
 
 ## Installing
 
@@ -43,7 +49,7 @@ On Ubuntu 24.04 with Docker running, `deb-src` turned on, and as root:
 
 ## What's where
 
-- `tiny.cxx` is the desktop: home, files, notes, settings and the turn off window. `sound.h`, `rescue.h` and `games.h` are parts of it
+- `tiny.cxx` is the desktop: home, files, notes, settings and the turn off window. `sound.h`, `rescue.h`, `games.h` and `apps.h` (pictures, Paint, calculator, sheet, chat, SSH window, tasks, screenshots) are parts of it
 - `root/` goes on the system as it is. `root/usr/bin/doer` does the few things that need root
 - `initramfs-init` finds the CD or stick, `image.sh` makes the ISO
 - `kernel.config`, `libs.sh` and `apps.sh` are how the rest is compiled

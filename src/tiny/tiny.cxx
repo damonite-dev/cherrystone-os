@@ -1,6 +1,6 @@
 // The Cherrystone parts of the tiny version, all in one program:
 //   tiny home, files [folder], notes [file], settings [page], music [song], rescue, games, off
-// The bigger ones are in sound.h, rescue.h and games.h.
+// The bigger ones are in sound.h, rescue.h and games.h, and the rest (tiny apps, paint, sheet, ...) in apps.h.
 // Anything that needs root is asked for by writing a line to /run/do (see root/usr/bin/doer).
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
@@ -35,6 +35,7 @@
 #include <unistd.h>
 #include <climits>
 #include <csetjmp>
+#include <png.h>
 extern "C" {
 #include <jpeglib.h>
 }
@@ -165,7 +166,7 @@ static int jwmrc(bool now) { // window bars in your colors. JWM reads ~/.jwmrc i
 
 // a picture, big enough to fill w by h and cut to fit. Big photos get shrunk while they're read, so they don't eat the memory
 struct JErr { struct jpeg_error_mgr m; jmp_buf back; };
-static Fl_RGB_Image *load_picture(const string &p, int w, int h) {
+static Fl_RGB_Image *load_picture(const string &p, int w, int h, bool whole = false) { // whole: all of it, with nothing cut off and never bigger than it is
 	uchar head[24] = {0}; FILE *f = fopen(p.c_str(), "rb"); if (!f) return 0; if (fread(head, 1, 24, f) < 24) { fclose(f); return 0; } rewind(f);
 	Fl_Image *im = 0; 
 	if (head[0] == 0xff && head[1] == 0xd8) {
@@ -180,7 +181,9 @@ static Fl_RGB_Image *load_picture(const string &p, int w, int h) {
 	else if (!memcmp(head, "GIF", 3)) im = new Fl_GIF_Image(p.c_str());
 	fclose(f); if (!im || im->w() < 1 || im->h() < 1) { delete im; return 0; }
 	double z = std::max((double)w / im->w(), (double)h / im->h()); Fl_RGB_Image *rgb = im->d() ? (Fl_RGB_Image *)im : new Fl_RGB_Image((Fl_Pixmap *)im);
-	int d = rgb->d(), ld = rgb->ld() ? rgb->ld() : rgb->w() * d, ox = (rgb->w() - w / z) / 2, oy = (rgb->h() - h / z) / 2; const uchar *src = rgb->array; uchar *out = new uchar[w * h * 3], bg[3]; Fl::get_color(DARK, bg[0], bg[1], bg[2]);
+	int d = rgb->d(), ld = rgb->ld() ? rgb->ld() : rgb->w() * d, ox = (rgb->w() - w / z) / 2, oy = (rgb->h() - h / z) / 2; const uchar *src = rgb->array;
+	if (whole) { z = std::min(1., std::min((double)w / im->w(), (double)h / im->h())); w = std::max(1, (int)(rgb->w() * z)); h = std::max(1, (int)(rgb->h() * z)); ox = oy = 0; }
+	 uchar *out = new uchar[w * h * 3], bg[3]; Fl::get_color(DARK, bg[0], bg[1], bg[2]);
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 		const uchar *q = src + std::min(rgb->h() - 1, (int)(oy + y / z)) * ld + std::min(rgb->w() - 1, (int)(ox + x / z)) * d; uchar *o = out + (y * w + x) * 3; int al = d == 4 ? q[3] : d == 2 ? q[1] : 255;
 		for (int c = 0; c < 3; c++) o[c] = (q[d > 2 ? c : 0] * al + bg[c] * (255 - al)) / 255; }
@@ -222,8 +225,8 @@ struct Home : Fl_Double_Window {
 	Home() : Fl_Double_Window(0, 0, Fl::w(), screen_h(), "home") {
 		xclass("tinyhome"); border(0); net = 0;
 		add("Web", 0xd81e3c, {"web"}); add("Files", 0x2b6fd6, {"tiny", "files"}); add("Notes", 0x2e9b4f, {"tiny", "notes"}); add("Music", 0x0f8f8a, {"tiny", "music"});
-		add("Games", 0xc45a10, {"tiny", "games"}); add("Settings", 0x6b4bc9, {"tiny", "settings"}); net = add("Internet", 0x0f8f8a, {"tiny", "settings", "internet"});
-		add("Terminal", 0x45252d, {"st"}); add("Rescue", 0x2b6fd6, {"tiny", "rescue"}); add("Turn off", 0xf1f3f4, {"tiny", "off"});
+		add("Apps", 0xc45a10, {"tiny", "apps"}); add("Settings", 0x6b4bc9, {"tiny", "settings"}); net = add("Internet", 0x0f8f8a, {"tiny", "settings", "internet"});
+		add("Terminal", 0x45252d, {"st", "-T", "Terminal"}); add("Rescue", 0x2b6fd6, {"tiny", "rescue"}); add("Turn off", 0xf1f3f4, {"tiny", "off"});
 		end(); looks_changed(); tick(this);
 	}
 	Tile *add(const char *l, unsigned c, vector<string> k) {
@@ -285,6 +288,7 @@ struct Home : Fl_Double_Window {
 #include "games.h"
 #include "sound.h"
 #include "rescue.h"
+#include "apps.h"
 
 // ---------- files ----------
 struct Files : Fl_Double_Window {
@@ -352,9 +356,11 @@ struct Files : Fl_Double_Window {
 		string s = sel(); if (s.empty()) return;
 		if (is_dir(s)) { dir = s; load(); return; }
 		string e = fl_filename_ext(s.c_str()); for (auto &c : e) c = tolower(c);
-		if (e == ".html" || e == ".htm" || e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".gif" || e == ".svg") run({"web", "file:" + s});
+		if (e == ".html" || e == ".htm" || e == ".svg") run({"web", "file:" + s});
+		else if (is_pic(s)) run({"tiny", "pictures", s});
+		else if (e == ".csv") run({"tiny", "sheet", s});
 		else if (Music::song(s)) run({"tiny", "music", s});
-		else if (e == "" || e == ".txt" || e == ".ini" || e == ".log" || e == ".md" || e == ".cfg" || e == ".bat" || e == ".csv" || e == ".sh") run({"tiny", "notes", s});
+		else if (e == "" || e == ".txt" || e == ".ini" || e == ".log" || e == ".md" || e == ".cfg" || e == ".bat" || e == ".sh") run({"tiny", "notes", s});
 		else fl_message("There's nothing here that opens %s files.\nYou can still copy it to a USB drive.", e.c_str());
 	}
 	void paste() {
@@ -443,7 +449,7 @@ struct Settings : Fl_Double_Window {
 			string now = cfg("picture"); for (size_t n = 0; n < pic.size(); n++) if (pic[n] == now) pics->value(n + 1);
 			pics->callback([](Fl_Widget *, void *v) { Settings *s = (Settings *)v; int n = s->pics->value(); if (n > 0) cfg_set("picture", s->pic[n - 1]); }, this);
 			text(170, 314, 420, 40, "On the home page, drag a tile onto another one to swap them. Right-click a tile to change its color.", 14, FL_HELVETICA, DIM);
-			go(360, "Put it all back", [](Fl_Widget *, void *v) { if (fl_choice("Put the colors and tiles back how they were?", "Cancel", "Put them back", 0) != 1) return; for (auto &l : split(slurp("/home/me/.tiny/looks"), '\n')) if (l.compare(0, 5, "best.")) cfg_set(l.substr(0, l.find('=')), ""); ((Settings *)v)->pics->value(1); run({"tiny", "jwmrc", "now"}); })->color(DIM);
+			go(360, "Put it all back", [](Fl_Widget *, void *v) { if (fl_choice("Put the colors and tiles back how they were?", "Cancel", "Put them back", 0) != 1) return; for (auto &l : split(slurp("/home/me/.tiny/looks"), '\n')) if (l.compare(0, 5, "best.") && l.compare(0, 5, "chat.") && l.compare(0, 4, "ssh=") && l.compare(0, 6, "mines=")) cfg_set(l.substr(0, l.find('=')), ""); ((Settings *)v)->pics->value(1); run({"tiny", "jwmrc", "now"}); })->color(DIM);
 		} else if (i == 4) {
 			text(170, 58, 420, 62, "Right now everything you save is gone when you turn off the computer. Pick a USB drive and I'll make a folder called cherrystone on it and keep your files there. Nothing else on the drive is touched.", 14, FL_HELVETICA, DIM);
 			keep = pick(130, 214);
@@ -538,9 +544,11 @@ int main(int c, char **v) {
 	load_colors(); if (what == "jwmrc") return jwmrc(arg == "now"); srand(time(0) ^ getpid());
 	signal(SIGPIPE, SIG_IGN); for (int f = open("/dev/null", O_RDWR); f >= 0 && f < 3;) f = open("/dev/null", O_RDWR); if (chdir(HOME)) {}
 	Fl::event_dispatch(watch_keys); if (what != "home") Fl_Window::default_xclass("tiny"); looks(); fl_open_display(); Fl::get_system_colors(); looks();
+	if (what == "shoot") { boxes(); return shoot(); }
 	Fl_Window *w = what == "files" ? (Fl_Window *)new Files(arg.empty() ? HOME : arg) : what == "notes" ? (Fl_Window *)new Notes(arg)
 		: what == "settings" ? (Fl_Window *)new Settings(arg) : what == "off" ? (Fl_Window *)new Off : what == "confirm" ? (Fl_Window *)new Confirm
-		: what == "music" ? (Fl_Window *)new Music(arg) : what == "rescue" ? (Fl_Window *)new Rescue : what == "games" ? (Fl_Window *)new Games : what == "solitaire" ? (Fl_Window *)new Solitaire
+		: what == "music" ? (Fl_Window *)new Music(arg) : what == "rescue" ? (Fl_Window *)new Rescue : what == "apps" ? (Fl_Window *)new Apps : what == "pictures" ? (Fl_Window *)new Pictures(arg) : what == "paint" ? (Fl_Window *)new Paint(arg) : what == "calc" ? (Fl_Window *)new Calc
+		: what == "sheet" ? (Fl_Window *)new Sheet(arg) : what == "chat" ? (Fl_Window *)new Chat : what == "ssh" ? (Fl_Window *)new Remote : what == "tasks" ? (Fl_Window *)new Tasks : what == "shot" ? (Fl_Window *)new Shot : what == "games" ? (Fl_Window *)new Games : what == "solitaire" ? (Fl_Window *)new Solitaire
 		: what == "mines" ? (Fl_Window *)new Mines(cfg("mines") == "big") : what == "snake" ? (Fl_Window *)new Snake : what == "blocks" ? (Fl_Window *)new Blocks : (Fl_Window *)new Home;
 	if (what != "home") { w->xclass("tiny"); place(w); }
 	w->show(1, no); boxes(); w->redraw(); return Fl::run();
