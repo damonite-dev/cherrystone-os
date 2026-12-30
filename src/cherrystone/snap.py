@@ -33,7 +33,8 @@ for fn, res, args in (
         ("XCreateWindow", ulong, [ptr, ulong, cint, cint, uint, uint, uint, cint, uint, ptr, ulong, ptr]),
         ("XMoveResizeWindow", cint, [ptr, ulong, cint, cint, uint, uint]), ("XMapWindow", cint, [ptr, ulong]),
         ("XUnmapWindow", cint, [ptr, ulong]), ("XRestackWindows", cint, [ptr, P(ulong), cint]),
-        ("XGetSelectionOwner", ulong, [ptr, ulong]), ("XSetErrorHandler", ptr, [ptr])):
+        ("XGrabPointer", cint, [ptr, ulong, cint, uint, cint, cint, ulong, ulong, ulong]),
+        ("XUngrabPointer", cint, [ptr, ulong]), ("XGetSelectionOwner", ulong, [ptr, ulong]), ("XSetErrorHandler", ptr, [ptr])):
     f = getattr(X, fn)
     f.restype, f.argtypes = res, args
 
@@ -104,6 +105,16 @@ def pointer():
     a, b, x, y, c, d, mask = ulong(), ulong(), cint(), cint(), cint(), cint(), uint()
     X.XQueryPointer(D, ROOT, a, b, x, y, c, d, mask)
     return x.value, y.value, bool(mask.value & 1 << 8)
+
+
+def moving():
+    """Whether Openbox is still moving a window: then it has the pointer, and
+    nobody else can take it."""
+    if X.XGrabPointer(D, ROOT, 0, 0, 1, 1, 0, 0, 0):
+        return True
+    X.XUngrabPointer(D, 0)
+    X.XSync(D, 0)
+    return False
 
 
 def size(win):
@@ -227,13 +238,37 @@ def main():
     # a finger covers the edge and is less exact than a mouse: more room for it
     near = max(8, area(x0, y0)[2] // 16) if read("tablet", "off") != "off" else 8
     preview = Preview(frame(win))
-    was_full, moved, where, x, y = maximized(win), False, None, x0, y0
+    full, moved, where, x, y = maximized(win), False, None, x0, y0
+    pulled = False
     while down:
         time.sleep(0.016)
         x, y, down = pointer()
+        # (a finger doesn't count as a button anymore after pulling a window down)
+        down = down or (pulled and moving())
         if not down:
             break
         moved = moved or abs(x - x0) > 12 or abs(y - y0) > 12
+        if full:                        # Openbox doesn't move these: pull it down first
+            if y - y0 > 24:
+                full = False
+                big = size(win)
+                send(win, "_NET_WM_MOVERESIZE", x, y, 11, 1, 2)         # (it's holding on to it)
+                maximize(win, False)
+                for _ in range(20):                 # until it has its normal size
+                    time.sleep(0.02)
+                    if size(win) != big:
+                        break
+                w, _h = size(win)
+                left, right, top, _bottom = (get(win, "_NET_FRAME_EXTENTS") + [0] * 4)[:4]
+                ax, ay, aw, ah = area(x, y)
+                w = min(w + left + right, aw)
+                send(win, "_NET_MOVERESIZE_WINDOW", 1 | 3 << 8 | 2 << 12,
+                     max(ax, min(x - w // 2, ax + aw - w)), max(ay, y - top // 2))
+                send(win, "_NET_WM_MOVERESIZE", x, y, 8, 1, 2)          # and Openbox takes over
+                X.XSync(D, 0)
+                time.sleep(0.1)
+                pulled = True
+            continue
         where = spot(x, y, near) if moved else None
         preview.show(where)
     preview.show(None)
@@ -244,11 +279,11 @@ def main():
     if where and where[0] == "full":
         maximize(win, True)
     elif where:
-        if not get(win, SAVED) and not was_full:
+        if not get(win, SAVED):
             put(win, SAVED, "CARDINAL", list(size(win)))
         maximize(win, False)
         put_at(win, *where[1:])
-    elif get(win, SAVED) and not was_full:
+    elif get(win, SAVED) and not full:
         # pulled out of its place: its old size again, still under the pointer
         w, h = get(win, SAVED)[:2]
         X.XDeleteProperty(D, win, atom(SAVED))

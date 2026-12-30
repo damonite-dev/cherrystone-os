@@ -121,6 +121,9 @@ stops it opening by itself.)
   computer. It only works while the window is open, and the address has a secret part.
 - **Bluetooth:** mice, keyboards and other devices (Settings or quick settings > Bluetooth).
   Bluetooth headphones and speakers don't work yet.
+- **Snapping:** drag a window to the left or right edge for half of the screen, to a corner for a
+  quarter, or to the top for all of it. Drag it away and it gets its old size back. Super with the
+  arrow keys works too.
 - **Touchpad:** tap to click is on; natural scrolling is in Settings > Touchpad.
 - **Wallpapers:** twelve built-in ones, calm flat designs drawn by `wallpapers.py` (Arc is the
   default), or your own picture (Settings > Personalize). It shows behind the sign-in screen and
@@ -194,9 +197,11 @@ kinds:
 
 - **Full screen:** one app at a time, over the whole screen. Swipe up from the bottom left
   corner for an L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
-  cherry, which opens a full-screen Start. Settings, Notes, Media Player and the
+  cherry, which opens a full-screen Start. The button on an app's picture puts it side by side
+  with the one you're in. Settings, Notes, Media Player and the
   other Cherrystone apps get bigger buttons and fill the screen.
-- **Windows:** the normal desktop with taller title bars, so windows are easy to drag.
+- **Windows:** the normal desktop with taller title bars, so windows are easy to drag. Snapping
+  needs less aim here than with a mouse.
 
 In both, holding your finger still is a right click, and the on-screen keyboard comes up when you
 tap a text box. The sign-in and lock screens have their own keys on computers with a touchscreen.

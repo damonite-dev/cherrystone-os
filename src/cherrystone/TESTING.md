@@ -65,6 +65,9 @@ Note how long each takes to become usable, roughly.
 - [ ] Settings > Tablet mode > Full screen: Start opens, and tapping a tile opens the app full size.
 - [ ] Swiping up from the bottom left corner brings out the bar, and it follows your finger.
 - [ ] The bar: switch between two apps, close one, Window mode, the cherry.
+- [ ] The left button on an app's picture in the bar puts two apps side by side. Closing one gives the other the whole screen.
+- [ ] Window mode: drag a window to an edge, a corner and the top with a finger.
+- [ ] Volume and brightness keys show how high it is.
 - [ ] Holding your finger on a file, and on a link in the browser, opens the right-click menu.
 - [ ] Tapping a text box brings up the keyboard. Typing fast: does it miss letters? ____
 - [ ] Scrolling with a finger in the browser and in Settings.
