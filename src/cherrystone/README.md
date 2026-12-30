@@ -81,13 +81,13 @@ stops it opening by itself.)
   Shut down.
 - **Start menu apps:** the browser, Files, Notes, Phone transfer and Settings, then YouTube, Gmail,
   Docs, Wikipedia and any popular sites you add to the home page. Pictures, videos and songs open from Files. Backup is in Settings >
-  Advanced. Switch between windows with Alt+Tab or the side bar. Terminal and Task Manager are hidden
+  Backup and reset. Switch between windows with Alt+Tab or the side bar. Terminal and Task Manager are hidden
   unless you turn on **Settings > Advanced > Advanced tools** (off by default).
 - **Welcome screen:** keyboard layout and time zone. It shows at every start until your stuff is saved.
-- **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, size of everything, a second screen),
-  wallpaper, your name and picture, password, keyboard and time zone, touchpad, home page tiles,
-  about. **Advanced:** Save my stuff, Install to disk, Reset, keyboard shortcuts, Linux
-  apps, network details.
+- **Settings:** ten categories down the left: Connections (Wi-Fi, Bluetooth, USB drives, Phone transfer),
+  Display, Sound and notifications, Personalize, Account, Browser, Keyboard and touch, System (Updates,
+  Date and time, Battery and memory, About), Backup and reset, Advanced. Volume, brightness, night light,
+  dark mode and Do not disturb are right there.
 - **Notifications:** the latest three show in quick settings under the clock, with Clear all; the
   rest and Do not disturb are in quick settings > Notifications.
 - **Right-click the desktop:** web browser, Files, Settings, change wallpaper, display,
@@ -226,7 +226,7 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
-- **Backup** (Settings > Advanced): copies Documents, Pictures, Music, Videos,
+- **Backup** (Settings > Backup and reset): copies Documents, Pictures, Music, Videos,
   Downloads, Desktop and your settings to a "Cherrystone backup" folder on any USB stick, without
   erasing it. Later backups only copy what's new. **Get my files back** copies them home again,
   after a reset or on another computer. Plugging the backup stick in offers to back up.

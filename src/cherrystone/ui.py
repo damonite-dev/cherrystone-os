@@ -1254,6 +1254,63 @@ def usb_drives():
     return found
 
 
+def usb():
+    """Settings > Connections > USB drives: open one, or make it safe to pull out."""
+    win, box = window("USB drives", "drive-removable-media", 440)
+    note = label("", "sub", wrap=True)
+    rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    box.pack_start(note, False, False, 0)
+    box.pack_start(rows, False, False, 0)
+    state = {"seen": None, "note": ""}
+
+    def eject(b, name, path):
+        b.set_sensitive(False)
+        b.set_label("Removing...")
+
+        def work():
+            dev = next((l.split()[0] for l in read("/proc/mounts").splitlines()
+                        if l.split()[1].replace("\\040", " ") == path), "")
+            return bool(dev) and ok(["udisksctl", "unmount", "--no-user-interaction", "-b", dev])
+
+        def done(gone):
+            state["note"] = ("You can pull out %s now." % name if gone else
+                             "%s is still being used. Close the files that are open from it and try again." % name)
+            state["seen"] = None
+            look()
+        in_thread(work, done)
+
+    def look():
+        found = usb_drives()
+        now = [(n, p) for n, p, _free, _last in found]
+        if now != state["seen"]:
+            if state["seen"] is not None:            # something was plugged in or pulled out
+                state["note"] = ""
+            state["seen"] = now
+            for c in rows.get_children():
+                rows.remove(c)
+            for name, path, free, _last in found:
+                row = Gtk.Box(spacing=12)
+                row.pack_start(icon("drive-removable-media", 32), False, False, 0)
+                t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                t.pack_start(label(name, "bold", wrap=True), False, False, 0)
+                t.pack_start(label(size_text(free) + " free", "small"), False, False, 0)
+                row.pack_start(t, True, True, 0)
+                row.pack_start(button("Open", "plain", lambda *_, p=path: run(["pcmanfm", p])), False, False, 0)
+                out_ = button("Remove", "plain")
+                out_.connect("clicked", eject, name, path)
+                row.pack_start(out_, False, False, 0)
+                rows.pack_start(row, False, False, 0)
+            rows.show_all()
+        note.set_text(state["note"] or ("" if found else "Plug in a USB stick or SD card and it shows up here."))
+        note.set_visible(bool(note.get_text()))
+        return True
+
+    buttons(box, button("Done", "main", win.destroy))
+    win.show_all()
+    look()
+    GLib.timeout_add_seconds(1, look)
+
+
 def size_text(n):
     for unit in ("bytes", "KB", "MB", "GB", "TB"):
         if n < 1000 or unit == "TB":
@@ -3765,7 +3822,7 @@ USER_APPS = os.path.join(CONF, "apps-user")       # the launcher's extra entries
 
 SCREENS = {"wifi": wifi, "power": power, "password": password, "notifications": notifications,
            "profile": profile, "wallpaper": wallpaper, "display": display, "touchpad": touchpad,
-           "tablet": tablet,
+           "tablet": tablet, "usb": usb,
            "about": about, "shortcuts": shortcuts, "tiles": tiles, "install": install,
            "save": save, "reset": reset, "linuxapps": linuxapps, "recovery": recovery,
            "battery": battery,

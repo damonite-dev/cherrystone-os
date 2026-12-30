@@ -23,10 +23,10 @@ window.floating { border-radius: 8px; }
 .small { font-size: 8.5pt; color: #3c4043; }
 button.tile { background: none; background-image: none; border: none; border-radius: 4px;
               padding: 6px 10px; box-shadow: none; }
-button.tile label { color: #202124; }
+button.tile label, .line label { color: #202124; }
 button.tile:hover { background: #f8eef0; }
-button.tile .name { font-size: 11.5pt; }
-button.tile .what { font-size: 9pt; color: #5f6368; }
+button.tile .name, .line .name { font-size: 11.5pt; }
+button.tile .what, .line .what { font-size: 9pt; color: #5f6368; }
 list.kinds { background: #f1f3f4; }
 list.kinds row { padding: 11px 14px; border-radius: 4px; margin: 0 8px 2px; color: #202124;
               transition: background-color 150ms ease-out; }
@@ -117,61 +117,169 @@ def classroom():
     Gtk.main_quit()
 
 
-# The categories down the left, and what each one has: name, what's in it,
-# icon, what it opens. (The volume and brightness sliders are added in
-# settings() below.)
+def conf(name, default=""):
+    try:
+        with open(os.path.expanduser("~/.config/cherrystone/" + name)) as f:
+            return f.read().strip() or default
+    except OSError:
+        return default
+
+
+def switch(name, what, icons, on, flip):
+    """A row like tile(), with a switch: flip(True or False) does it."""
+    row = Gtk.Box(spacing=16)
+    row.set_border_width(10)
+    pic = icon(icons, 32)
+    row.pack_start(pic, False, False, 0)
+    words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    words.set_valign(Gtk.Align.CENTER)
+    for text, cls in ((name, "name"), (what, "what")):
+        lab = Gtk.Label(label=text, xalign=0)
+        lab.set_line_wrap(True)
+        lab.get_style_context().add_class(cls)
+        words.pack_start(lab, False, False, 0)
+    row.pack_start(words, True, True, 0)
+    sw = Gtk.Switch()
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.set_active(on)
+    sw.connect("notify::active", lambda s, _p: flip(s.get_active()))
+    sw.get_accessible().set_name(name)
+    row.pack_end(sw, False, False, 0)
+    row.get_style_context().add_class("line")
+    return row
+
+
+def slide(name, sc):
+    """A slider with its name above it (None when there's nothing to slide)."""
+    if not sc:
+        return None
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    box.set_border_width(10)
+    lab = Gtk.Label(label=name, xalign=0)
+    lab.get_style_context().add_class("name")
+    box.pack_start(lab, False, False, 0)
+    box.pack_start(sc, False, False, 0)
+    box.get_style_context().add_class("line")
+    return box
+
+
+def loudness():
+    row = slide("Volume", volume())
+    if not row:
+        row = Gtk.Label(label="Cherrystone can't find a sound card in this computer.", xalign=0)
+        row.set_line_wrap(True)
+        row.set_margin_start(10)
+        row.set_margin_bottom(10)
+        row.get_style_context().add_class("sub")
+    return row
+
+
+def speakers():
+    if not mixer():
+        return None
+    return tile("Test the speakers", "Says left, then right", "audio-speakers multimedia-volume-control",
+                "aplay -q /usr/share/sounds/alsa/Front_Left.wav /usr/share/sounds/alsa/Front_Right.wav")
+
+
+def microphone():
+    now = out("amixer sget Capture")
+    m = re.search(r"\[(\d+)%\]", now)
+    if "Capture" not in now or not m:
+        return None
+    return slide("Microphone", slider("audio-input-microphone-symbolic", int(m.group(1)),
+                                      lambda v: run("amixer -q sset Capture %d%% cap" % v)))
+
+
+def quiet():
+    return switch("Do not disturb", "Notifications wait until you turn it off",
+                  "preferences-system-notifications preferences-desktop-notification", out("dunstctl is-paused") == "true",
+                  lambda on: run("dunstctl set-paused %s" % ("true" if on else "false")))
+
+
+def night():
+    return switch("Night light", "Warmer colours for the evening",
+                  "night-light redshift weather-clear-night preferences-desktop-display",
+                  conf("nightlight", "off") in ("on", "auto"),
+                  lambda on: run("cherrystone-nightlight %s" % ("on" if on else "off")))
+
+
+def dark():
+    return switch("Dark mode", "Open apps change when you open them again",
+                  "preferences-desktop-theme weather-clear-night", conf("theme", "light") == "dark",
+                  lambda on: run("cherrystone-theme %s" % ("dark" if on else "light")))
+
+
+# The categories down the left, and what each one has. A row is its name,
+# what's in it, its icon and what it opens, or a function that makes the row
+# (a switch or a slider; None when this computer doesn't have it).
 KINDS = [
-    ("Internet", "preferences-system-network network-wireless", [
-        ("Wi-Fi", "Pick a network", "preferences-system-network network-wireless", "cherrystone-wifi"),
+    ("Connections", "preferences-system-network network-wireless", [
+        ("Wi-Fi", "Pick a network", "network-wireless preferences-system-network", "cherrystone-wifi"),
         ("Bluetooth", "Headphones, mice and keyboards", "preferences-system-bluetooth bluetooth", "cherrystone-bluetooth"),
+        ("USB drives", "Open them, or remove them safely", "drive-removable-media", "cherrystone-ui usb"),
+        ("Phone transfer", "Send files to and from your phone", "phone", "cherrystone-phone"),
+        ("Wired and VPN", "Cables, VPN and network addresses", "preferences-system-network network-wired",
+         "nm-connection-editor"),
     ]),
-    ("Sound and display", "preferences-desktop-sound multimedia-volume-control audio-volume-high", [
-        ("Display", "Size, resolution, night light and animations", "preferences-desktop-display video-display",
+    ("Display", "preferences-desktop-display video-display", [
+        lambda: slide("Brightness", brightness()),
+        night,
+        ("Screen", "Size, resolution, animations and a second screen", "preferences-desktop-display video-display",
          "cherrystone-display"),
     ]),
-    ("You", "preferences-desktop-user user-info avatar-default", [
-        ("Personalize", "Dark mode, accent colour and wallpaper",
+    ("Sound and notifications", "preferences-desktop-sound multimedia-volume-control audio-volume-high", [
+        loudness, microphone, speakers, quiet,
+    ]),
+    ("Personalize", "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", [
+        dark,
+        ("Colour and wallpaper", "The accent colour and the picture behind everything",
          "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", "cherrystone-wallpaper"),
+    ]),
+    ("Account", "preferences-desktop-user user-info avatar-default", [
         ("Name and picture", "Shown when you sign in", "preferences-desktop-user user-info avatar-default",
          "cherrystone-profile"),
         ("Password", "For signing in and the lock screen",
          "preferences-desktop-user-password dialog-password system-lock-screen", "cherrystone-lockpass"),
-        ("Home page", "The tiles on it", "user-home web-browser", "cherrystone-tiles"),
+    ]),
+    ("Browser", "web-browser firefox", [
         ("Browser", "Firefox or Badwolf", "web-browser firefox", "cherrystone-ui browser"),
+        ("Home page", "The tiles on it", "user-home web-browser", "cherrystone-tiles"),
     ]),
     ("Keyboard and touch", "preferences-desktop-keyboard input-keyboard", [
-        ("Keyboard and time", "Layout, time zone and clock", "preferences-desktop-keyboard input-keyboard",
-         "cherrystone-welcome --settings"),
+        ("Keyboard", "The layout", "preferences-desktop-keyboard input-keyboard", "cherrystone-welcome --settings keyboard"),
+        ("Shortcuts", "What the keys do", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
         ("Touchpad", "Tapping and scrolling", "input-touchpad preferences-desktop-peripherals", "cherrystone-touchpad"),
         ("Tablet mode", "For using it with your fingers", "input-tablet preferences-desktop-peripherals",
          "cherrystone-ui tablet"),
-        ("Shortcuts", "What the keys do", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
     ]),
-    ("This computer", "computer video-display", [
+    ("System", "computer video-display", [
         ("Updates", "Get the newest Cherrystone", "system-software-update software-update-available", "cherrystone-update"),
+        ("Date and time", "Time zone and the 12 or 24-hour clock", "preferences-system-time clock",
+         "cherrystone-welcome --settings time"),
         ("Battery and memory", "Battery saver and sleeping tabs", "preferences-system-power battery", "cherrystone-battery"),
         ("About", "The version and what's inside", "help-about dialog-information", "cherrystone-about"),
     ]),
-    ("Advanced", "preferences-system applications-system", [
+    ("Backup and reset", "drive-removable-media", [
         ("Backup", "Copy your files to a USB stick", "drive-removable-media", "cherrystone-backup-app"),
-        ("Save my stuff", "Keep your files when you run it from a stick", "drive-removable-media", "cherrystone-save"),
+        ("Save my stuff", "Keep your files when you run it from a stick", "document-save drive-removable-media",
+         "cherrystone-save"),
         ("Reset", "Erase everything and start over", "edit-clear-all edit-clear", "cherrystone-reset"),
+    ]),
+    ("Advanced", "preferences-system applications-system", [
         ("Advanced tools", "Terminal and Task Manager", "utilities-terminal", "cherrystone-linuxapps"),
-        ("Network details", "Addresses, VPN and wired networks", "preferences-system-network network-wired",
-         "nm-connection-editor"),
         ("Classroom mode", "For computers a lot of people share", "applications-education preferences-system", classroom),
     ]),
 ]
 # Running from the USB stick: Install comes first (it's how you keep Cherrystone)
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
 if LIVE:
-    KINDS[4][2].insert(0, ("Install", "Put Cherrystone on this computer", "system-software-install drive-harddisk",
-                           "cherrystone-installer"))
+    next(k for k in KINDS if k[0] == "System")[2].insert(
+        0, ("Install", "Put Cherrystone on this computer", "system-software-install drive-harddisk", "cherrystone-installer"))
 if GUEST:
     # Classroom/Library mode: staff change it from here, with the PIN
-    fine = {"Wi-Fi", "Bluetooth", "Display", "Battery and memory", "Touchpad", "Tablet mode", "About"} | \
+    fine = {"Wi-Fi", "Bluetooth", "USB drives", "Screen", "Battery and memory", "Touchpad", "Tablet mode", "About"} | \
         ({"Classroom mode"} if os.environ.get("CHERRYSTONE_CLASSROOM") else set())
-    KINDS = [(k, i, [x for x in items if x[0] in fine]) for k, i, items in KINDS]
+    KINDS = [(k, i, [x for x in items if x != dark and (callable(x) or x[0] in fine)]) for k, i, items in KINDS]
     KINDS = [k for k in KINDS if k[2]]
 
 
@@ -185,14 +293,14 @@ def settings(start):
     win.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
     area = Gdk.Display.get_default()
     area = (area.get_primary_monitor() or area.get_monitor(0)).get_workarea()
-    win.set_default_size(min(860, area.width - 40), min(580, area.height - 60))
+    win.set_default_size(min(860, area.width - 40), min(620, area.height - 60))
 
     stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
     kinds = Gtk.ListBox()
     kinds.get_style_context().add_class("kinds")
     side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     side.get_style_context().add_class("side")
-    side.set_size_request(min(300 if full else 230, area.width * 2 // 5), -1)
+    side.set_size_request(min(330 if full else 250, area.width * 2 // 5), -1)
     title = Gtk.Label(label="settings", xalign=0)
     title.get_style_context().add_class("title")
     title.set_margin_start(20)
@@ -219,17 +327,12 @@ def settings(start):
         head.set_margin_start(10)
         head.set_margin_bottom(10)
         page.pack_start(head, False, False, 0)
-        if name == "Sound and display":
-            for sc in (volume(), brightness()):
-                if sc:
-                    sc.set_margin_start(14)
-                    sc.set_margin_end(14)
-                    sc.set_margin_bottom(14)
-                    page.pack_start(sc, False, False, 0)
         for item in items:
-            b = tile(*item)
+            b = item() if callable(item) else tile(*item)
+            if not b:
+                continue
             page.pack_start(b, False, False, 0)
-            if item[0] == "Wi-Fi":
+            if not callable(item) and item[0] == "Wi-Fi":
                 connected(b.what)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

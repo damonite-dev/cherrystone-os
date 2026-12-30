@@ -48,7 +48,8 @@ Note how long each takes to become usable, roughly.
 - [ ] With 3-4 tabs open, does it stay usable? Does anything close by itself?
 
 ## 5. Keeping things
-- [ ] **Install to disk** (Settings > Advanced): installs; it then starts from the disk without the
+- [ ] Settings > Connections > USB drives: a stick shows up, Open opens it, Remove says you can pull it out.
+- [ ] **Install to disk** (Settings > System): installs; it then starts from the disk without the
       USB stick, faster than from USB. Time to sign-in: ____ s
 - [ ] On a disk with Windows, with a second USB drive in: **Keep the files** copies them, and after the
       restart they're in Documents, Pictures and "From Windows". The USB drive still has its copy.

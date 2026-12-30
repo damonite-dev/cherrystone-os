@@ -1636,6 +1636,7 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/dunst/dunstrc <<'EOF'
     frame_color = "#202124"
     separator_color = frame
     corner_radius = 8
+    show_indicators = no
     font = Cantarell 10
     format = "<span size='large' weight='light'>%s</span>\n<span foreground='#bdc1c6'>%b</span>"
     progress_bar = true
