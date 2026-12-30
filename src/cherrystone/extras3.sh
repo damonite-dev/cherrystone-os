@@ -181,7 +181,7 @@ window { background: #ffffff; }
 .side row { padding: 8px 12px; border-radius: 4px; margin: 2px 6px; }
 .side row:selected { background: #d81e3c; color: #ffffff; }
 .side row:selected label { color: #ffffff; }
-.when { font-size: 9px; color: #5f6368; }
+.when { font-size: 7.5pt; color: #5f6368; }
 button.new { background: #d81e3c; background-image: none; color: #ffffff; border: none;
              border-radius: 4px; padding: 6px 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24); margin: 10px; }
 button.new label { color: #ffffff; }

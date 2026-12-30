@@ -1136,8 +1136,8 @@ def tablet():
     first = None
     radios = {}
     for mode, title, sub in (
-            ("full", "Full screen", "One app at a time, over the whole screen. Drag from the left edge for your "
-                                    "open apps and the cherry."),
+            ("full", "Full screen", "One app at a time, over the whole screen. Swipe up from the bottom left "
+                                    "corner for your open apps and the cherry."),
             ("windows", "Windows", "The normal desktop, with taller title bars so windows are easy to drag.")):
         r = first = Gtk.RadioButton.new_from_widget(first)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

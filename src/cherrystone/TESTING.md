@@ -63,7 +63,7 @@ Note how long each takes to become usable, roughly.
 
 ## 6. Tablet mode (only with a touchscreen)
 - [ ] Settings > Tablet mode > Full screen: Start opens, and tapping a tile opens the app full size.
-- [ ] Dragging from the left edge brings out the bar, and it follows your finger.
+- [ ] Swiping up from the bottom left corner brings out the bar, and it follows your finger.
 - [ ] The bar: switch between two apps, close one, Window mode, the cherry.
 - [ ] Holding your finger on a file, and on a link in the browser, opens the right-click menu.
 - [ ] Tapping a text box brings up the keyboard. Typing fast: does it miss letters? ____

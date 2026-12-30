@@ -192,8 +192,8 @@ For Surfaces and other tablets with a touchscreen. It's off until you turn it on
 Tablet mode, or the button in quick settings on computers with a touchscreen), and it comes in two
 kinds:
 
-- **Full screen:** one app at a time, over the whole screen. Drag from the left edge for an
-  L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
+- **Full screen:** one app at a time, over the whole screen. Swipe up from the bottom left
+  corner for an L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
   cherry, which opens a full-screen Start. Settings, Notes, Media Player and the
   other Cherrystone apps get bigger buttons and fill the screen.
 - **Windows:** the normal desktop with taller title bars, so windows are easy to drag.
