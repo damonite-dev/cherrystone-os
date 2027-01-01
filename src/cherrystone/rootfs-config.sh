@@ -84,6 +84,8 @@ user="$(cat /etc/cherrystone-user 2>/dev/null)"
 grep -q "^$user:" /etc/passwd 2>/dev/null && [ -n "$user" ] || user=cherrystone
 auto=""
 if [ -f /etc/cherrystone-autologin ] && [ ! -f /run/cherrystone-started ]; then auto=1; fi
+# Encrypted files: the password was typed when the computer started
+if [ -e /dev/mapper/cherrystone-files ] && [ ! -f /run/cherrystone-started ]; then auto=1; fi
 touch /run/cherrystone-started
 # Classroom/Library mode: every session is a fresh guest one, so nothing
 # carries over from the person before. CHERRYSTONE_CLASSROOM is the idle
@@ -867,6 +869,9 @@ case "$kb" in
 	*,*) setxkbmap -layout "$kb" -option grp:alt_shift_toggle 2>/dev/null ;;
 	?*) setxkbmap -layout "$kb" 2>/dev/null ;;
 esac
+# (and the same keys for the password that opens encrypted files)
+[ -n "$kb" ] && [ "$USER" != guest ] && [ -e /dev/mapper/cherrystone-files ] &&
+	doas /usr/local/sbin/cherrystone-crypt-keyboard "$kb" 2>/dev/null
 h="$(xrandr --current 2>/dev/null | awk '/\*/ { split($1, a, "x"); print a[2]; exit }')"
 scale=100
 [ "${h:-768}" -le 640 ] && scale=90

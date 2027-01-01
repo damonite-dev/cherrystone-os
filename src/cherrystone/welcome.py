@@ -277,6 +277,8 @@ def save_region():
     if kb in LAYOUTS and kb != current_layout():
         subprocess.run(["setxkbmap", "-layout", kb])
         write(os.path.join(CONF, "keyboard"), kb + "\n")
+        if os.path.exists("/dev/mapper/cherrystone-files"):     # typed with the same keys at startup
+            subprocess.run(["doas", "/usr/local/sbin/cherrystone-crypt-keyboard", kb])
     if tz and tz != read("/etc/timezone", "UTC"):
         if subprocess.run(["doas", "/usr/local/sbin/cherrystone-settz", tz]).returncode == 0:
             subprocess.run(["pkill", "-USR1", "-x", "tint2"])   # the clock picks up the new zone
@@ -461,9 +463,10 @@ if not SETTINGS and not LIVE and not OEM:
             pw_err.set_text("The two passwords don't match.")
             return False
         r = subprocess.run(["doas", "/usr/local/sbin/cherrystone-setpass"], input=(a + "\n").encode(),
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         if r.returncode != 0:
-            pw_err.set_text("Couldn't set the password. You can try again in Settings.")
+            why = [l[7:] for l in r.stderr.decode(errors="replace").splitlines() if l.startswith("ERROR: ")]
+            pw_err.set_text(why[0] + "." if why else "Couldn't set the password. You can try again in Settings.")
             return False
         return True
     c = page("pass", "#", "add a password.",

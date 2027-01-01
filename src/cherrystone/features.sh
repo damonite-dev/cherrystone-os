@@ -60,6 +60,11 @@ EOF
 makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-setpass <<'EOF'
 #!/bin/sh
 IFS= read -r pw || pw=""
+# Encrypted files: the same password opens the disk when the computer starts,
+# so it changes there first
+if [ -f /media/.boot/persist/encrypted ]; then
+	printf '%s\n' "$pw" | cherrystone-crypt password || exit 1
+fi
 # the account: "cherrystone", or the name picked in the installer
 u="$(cat /etc/cherrystone-user 2>/dev/null)"
 grep -q "^$u:" /etc/passwd 2>/dev/null && [ -n "$u" ] || u=cherrystone
@@ -74,6 +79,84 @@ fi
 # sudo asks for the password only when there is one
 echo "$rule" > /etc/doas.d/sudo.conf.new && chmod 0600 /etc/doas.d/sudo.conf.new &&
 	mv /etc/doas.d/sudo.conf.new /etc/doas.d/sudo.conf
+EOF
+
+# Encrypted files (picked in the installer). The disk gets a third partition,
+# locked with LUKS2, which has everything the overlay writes: files, settings,
+# Wi-Fi passwords. The system next to it isn't secret and stays readable.
+# /persist/encrypted on the system partition has the locked one's ID; early
+# boot (initramfs-init) asks for the password and mounts it at /media/.save.
+# Two password slots (0 and 1, so a change that's cut off leaves one that
+# works) and slot 2 for a random key kept inside the locked partition, which
+# lets root change the password without the old one.
+#   format DEV      lock DEV with the password on stdin, and print its ID
+#   open DEV NAME   password on stdin
+#   password        a new password on stdin (this computer's own disk)
+#   keyboard LAYOUT the keys early boot uses (this computer's own disk)
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-crypt <<'EOF'
+#!/bin/sh
+die() { echo "ERROR: $*" >&2; exit 1; }
+boot=/media/.boot/persist; key=/media/.save/.key
+fits() { # typed before Cherrystone starts, where only plain keys work
+	[ -n "$1" ] || die "Your files are encrypted, so there has to be a password"
+	[ -z "$(printf '%s' "$1" | LC_ALL=C tr -d ' -~')" ] ||
+		die "With encrypted files, the password can only have plain letters (a to z), numbers and symbols"
+}
+# hard to guess, but never more memory than a 1 GB computer has to spare
+slow="--pbkdf argon2id --pbkdf-memory 262144 --iter-time 1500"
+fast="--pbkdf pbkdf2 --pbkdf-force-iterations 1000"        # for the random key: nobody can guess that
+case "$1" in
+format)
+	IFS= read -r pw || [ -n "$pw" ] || pw=""
+	fits "$pw"
+	# processors without AES built in are a lot faster with Adiantum
+	if grep -qw aes /proc/cpuinfo; then cipher="--cipher aes-xts-plain64 --key-size 512"
+	else cipher="--cipher xchacha12,aes-adiantum-plain64 --key-size 256 --sector-size 4096"; fi
+	modprobe -a -q dm-crypt aesni_intel adiantum 2>/dev/null
+	printf '%s' "$pw" | cryptsetup luksFormat -q --type luks2 --label CHERRYLOCK $cipher $slow \
+		--key-slot 0 --key-file - "$2" >&2 || die "couldn't encrypt the disk"
+	cryptsetup luksUUID "$2" ;;
+open)
+	IFS= read -r pw || [ -n "$pw" ] || pw=""
+	modprobe -a -q dm-crypt aesni_intel adiantum 2>/dev/null
+	printf '%s' "$pw" | cryptsetup open --type luks2 --key-file - "$2" "$3" $4 >&2 ;;
+key) # DEV FILE, password on stdin: make the random key
+	IFS= read -r pw || [ -n "$pw" ] || pw=""
+	( umask 377; head -c 64 /dev/urandom > "$3" ) || exit 1
+	printf '%s' "$pw" | cryptsetup luksAddKey -q $fast --new-key-slot 2 --key-file - "$2" "$3" >&2 ;;
+password)
+	[ -f "$boot/encrypted" ] || exit 0
+	IFS= read -r pw || [ -n "$pw" ] || pw=""
+	fits "$pw"
+	dev="$(blkid -t UUID="$(cat "$boot/encrypted")" -o device | head -n1)"
+	[ -b "$dev" ] && [ -f "$key" ] || die "Couldn't find the encrypted disk"
+	has() { cryptsetup luksDump "$dev" | grep -q "^  $1: luks2"; }
+	if has 0 && has 1; then cryptsetup luksKillSlot -q --key-file "$key" "$dev" 1 >&2; fi
+	if has 0; then new=1 old=0; else new=0 old=1; fi
+	t="$(mktemp -p /run)" || exit 1
+	trap 'rm -f "$t"' EXIT
+	printf '%s' "$pw" > "$t"
+	cryptsetup luksAddKey -q $slow --new-key-slot "$new" --key-file "$key" "$dev" "$t" >&2 ||
+		die "Couldn't change the disk's password"
+	if has "$old"; then
+		cryptsetup luksKillSlot -q --key-file "$key" "$dev" "$old" >&2 || die "The old password still opens the disk"
+	fi
+	sync ;;
+keyboard)
+	[ -f "$boot/encrypted" ] || exit 0
+	kb="${2%%,*}"                              # us,ru: the first one is what passwords are typed with
+	case "$kb" in ""|*[!a-z]*) exit 1 ;; esac
+	f="/usr/share/bkeymaps/$kb/$kb.bmap.gz"
+	[ -f "$f" ] || f=/usr/share/bkeymaps/us/us.bmap.gz
+	gunzip -c "$f" > "$boot/keymap.new" && mv "$boot/keymap.new" "$boot/keymap" ;;
+*) die "unknown command" ;;
+esac
+EOF
+
+# Anyone signed in can run this one (Settings > keyboard)
+makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-crypt-keyboard <<'EOF'
+#!/bin/sh
+exec /usr/local/sbin/cherrystone-crypt keyboard "$1"
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-lockpass <<'EOF'
@@ -125,12 +208,14 @@ makefile root:root 0755 "$tmp"/usr/local/sbin/cherrystone-install <<'EOF'
 # checked first, and put back at the end (see keepfiles.py). If that goes wrong,
 # it stops before the disk is touched. keepskip=1: leave out unreadable files.
 # keepdone=1: they're on the USB drive already, from a try that stopped after that.
+# encrypt=1: your files and settings go on a locked partition, opened with your
+# password (see cherrystone-crypt).
 set -e
 die() { echo "# Error: $*"; echo "ERROR: $*" >&2; exit 1; }
 disk="$1"
 case "$disk" in
-	/dev/sd[a-z]|/dev/hd[a-z]|/dev/vd[a-z]) esp="${disk}1"; part="${disk}2" ;;
-	/dev/nvme[0-9]n[0-9]|/dev/mmcblk[0-9]) esp="${disk}p1"; part="${disk}p2" ;;
+	/dev/sd[a-z]|/dev/hd[a-z]|/dev/vd[a-z]) esp="${disk}1"; part="${disk}2"; lock="${disk}3" ;;
+	/dev/nvme[0-9]n[0-9]|/dev/mmcblk[0-9]) esp="${disk}p1"; part="${disk}p2"; lock="${disk}p3" ;;
 	*) die "$disk is not a whole disk" ;;
 esac
 [ -b "$disk" ] || die "$disk not found"
@@ -142,6 +227,17 @@ settings=""
 [ -t 0 ] || settings="$(cat)"
 keep="$(printf '%s\n' "$settings" | sed -n 's/^keep=//p')"
 skip=""; printf '%s\n' "$settings" | grep -qx keepskip=1 && skip=skip
+encrypt=""; pw=""
+if printf '%s\n' "$settings" | grep -qx encrypt=1; then
+	encrypt=1
+	pw="$(printf '%s\n' "$settings" | sed -n 's/^password=//p' | head -n1)"
+	[ -n "$pw" ] || die "encrypting needs a password"
+	[ -z "$(printf '%s' "$pw" | LC_ALL=C tr -d ' -~')" ] || die "the password can only have plain letters, numbers and symbols"
+	# room for the system, twice (an update keeps the old one), and to grow
+	mb=$(( $(cat "/sys/class/block/${disk##*/}/size") / 2048 ))
+	if [ "$mb" -ge 100000 ]; then sys=8192; elif [ "$mb" -ge 28000 ]; then sys=6144; else sys=4096; fi
+	[ "$mb" -ge 7000 ] || die "the disk is too small to encrypt (it needs 8 GB)"
+fi
 # How far the install itself has got (keeping files takes up part of the bar)
 from=0; to=100
 at() { echo $(( from + $1 * (to - from) / 100 )); }
@@ -155,12 +251,21 @@ fi
 at 3; echo "# Preparing the disk"
 for m in $(awk -v d="$disk" 'index($1, d) == 1 { print $2 }' /proc/mounts); do umount "$m" || true; done
 swapoff -a 2>/dev/null || true
+if [ -e /dev/mapper/cherrystone-new ]; then      # left from a try that stopped
+	umount /mnt/cherrystone-files 2>/dev/null || true
+	cryptsetup close cherrystone-new
+fi
+# (on an SSD, this also clears what was on it before)
+[ -z "$encrypt" ] || blkdiscard "$disk" 2>/dev/null || true
 dd if=/dev/zero of="$disk" bs=1M count=4 conv=fsync 2>/dev/null
 # 1: a small FAT partition for UEFI computers (and Chromebooks with UEFI
 # firmware), 2: the system, which older BIOS computers start from directly
-printf 'label: dos\nstart=2048, size=128MiB, type=ef\ntype=83, bootable\n' | sfdisk -q "$disk"
+# 3, with encrypted files: your files and settings, locked
+printf 'label: dos\nstart=2048, size=128MiB, type=ef\n%stype=83, bootable\n%s' \
+	"${encrypt:+size=${sys}MiB, }" "${encrypt:+type=83
+}" | sfdisk -q "$disk"
 sleep 2; mdev -s; [ -b "$part" ] || sleep 3
-[ -b "$esp" ] && [ -b "$part" ] || die "the new partitions didn't appear"
+[ -b "$esp" ] && [ -b "$part" ] && { [ -z "$encrypt" ] || [ -b "$lock" ]; } || die "the new partitions didn't appear"
 
 at 10; echo "# Formatting"
 # syslinux can't boot from ext4 with the 64bit or metadata_csum features
@@ -169,9 +274,25 @@ mkfs.vfat -F 32 -n CHERRYBOOT "$esp" >/dev/null
 mkdir -p /mnt/cherrystone-install
 mount -t ext4 "$part" /mnt/cherrystone-install
 t=/mnt/cherrystone-install
+up="$t/persist/upper"                      # where your files and settings go
+if [ -n "$encrypt" ]; then
+	mkdir -p "$t/persist" /mnt/cherrystone-files
+	id="$(printf '%s\n' "$pw" | cherrystone-crypt format "$lock")" || die "couldn't encrypt the disk"
+	printf '%s\n' "$pw" | cherrystone-crypt open "$lock" cherrystone-new || die "couldn't open the encrypted part"
+	mkfs.ext4 -q -F -L CHERRYFILES /dev/mapper/cherrystone-new
+	mount -t ext4 /dev/mapper/cherrystone-new /mnt/cherrystone-files
+	printf '%s\n' "$pw" | cherrystone-crypt key "$lock" /mnt/cherrystone-files/.key || die "couldn't encrypt the disk"
+	echo "$id" > "$t/persist/encrypted"
+	up=/mnt/cherrystone-files/upper
+	# the keys its password is typed with when it starts
+	kb="$(printf '%s\n' "$settings" | sed -n 's/^keyboard=//p')"; kb="${kb%%,*}"
+	map="/usr/share/bkeymaps/$kb/$kb.bmap.gz"
+	[ -f "$map" ] || map=/usr/share/bkeymaps/us/us.bmap.gz
+	gunzip -c "$map" > "$t/persist/keymap"
+fi
 
 at 15; echo "# Copying Cherrystone"
-mkdir -p "$t/boot/syslinux" "$t/persist/upper"
+mkdir -p "$t/boot/syslinux" "$t/persist" "$up"
 cp "$src/boot/vmlinuz" "$src/boot/initramfs" "$t/boot/"
 # the big copy, with how far it's got (sizes in 100ths so 32-bit sums fit)
 size="$(stat -c %s "$src/cherrystone.sfs")"
@@ -188,13 +309,13 @@ at 78
 
 at 80; echo "# Setting up your account"
 if [ -n "$settings" ]; then
-	printf '%s\n' "$settings" | cherrystone-setup-account "$t/persist/upper" \
+	printf '%s\n' "$settings" | cherrystone-setup-account "$up" \
 		|| die "couldn't set up your account"
 fi
 # Wi-Fi networks joined from the USB stick, so it's online straight away
 if [ -d /etc/NetworkManager/system-connections ]; then
-	mkdir -p "$t/persist/upper/etc/NetworkManager"
-	cp -a /etc/NetworkManager/system-connections "$t/persist/upper/etc/NetworkManager/" 2>/dev/null || true
+	mkdir -p "$up/etc/NetworkManager"
+	cp -a /etc/NetworkManager/system-connections "$up/etc/NetworkManager/" 2>/dev/null || true
 fi
 
 at 86; echo "# Installing the boot loader"
@@ -209,18 +330,22 @@ cherrystone-efiboot "$esp" || die "couldn't set up starting on UEFI computers"
 
 if [ -n "$keep" ]; then
 	at 95
-	cherrystone-keepfiles restore "$keep" "$t/persist/upper" "$to" 98 || true
+	cherrystone-keepfiles restore "$keep" "$up" "$to" 98 || true
 	# for someone else, they stay put until there's an account
 	# (cherrystone-setup-account does this then)
-	user="$(cat "$t/persist/upper/etc/cherrystone-user" 2>/dev/null || echo cherrystone)"
+	user="$(cat "$up/etc/cherrystone-user" 2>/dev/null || echo cherrystone)"
 	printf '%s\n' "$settings" | grep -qx oem=1 ||
-		cherrystone-keepfiles settle "$t/persist/upper/home" "$t/persist/upper/home/$user" \
+		cherrystone-keepfiles settle "$up/home" "$up/home/$user" \
 			$(awk -F: '$1 == "cherrystone" { print $3, $4 }' /media/.ro/etc/passwd) || true
 	from=98; to=100
 fi
 
 at 95; echo "# Finishing"
 sync
+if [ -n "$encrypt" ]; then
+	umount /mnt/cherrystone-files
+	cryptsetup close cherrystone-new
+fi
 umount "$t"
 at 100; echo "# Done"
 EOF
@@ -523,6 +648,7 @@ echo "Install|system-software-install|cherrystone-installer" >> "$tmp"/usr/share
 
 cat >> "$tmp"/etc/doas.d/cherrystone.conf <<'EOF'
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-setpass
+permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-crypt-keyboard
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-install
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-keepfiles-look
 permit nopass :cherrystone as root cmd /usr/local/sbin/cherrystone-oem-account

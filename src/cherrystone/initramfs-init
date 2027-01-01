@@ -142,6 +142,93 @@ pw_ok() {
 	[ "$(printf '%s\n' "$1" | cryptpw -P 0 -m "$m" -S "$salt")" = "$2" ]
 }
 
+# Add to the password in $pw until Enter, with a dot for each letter. The
+# terminal stays in one mode the whole time, so letters typed fast don't get
+# lost. Fails when the screen has changed size, to be drawn again.
+ask_password() {
+	size="$rows $cols" changed=""
+	old="$(stty -g)"
+	stty -echo -icanon min 1 time 0
+	while :; do
+		dots="$(printf '%s' "$pw" | sed 's/./* /g')"
+		printf '\r\033[K%*s%s' $(( (cols - ${#dots}) / 2 )) "" "$dots"
+		k=""
+		IFS= read -r -n 1 -t 1 k || {
+			now="$(stty size 2>/dev/null)"
+			case "$now" in "$size"|""|"0 0") sleep 0.1; continue ;; esac
+			changed=1; break
+		}
+		case "$k" in
+			"") break ;;                               # Enter
+			"$(printf '\177')"|"$(printf '\010')") pw="${pw%?}" ;;
+			"$(printf '\025')") pw="" ;;               # Ctrl+U
+			"$(printf '\033')")                        # arrows and such: skip the rest of them
+				while IFS= read -r -n 1 -t 0.05 k; do
+					case "$k" in "["|O|[0-9]|";") ;; *) break ;; esac
+				done ;;
+			*) pw="$pw$k" ;;
+		esac
+	done
+	stty "$old"
+	printf '\r\033[K'
+	[ -z "$changed" ]
+}
+
+# Files encrypted (picked in the installer): persist/encrypted has the ID of
+# the locked partition. Asks for the password, opens it and mounts it at
+# /media/.save.
+FILES=cherrystone-files
+unlock_files() {
+	modprobe -a -q dm-crypt aesni_intel adiantum usbhid hid-generic 2>/dev/null
+	if [ -e /sys/bus/acpi/devices/MSHW0084:00 ]; then     # a Surface laptop's own keyboard
+		modprobe -a -q pinctrl_icelake pinctrl_tigerlake intel_lpss_pci 8250_dw surface_aggregator \
+			surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd hid_multitouch
+	fi
+	id="$(cat /media/.boot/persist/encrypted)"
+	locked=""
+	for b in /sys/class/block/*; do
+		case "${b##*/}" in loop*|ram*|zram*|sr*|dm-*) continue ;; esac
+		[ -b "/dev/${b##*/}" ] || continue
+		[ "$(cryptsetup luksUUID "/dev/${b##*/}" 2>/dev/null)" = "$id" ] && { locked="/dev/${b##*/}"; break; }
+	done
+	[ -n "$locked" ] || rescue "couldn't find your encrypted files on the disk." \
+"The disk may be damaged. Don't install again if you want the
+files: that erases them."
+	[ -f /media/.boot/persist/keymap ] && loadkmap < /media/.boot/persist/keymap 2>/dev/null
+	tries=0 said="" pw=""
+	# the kernel only switches to the real screen once there's something to
+	# show: a dot, in black, before measuring it
+	printf '\033[30;40m.\r'; sleep 0.3
+	while :; do
+		bigfont
+		cols=80; rows=25
+		set -- $(stty size 2>/dev/null)
+		[ -n "$2" ] && { rows=$1; cols=$2; }
+		printf '\033]P0000000\033]P2e8475f\033]P7e8e8e8\033]P38a8a8a\033[0;37;40m\033[?25l\033[2J\033[H'
+		top=$(( rows / 2 - 3 )); while [ "$top" -gt 0 ]; do echo; top=$((top - 1)); done
+		printf '\033[32m'; echo "Cherrystone" | center_each
+		printf '\033[37m\n'; echo "Type your password and press Enter." | center_each
+		printf '\n\n\n\033[33m'; printf '%s\n' "$said" | center_each
+		# back up to the line for the dots
+		printf '\033[37m\033[%dA' $(( $(printf '%s\n' "$said" | wc -l) + 2 ))
+		ask_password || continue
+		[ -n "$pw" ] || continue
+		echo "Opening your files..." | center_each
+		printf '%s' "$pw" | cryptsetup open --type luks2 --key-file - "$locked" "$FILES" >/tmp/unlock.log 2>&1
+		why=$?
+		pw=""
+		[ "$why" = 0 ] && break
+		[ "$why" = 2 ] || rescue "couldn't open your encrypted files (error $why)."
+		tries=$((tries + 1))
+		said="That's not the password. Is Caps Lock on?"
+		[ "$tries" -ge 4 ] && said="That's not the password.
+There's no way to open the files without it."
+	done
+	splash
+	mount -t ext4 "/dev/mapper/$FILES" /media/.save 2>/dev/null ||
+		rescue "your encrypted files opened, but the disk has errors."
+}
+
 # The "couldn't start" screen, in Cherrystone's own look (like Settings and
 # Recovery): white, centred, a red Stony looking surprised rather than sad,
 # one line saying your stuff is safe, a QR code to the help page, and a cherry "button" for the one thing
@@ -478,7 +565,8 @@ EOF
 fi
 
 # Where changes go ("Save my stuff"):
-#  - installed on a disk: /persist on the same disk
+#  - installed on a disk: /persist on the same disk, or with encrypted files,
+#    the locked partition after it
 #  - a drive labelled CHERRYSAVE (made in Settings > Save my stuff)
 #  - otherwise RAM, forgotten at shutdown
 # cherrystone.nosave on the kernel command line forces RAM.
@@ -486,8 +574,13 @@ mkdir -p /media/.save
 rw=""
 # (Recovery doesn't load saved stuff either: it's for repairing it)
 if ! grep -qw cherrystone.nosave /proc/cmdline && ! grep -qw cherrystone.recovery /proc/cmdline; then
-	if [ -d /media/.boot/persist ] && mount -o remount,rw /media/.boot 2>/dev/null; then
+	if [ -d /media/.boot/persist ] && { mount -o remount,rw /media/.boot 2>/dev/null ||
+		[ -f /media/.boot/persist/encrypted ]; }; then
 		rw=/media/.boot/persist
+		if [ -f /media/.boot/persist/encrypted ]; then
+			unlock_files
+			rw=/media/.save
+		fi
 	else
 		save="$(findfs LABEL=CHERRYSAVE 2>/dev/null)"
 		if [ -n "$save" ] && mount -t ext4 "$save" /media/.save 2>/dev/null; then
@@ -593,6 +686,9 @@ EOF
 				echo; echo "Erasing..." | center 10
 				rm -rf "$rw/upper" "$rw/work"
 				sync
+				if [ -e "/dev/mapper/$FILES" ]; then
+					echo; echo "This computer still starts with the same password." | center_each; sleep 4
+				fi
 			else
 				echo; echo "Nothing was erased. Starting Cherrystone..." | center 44; sleep 2
 			fi

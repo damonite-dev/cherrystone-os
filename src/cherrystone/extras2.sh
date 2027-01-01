@@ -312,6 +312,22 @@ list() {
 kind_of() { list | awk -F'|' -v d="$1" '$1 == d { print $2 }'; }
 upper_of() { if [ "$1" = install ]; then echo persist/upper; else echo upper; fi; }
 
+# Encrypted files: the locked partition of the Cherrystone on $dev, if it has one
+locked_of() {
+	mount -o ro,noload "$dev" "$M/probe" 2>/dev/null || return 0
+	id="$(cat "$M/probe/persist/encrypted" 2>/dev/null)"
+	umount "$M/probe"
+	[ -z "$id" ] || blkid -t UUID="$id" -o device | head -n1
+}
+F=cherrystone-recovery                     # the name it's opened as
+unlock() { # [--readonly]; needs $pw
+	umount "$M/files" 2>/dev/null
+	umount "$M/target" 2>/dev/null
+	if [ -e "/dev/mapper/$F" ]; then
+		cryptsetup close "$F" 2>/dev/null || die "close the window with the files first"
+	fi
+	printf '%s\n' "$pw" | cherrystone-crypt open "$locked" "$F" $1 2>/dev/null
+}
 roothash() {
 	mount -o ro,noload "$dev" "$M/probe" 2>/dev/null || return 0
 	awk -F: '$1 == "root" { print $2 }' "$M/probe/$(upper_of "$kind")/etc/shadow" 2>/dev/null
@@ -324,6 +340,12 @@ pw_ok() {
 	[ "$(printf '%s\n' "$1" | cryptpw -P 0 -m "$m" -S "$salt")" = "$2" ]
 }
 need_password() {
+	if [ -n "$locked" ]; then
+		IFS= read -r pw || pw=""
+		printf '%s' "$pw" | cryptsetup open --type luks2 --test-passphrase --key-file - "$locked" 2>/dev/null ||
+			die "That's not the password for that Cherrystone."
+		return 0
+	fi
 	hash="$(roothash)"
 	[ -n "$hash" ] || return 0
 	IFS= read -r pw || pw=""
@@ -338,20 +360,33 @@ case "$cmd" in list) list; exit 0 ;; esac
 [ -b "$dev" ] || die "no such drive"
 kind="$(kind_of "$dev")"
 [ -n "$kind" ] || die "$dev doesn't have Cherrystone on it"
+locked="$(locked_of)"
 
 case "$cmd" in
 haspass)
-	[ -n "$(roothash)" ] ;;
+	[ -n "$locked" ] || [ -n "$(roothash)" ] ;;
 check)
 	need_password ;;
 files)
 	need_password
 	unmount_dev
+	if [ -n "$locked" ]; then
+		unlock --readonly && mount -o ro,noload "/dev/mapper/$F" "$M/files" || die "couldn't open the encrypted files"
+		echo "$M/files/upper/home/cherrystone"
+		exit 0
+	fi
 	mount -o ro,noload "$dev" "$M/files" || die "couldn't open the drive"
 	echo "$M/files/$(upper_of "$kind")/home/cherrystone" ;;
 reset)
 	need_password
 	unmount_dev
+	if [ -n "$locked" ]; then
+		unlock && mount -t ext4 "/dev/mapper/$F" "$M/target" || die "couldn't open the encrypted files"
+		rm -rf "$M/target/upper" "$M/target/work"
+		sync; umount "$M/target"; cryptsetup close "$F"
+		echo encrypted
+		exit 0
+	fi
 	mount -t ext4 "$dev" "$M/target" || die "couldn't open the drive"
 	u="$(upper_of "$kind")"
 	rm -rf "$M/target/$u" "$M/target/${u%upper}work"
@@ -439,7 +474,7 @@ EOF
 mkdir -p "$tmp"/etc/udev/rules.d
 makefile root:root 0644 "$tmp"/etc/udev/rules.d/90-cherrystone-hide.rules <<'EOF'
 KERNEL=="loop*|zram*|fd*", ENV{UDISKS_IGNORE}="1"
-ENV{ID_FS_LABEL}=="CHERRYSTONE|CHERRYSAVE", ENV{UDISKS_IGNORE}="1"
+ENV{ID_FS_LABEL}=="CHERRYSTONE|CHERRYSAVE|CHERRYLOCK|CHERRYFILES", ENV{UDISKS_IGNORE}="1"
 EOF
 
 # Surface Laptop (Go, 3 and later) keyboards and touchpads talk through the
