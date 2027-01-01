@@ -3,7 +3,7 @@
 #   cherrystone-settings            Settings
 #   cherrystone-settings advanced   the rarely needed things
 #   cherrystone-settings quick      quick settings, above the clock (click the clock)
-import os, re, sys, json, signal, subprocess, time
+import os, re, sys, json, signal, subprocess, threading, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
@@ -17,20 +17,23 @@ GUEST = os.environ.get("USER") == "guest"
 CSS = b"""
 window.cherry { background: #ffffff; }
 window.floating { border-radius: 8px; }
-.title { font-size: 18pt; font-weight: 300; color: #202124; }
+.title { font-size: 21pt; font-weight: 300; color: #202124; }
 .clock { font-size: 25.5pt; font-weight: 300; color: #202124; }
 .sub { color: #5f6368; }
 .small { font-size: 8.5pt; color: #3c4043; }
 button.tile { background: none; background-image: none; border: none; border-radius: 4px;
               padding: 6px 10px; box-shadow: none; }
-/* the same size in every state, and only the background fades (no growing text) */
-button.tile, button.tile:hover, button.tile:active, button.tile:focus {
-              transition: background-color 150ms ease-out; -gtk-icon-transform: none; }
-button.tile label, button.tile:hover label, button.tile:active label, button.tile:focus label {
-              font-size: 11pt; font-weight: 300; transition: none; }
-.title { font-size: 25.5pt; }
-button.tile:hover { background: #fde4e8; }
-button.tile label { color: #202124; }
+button.tile label, .line label { color: #202124; }
+button.tile:hover { background: #f8eef0; }
+button.tile .name, .line .name { font-size: 11.5pt; }
+button.tile .what, .line .what { font-size: 9pt; color: #5f6368; }
+list.kinds { background: #f1f3f4; }
+list.kinds row { padding: 11px 14px; border-radius: 4px; margin: 0 8px 2px; color: #202124;
+              transition: background-color 150ms ease-out; }
+list.kinds row label { font-size: 11pt; }
+list.kinds row:hover { background: #fde4e8; }
+list.kinds row:selected { background: #d81e3c; color: #ffffff; }
+.side { background: #f1f3f4; }
 button.round { background: #f1f3f4; background-image: none; border: none; border-radius: 24px;
                min-width: 46px; min-height: 46px; padding: 0; box-shadow: none; }
 button.round:hover { background: #fde4e8; }
@@ -75,29 +78,29 @@ def icon(names, size):
     return img
 
 
-def tile(label, icons, action):
-    # A plain row: small icon, big light text (no boxes)
+def tile(name, what, icons, action):
+    # A row: the icon, the name, and what's in it
     b = Gtk.Button()
     b.get_style_context().add_class("tile")
-    box = Gtk.Box(spacing=14)
+    box = Gtk.Box(spacing=16)
     # Papirus's Bluetooth icon is a tall oval that fills its whole square, so
     # it's drawn smaller to look the same size as the others
-    pic = icon(icons, 18 if "bluetooth" in icons else 24)
-    pic.set_size_request(24, -1)
+    pic = icon(icons, 24 if "bluetooth" in icons else 32)
+    pic.set_size_request(32, -1)
     box.pack_start(pic, False, False, 0)
-    lab = Gtk.Label(label=label, xalign=0)
-    box.pack_start(lab, True, True, 0)
+    words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    words.set_valign(Gtk.Align.CENTER)
+    for text, cls in ((name, "name"), (what, "what")):
+        lab = Gtk.Label(label=text, xalign=0)
+        lab.set_line_wrap(True)
+        lab.get_style_context().add_class(cls)
+        words.pack_start(lab, False, False, 0)
+    b.what = lab
+    box.pack_start(words, True, True, 0)
     b.add(box)
-    b.set_size_request(250, 42)
+    b.set_size_request(-1, 56)
     b.connect("clicked", lambda *_: action() if callable(action) else run(action))
     return b
-
-
-def grid(items):
-    g = Gtk.Grid(column_spacing=24, row_spacing=2, column_homogeneous=True)
-    for i, (label, icons, action) in enumerate(items):
-        g.attach(tile(label, icons, action), i % 2, i // 2, 1, 1)
-    return g
 
 
 def styled(win, *classes):
@@ -107,23 +110,6 @@ def styled(win, *classes):
 
 # ------------------------------------------------------------------ Settings
 
-EVERYDAY = [
-    ("Wi-Fi", "preferences-system-network network-wireless", "cherrystone-wifi"),
-    ("Bluetooth", "preferences-system-bluetooth bluetooth", "cherrystone-bluetooth"),
-    ("Sound", "preferences-desktop-sound multimedia-volume-control audio-volume-high", "cherrystone-slider volume"),
-    ("Display", "preferences-desktop-display video-display", "cherrystone-display"),
-    ("Battery and memory", "preferences-system-power battery", "cherrystone-battery"),
-    ("Personalize", "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", "cherrystone-wallpaper"),
-    ("Name and picture", "preferences-desktop-user user-info avatar-default", "cherrystone-profile"),
-    ("Password", "preferences-desktop-user-password dialog-password system-lock-screen", "cherrystone-lockpass"),
-    ("Keyboard and time", "preferences-desktop-keyboard input-keyboard", "cherrystone-welcome --settings"),
-    ("Touchpad", "input-touchpad preferences-desktop-peripherals", "cherrystone-touchpad"),
-    ("Tablet mode", "input-tablet preferences-desktop-peripherals", "cherrystone-ui tablet"),
-    ("Home page", "user-home web-browser", "cherrystone-tiles"),
-    ("Browser", "web-browser firefox", "cherrystone-ui browser"),
-    ("Updates", "system-software-update software-update-available", "cherrystone-update"),
-    ("About", "help-about dialog-information", "cherrystone-about"),
-]
 def classroom():
     # Settings stays on top of other windows, so it closes and lets the
     # Classroom setup (and the Start Page Maker it opens) have the screen
@@ -131,69 +117,247 @@ def classroom():
     Gtk.main_quit()
 
 
-ADVANCED = [
-    ("Backup", "drive-removable-media", "cherrystone-backup-app"),
-    ("Save my stuff", "drive-removable-media", "cherrystone-save"),
-    ("Reset", "edit-clear-all edit-clear", "cherrystone-reset"),
-    ("Shortcuts", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
-    ("Advanced tools", "utilities-terminal", "cherrystone-linuxapps"),
-    ("Network details", "preferences-system-network network-wired", "nm-connection-editor"),
-    ("Classroom mode", "applications-education preferences-system", classroom),
+def conf(name, default=""):
+    try:
+        with open(os.path.expanduser("~/.config/cherrystone/" + name)) as f:
+            return f.read().strip() or default
+    except OSError:
+        return default
+
+
+def switch(name, what, icons, on, flip):
+    """A row like tile(), with a switch: flip(True or False) does it."""
+    row = Gtk.Box(spacing=16)
+    row.set_border_width(10)
+    pic = icon(icons, 32)
+    row.pack_start(pic, False, False, 0)
+    words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    words.set_valign(Gtk.Align.CENTER)
+    for text, cls in ((name, "name"), (what, "what")):
+        lab = Gtk.Label(label=text, xalign=0)
+        lab.set_line_wrap(True)
+        lab.get_style_context().add_class(cls)
+        words.pack_start(lab, False, False, 0)
+    row.pack_start(words, True, True, 0)
+    sw = Gtk.Switch()
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.set_active(on)
+    sw.connect("notify::active", lambda s, _p: flip(s.get_active()))
+    sw.get_accessible().set_name(name)
+    row.pack_end(sw, False, False, 0)
+    row.get_style_context().add_class("line")
+    return row
+
+
+def slide(name, sc):
+    """A slider with its name above it (None when there's nothing to slide)."""
+    if not sc:
+        return None
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    box.set_border_width(10)
+    lab = Gtk.Label(label=name, xalign=0)
+    lab.get_style_context().add_class("name")
+    box.pack_start(lab, False, False, 0)
+    box.pack_start(sc, False, False, 0)
+    box.get_style_context().add_class("line")
+    return box
+
+
+def loudness():
+    row = slide("Volume", volume())
+    if not row:
+        row = Gtk.Label(label="Cherrystone can't find a sound card in this computer.", xalign=0)
+        row.set_line_wrap(True)
+        row.set_margin_start(10)
+        row.set_margin_bottom(10)
+        row.get_style_context().add_class("sub")
+    return row
+
+
+def speakers():
+    if not mixer():
+        return None
+    return tile("Test the speakers", "Says left, then right", "audio-speakers multimedia-volume-control",
+                "aplay -q /usr/share/sounds/alsa/Front_Left.wav /usr/share/sounds/alsa/Front_Right.wav")
+
+
+def microphone():
+    now = out("amixer sget Capture")
+    m = re.search(r"\[(\d+)%\]", now)
+    if "Capture" not in now or not m:
+        return None
+    return slide("Microphone", slider("audio-input-microphone-symbolic", int(m.group(1)),
+                                      lambda v: run("amixer -q sset Capture %d%% cap" % v)))
+
+
+def quiet():
+    return switch("Do not disturb", "Notifications wait until you turn it off",
+                  "preferences-system-notifications preferences-desktop-notification", out("dunstctl is-paused") == "true",
+                  lambda on: run("dunstctl set-paused %s" % ("true" if on else "false")))
+
+
+def night():
+    return switch("Night light", "Warmer colours for the evening",
+                  "night-light redshift weather-clear-night preferences-desktop-display",
+                  conf("nightlight", "off") in ("on", "auto"),
+                  lambda on: run("cherrystone-nightlight %s" % ("on" if on else "off")))
+
+
+def dark():
+    return switch("Dark mode", "Open apps change when you open them again",
+                  "preferences-desktop-theme weather-clear-night", conf("theme", "light") == "dark",
+                  lambda on: run("cherrystone-theme %s" % ("dark" if on else "light")))
+
+
+# The categories down the left, and what each one has. A row is its name,
+# what's in it, its icon and what it opens, or a function that makes the row
+# (a switch or a slider; None when this computer doesn't have it).
+KINDS = [
+    ("Connections", "preferences-system-network network-wireless", [
+        ("Wi-Fi", "Pick a network", "network-wireless preferences-system-network", "cherrystone-wifi"),
+        ("Bluetooth", "Headphones, mice and keyboards", "preferences-system-bluetooth bluetooth", "cherrystone-bluetooth"),
+        ("USB drives", "Open them, or remove them safely", "drive-removable-media", "cherrystone-ui usb"),
+        ("Phone transfer", "Send files to and from your phone", "phone", "cherrystone-phone"),
+        ("Wired and VPN", "Cables, VPN and network addresses", "preferences-system-network network-wired",
+         "nm-connection-editor"),
+    ]),
+    ("Display", "preferences-desktop-display video-display", [
+        lambda: slide("Brightness", brightness()),
+        night,
+        ("Screen", "Size, resolution, animations and a second screen", "preferences-desktop-display video-display",
+         "cherrystone-display"),
+    ]),
+    ("Sound and notifications", "preferences-desktop-sound multimedia-volume-control audio-volume-high", [
+        loudness, microphone, speakers, quiet,
+    ]),
+    ("Personalize", "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", [
+        dark,
+        ("Colour and wallpaper", "The accent colour and the picture behind everything",
+         "preferences-desktop-wallpaper preferences-desktop-background image-x-generic", "cherrystone-wallpaper"),
+    ]),
+    ("Account", "preferences-desktop-user user-info avatar-default", [
+        ("Name and picture", "Shown when you sign in", "preferences-desktop-user user-info avatar-default",
+         "cherrystone-profile"),
+        ("Password", "For signing in and the lock screen",
+         "preferences-desktop-user-password dialog-password system-lock-screen", "cherrystone-lockpass"),
+    ]),
+    ("Browser", "web-browser firefox", [
+        ("Browser", "Firefox or Badwolf", "web-browser firefox", "cherrystone-ui browser"),
+        ("Home page", "The tiles on it", "user-home web-browser", "cherrystone-tiles"),
+    ]),
+    ("Keyboard and touch", "preferences-desktop-keyboard input-keyboard", [
+        ("Keyboard", "The layout", "preferences-desktop-keyboard input-keyboard", "cherrystone-welcome --settings keyboard"),
+        ("Shortcuts", "What the keys do", "preferences-desktop-keyboard-shortcuts input-keyboard", "cherrystone-shortcuts"),
+        ("Touchpad", "Tapping and scrolling", "input-touchpad preferences-desktop-peripherals", "cherrystone-touchpad"),
+        ("Tablet mode", "For using it with your fingers", "input-tablet preferences-desktop-peripherals",
+         "cherrystone-ui tablet"),
+    ]),
+    ("System", "computer video-display", [
+        ("Updates", "Get the newest Cherrystone", "system-software-update software-update-available", "cherrystone-update"),
+        ("Date and time", "Time zone and the 12 or 24-hour clock", "preferences-system-time clock",
+         "cherrystone-welcome --settings time"),
+        ("Battery and memory", "Battery saver and sleeping tabs", "preferences-system-power battery", "cherrystone-battery"),
+        ("About", "The version and what's inside", "help-about dialog-information", "cherrystone-about"),
+    ]),
+    ("Backup and reset", "drive-removable-media", [
+        ("Backup", "Copy your files to a USB stick", "drive-removable-media", "cherrystone-backup-app"),
+        ("Save my stuff", "Keep your files when you run it from a stick", "document-save drive-removable-media",
+         "cherrystone-save"),
+        ("Reset", "Erase everything and start over", "edit-clear-all edit-clear", "cherrystone-reset"),
+    ]),
+    ("Advanced", "preferences-system applications-system", [
+        ("Advanced tools", "Terminal and Task Manager", "utilities-terminal", "cherrystone-linuxapps"),
+        ("Classroom mode", "For computers a lot of people share", "applications-education preferences-system", classroom),
+    ]),
 ]
 # Running from the USB stick: Install comes first (it's how you keep Cherrystone)
 LIVE = "cherrystone.live" in open("/proc/cmdline").read().split() if os.path.exists("/proc/cmdline") else False
 if LIVE:
-    EVERYDAY.insert(0, ("Install", "system-software-install drive-harddisk", "cherrystone-installer"))
-GUEST_ITEMS = [i for i in EVERYDAY if i[0] in ("Wi-Fi", "Bluetooth", "Sound", "Display", "Battery and memory", "Touchpad", "Tablet mode",
-                                              "About")]
-# Classroom/Library mode: staff change it from here, with the PIN
-if os.environ.get("CHERRYSTONE_CLASSROOM"):
-    GUEST_ITEMS.append(("Classroom mode", "applications-education preferences-system", classroom))
+    next(k for k in KINDS if k[0] == "System")[2].insert(
+        0, ("Install", "Put Cherrystone on this computer", "system-software-install drive-harddisk", "cherrystone-installer"))
+if GUEST:
+    # Classroom/Library mode: staff change it from here, with the PIN
+    fine = {"Wi-Fi", "Bluetooth", "USB drives", "Screen", "Battery and memory", "Touchpad", "Tablet mode", "About"} | \
+        ({"Classroom mode"} if os.environ.get("CHERRYSTONE_CLASSROOM") else set())
+    KINDS = [(k, i, [x for x in items if x != dark and (callable(x) or x[0] in fine)]) for k, i, items in KINDS]
+    KINDS = [k for k in KINDS if k[2]]
 
 
 def settings(start):
+    full = touch.mode() == "full"
     win = Gtk.Window(title="Settings")
     win.set_icon_name("preferences-system")
     win.set_position(Gtk.WindowPosition.CENTER)
-    win.set_resizable(False)
     styled(win)
     win.connect("destroy", Gtk.main_quit)
     win.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
+    area = Gdk.Display.get_default()
+    area = (area.get_primary_monitor() or area.get_monitor(0)).get_workarea()
+    win.set_default_size(min(860, area.width - 40), min(620, area.height - 60))
 
-    stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+    stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+    kinds = Gtk.ListBox()
+    kinds.get_style_context().add_class("kinds")
+    side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    side.get_style_context().add_class("side")
+    side.set_size_request(min(330 if full else 250, area.width * 2 // 5), -1)
+    title = Gtk.Label(label="settings", xalign=0)
+    title.get_style_context().add_class("title")
+    title.set_margin_start(20)
+    title.set_margin_top(4 if full else 16)
+    side.pack_start(title, False, False, 0)
+    rows = Gtk.ScrolledWindow()
+    rows.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    rows.add(kinds)
+    side.pack_start(rows, True, True, 0)
 
-    def page(title, sub, items, back):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        box.set_border_width(22)
-        top = Gtk.Box(spacing=8)
-        if back:
-            b = Gtk.Button(label="‹ Back")
-            b.get_style_context().add_class("link")
-            b.connect("clicked", lambda *_: stack.set_visible_child_name("main"))
-            top.pack_start(b, False, False, 0)
-        t = Gtk.Label(label=title.lower(), xalign=0)
-        t.get_style_context().add_class("title")
-        top.pack_start(t, False, False, 0)
-        box.pack_start(top, False, False, 0)
-        if sub:
-            s = Gtk.Label(label=sub, xalign=0)
-            s.get_style_context().add_class("sub")
-            box.pack_start(s, False, False, 0)
-        box.pack_start(grid(items), False, False, 0)
-        return box
+    for name, icons, items in KINDS:
+        row = Gtk.ListBoxRow()
+        line = Gtk.Box(spacing=12)
+        line.pack_start(icon(icons, 24), False, False, 0)
+        line.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
+        row.add(line)
+        row.name = name
+        kinds.add(row)
 
-    if GUEST:
-        stack.add_named(page("Settings", "You're a guest, so only some settings are here.", GUEST_ITEMS, False), "main")
-    else:
-        main = EVERYDAY + [("Advanced", "preferences-system applications-system",
-                            lambda: stack.set_visible_child_name("advanced"))]
-        stack.add_named(page("Settings", None, main, False), "main")
-        stack.add_named(page("Advanced", "Backups, resetting and extras.", ADVANCED, True), "advanced")
-    win.add(stack)
-    touch.fit(win)                                 # tablet mode: fills the screen
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        page.set_border_width(20)
+        head = Gtk.Label(label=name, xalign=0)
+        head.get_style_context().add_class("title")
+        head.set_margin_start(10)
+        head.set_margin_bottom(10)
+        page.pack_start(head, False, False, 0)
+        for item in items:
+            b = item() if callable(item) else tile(*item)
+            if not b:
+                continue
+            page.pack_start(b, False, False, 0)
+            if not callable(item) and item[0] == "Wi-Fi":
+                connected(b.what)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(page)
+        stack.add_named(scroll, name)
+
+    kinds.connect("row-selected", lambda _l, row: row and stack.set_visible_child_name(row.name))
+    both = Gtk.Box()
+    both.pack_start(side, False, False, 0)
+    both.pack_start(stack, True, True, 0)
+    win.add(both)
+    touch.fit(win, wide=side)                      # tablet mode: fills the screen
     win.show_all()
-    if start == "advanced" and not GUEST:
-        stack.set_visible_child_name("advanced")
+    want = "Advanced" if start == "advanced" else KINDS[0][0]
+    kinds.select_row(next((r for r in kinds.get_children() if r.name == want), kinds.get_row_at_index(0)))
+    kinds.get_selected_row().grab_focus()
+
+
+def connected(what):
+    """The network you're on, under Wi-Fi. (Asking takes a moment.)"""
+    def ask():
+        name, on = network()
+        if on:
+            GLib.idle_add(what.set_text, "Plugged in with a cable" if name == "Wired" else "Connected to " + name)
+    threading.Thread(target=ask, daemon=True).start()
 
 
 # ------------------------------------------------------------ Quick settings
@@ -244,6 +408,26 @@ def slider(icons, value, on_change):
     sc.connect("value-changed", changed)
     row.pack_start(sc, True, True, 0)
     return row
+
+
+def volume():
+    """The volume slider, or None without a sound card."""
+    ctl = mixer()
+    if not ctl:
+        return None
+    m = re.search(r"\[(\d+)%\]", out("amixer sget %s" % ctl))
+    return slider("audio-volume-high-symbolic", int(m.group(1)) if m else 50,
+                  lambda v: run("amixer -q sset %s %d%% unmute" % (ctl, v)))
+
+
+def brightness():
+    """The brightness slider, or None when the screen can't change it."""
+    most = out("brightnessctl -c backlight max")
+    if not most.isdigit() or int(most) <= 0:
+        return None
+    now = out("brightnessctl -c backlight get")
+    return slider("display-brightness-symbolic", int(now) * 100 // int(most) if now.isdigit() else 100,
+                  lambda v: run("doas /usr/bin/brightnessctl -c backlight -q set %d%%" % max(v, 5)))
 
 
 def round_button(label, icons, action, on=False, close=None):
@@ -306,7 +490,7 @@ def quick():
 
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
     box.set_border_width(18)
-    box.set_size_request(340, -1)
+    box.set_size_request(460 if touch.mode() == "full" else 340, -1)
 
     top = Gtk.Box(spacing=8)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -412,19 +596,9 @@ def quick():
         row.attach(w, i % 4, i // 4, 1, 1)
     box.pack_start(row, False, False, 0)
 
-    ctl = mixer()
-    if ctl:
-        info = out("amixer sget %s" % ctl)
-        m = re.search(r"\[(\d+)%\]", info)
-        vol = int(m.group(1)) if m else 50
-        box.pack_start(slider("audio-volume-high-symbolic", vol,
-                              lambda v: run("amixer -q sset %s %d%% unmute" % (ctl, v))), False, False, 0)
-    bmax = out("brightnessctl -c backlight max")
-    if bmax.isdigit() and int(bmax) > 0:
-        cur = out("brightnessctl -c backlight get")
-        pct = int(cur) * 100 // int(bmax) if cur.isdigit() else 100
-        box.pack_start(slider("display-brightness-symbolic", pct,
-                              lambda v: run("doas /usr/bin/brightnessctl -c backlight -q set %d%%" % max(v, 5))), False, False, 0)
+    for sc in (volume(), brightness()):
+        if sc:
+            box.pack_start(sc, False, False, 0)
 
     sep = Gtk.Separator()
     box.pack_start(sep, False, False, 0)
@@ -450,10 +624,13 @@ def quick():
         except ValueError:
             bar = 60
         gap = bar * 8 // 60                       # a small gap, so it floats like a card
+        if touch.mode() == "full":                # (no side bar there)
+            bar = 0
         win.move(g.x + bar + gap, g.y + g.height - h - gap)   # next to the side bar
         return False
 
     win.add(box)
+    touch.fit(win, back=False)
     win.show_all()
     place()
     win.present()

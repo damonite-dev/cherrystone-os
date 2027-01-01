@@ -3,7 +3,8 @@
 # (you, or a classroom or library), getting online, keyboard and time zone,
 # your name, a password and light or dark, one page at a time, then says
 # you're all set. For a classroom or library, the Classroom setup comes next.
-# "cherrystone-welcome --settings" shows only the keyboard and time zone page.
+# "cherrystone-welcome --settings" shows only the keyboard and time zone page
+# ("--settings keyboard" or "--settings time": only that half of it).
 # "cherrystone-welcome --oem" is the first start after an install for someone
 # else: full screen, and the new owner makes their account in it (then it
 # signs out, and cherrystone-session makes the account before starting again).
@@ -23,6 +24,7 @@ import touch
 
 GLib.set_prgname("CherryWelcome")   # window class Cherry*: the window manager focuses it
 SETTINGS = "--settings" in sys.argv[1:]
+PART = sys.argv[-1] if SETTINGS and sys.argv[-1] in ("keyboard", "time") else ""
 OEM = "--oem" in sys.argv[1:]
 # From the USB stick (not installed): no name or password yet (those come
 # with Install), and the answers are kept on the stick for next time
@@ -188,7 +190,7 @@ def lab(text, cls, wrap=False):
     return l
 
 
-win = Gtk.Window(title="Keyboard and time zone" if SETTINGS else "Set up Cherrystone")
+win = Gtk.Window(title={"keyboard": "Keyboard", "time": "Date and time"}.get(PART, "Keyboard and time zone") if SETTINGS else "Set up Cherrystone")
 win.get_style_context().add_class("oobe")
 win.set_icon_name("cherrystone")
 win.set_position(Gtk.WindowPosition.CENTER)
@@ -353,11 +355,14 @@ if not SETTINGS:
     GLib.timeout_add_seconds(3, refresh)
 
 # Keyboard and time zone
-c = page("region", "" if SETTINGS else "#", "keyboard and time.",
-         "So the keys type what they say, and the clock shows your time.", save_region)
+c = page("region", "" if SETTINGS else "#",
+         {"keyboard": "keyboard.", "time": "date and time."}.get(PART, "keyboard and time."),
+         {"keyboard": "So the keys type what they say.", "time": "So the clock shows your time."}.get(
+             PART, "So the keys type what they say, and the clock shows your time."), save_region)
 grid = Gtk.Grid(column_spacing=16, row_spacing=10)
-for r, (t, w) in enumerate([("Keyboard layout", kb_box), ("Time zone", tz_box)] +
-                           ([("Clock", clock_box)] if SETTINGS else [])):
+for r, (t, w) in enumerate(([("Keyboard layout", kb_box)] if PART != "time" else []) +
+                           ([("Time zone", tz_box)] if PART != "keyboard" else []) +
+                           ([("Clock", clock_box)] if SETTINGS and PART != "keyboard" else [])):
     grid.attach(lab(t, "field"), 0, r, 1, 1)
     w.set_hexpand(True)
     grid.attach(w, 1, r, 1, 1)

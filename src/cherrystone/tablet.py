@@ -8,9 +8,11 @@
 #
 # Full screen mode is one app at a time:
 #   - the side bar and the title bars go away and apps fill the screen
-#   - drag from the left edge (or tap the small handle there): an L-shaped bar
-#     slides out with your open apps, last used first, and along the bottom the
-#     cherry (Start), Window mode, the keyboard and the clock (quick settings)
+#   - swipe up from the bottom left corner (or tap the small handle there): an
+#     L-shaped bar comes out of it with your open apps, last used first, and
+#     along the bottom the cherry (Start), Window mode, the keyboard and the
+#     clock (quick settings). A button on each app puts it side by side with
+#     the one you're in
 #   - Start is a full screen of tiles: the cherry, or the Super key
 # In both, the on-screen keyboard comes up by itself when you tap a text box,
 # and holding your finger still is a right click (press.py).
@@ -117,6 +119,61 @@ def fingers(on):
         quiet("pkill", "-u", str(os.getuid()), "-x", "onboard")
 
 
+TOUCH_CSS = """/* tablet mode: bigger things to tap in the apps that aren't Cherrystone's own,
+   like Files. (tablet.py writes this, and empties it again.) */
+window menubar > menuitem, menu > menuitem, .context-menu > menuitem { padding: 11px 14px; font-size: 12.5pt; }
+window menubar { font-size: 12.5pt; }
+window toolbar button { min-width: 40px; min-height: 40px; }
+window toolbar button.toggle { min-width: 16px; padding-left: 0; padding-right: 0; }
+window toolbar entry, filechooser entry { min-height: 40px; font-size: 12.5pt; }
+window iconview, window treeview.view, window statusbar { font-size: 12.5pt; }
+window treeview.view { -GtkTreeView-vertical-separator: 14; }
+window treeview header button { padding: 8px; }
+filechooser { font-size: 12.5pt; }
+filechooser placessidebar row { min-height: 44px; }
+filechooser button, dialog buttonbox button { min-height: 44px; min-width: 44px; padding-left: 14px; padding-right: 14px; }
+dialog entry { min-height: 40px; }
+notebook > header tab { min-height: 40px; }
+window scrollbar slider { min-width: 10px; min-height: 48px; }
+"""
+
+
+def folders_open():
+    try:
+        def ask(*args):
+            return subprocess.run(["xprop", *args], capture_output=True, text=True, timeout=5).stdout
+        return any("pcmanfm" in ask("-id", w, "WM_CLASS").lower()
+                   for w in re.findall("0x[0-9a-f]+", ask("-root", "_NET_CLIENT_LIST")))
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def files(on, restart=True):
+    """Bigger icons in Files, and one tap opens things."""
+    path = os.path.join(HOME, ".config", "gtk-3.0", "touch.css")
+    write(path, TOUCH_CSS if on else "")
+    path = os.path.join(HOME, ".config", "libfm", "libfm.conf")
+    conf = old = read(path)
+    if conf:
+        for key, usual, big in (("single_click", 0, 1), ("big_icon_size", 64, 96), ("small_icon_size", 24, 40),
+                                ("pane_icon_size", 24, 40), ("thumbnail_size", 128, 160)):
+            line = "%s=%d" % (key, big if on else usual)
+            conf, n = re.subn(r"(?m)^%s=.*$" % key, line, conf)
+            if not n:
+                conf = conf.replace("[config]", "[config]\n" + line, 1)
+    if not restart:
+        if conf != old:
+            write(path, conf + "\n")
+        return
+    # Files stays running in the background and writes its settings when it
+    # ends, so it's stopped first. Not while you have a folder open.
+    if conf != old and not folders_open():
+        ran = quiet("pkill", "-KILL", "-u", str(os.getuid()), "-x", "pcmanfm")
+        write(path, conf + "\n")
+        if ran:
+            run(["pcmanfm", "--daemon-mode"])
+
+
 def notes(on):
     """Notifications at the top, so they don't cover the keyboard."""
     path = os.path.join(HOME, ".config", "dunst", "dunstrc.d", "50-tablet.conf")
@@ -135,6 +192,7 @@ def switch(mode):
     title_bars(mode)
     if (before == "off") != (mode == "off"):
         fingers(mode != "off")
+        files(mode != "off")
         notes(mode != "off")
         if quiet("pkill", "-u", str(os.getuid()), "-x", "picom"):      # the animations, with other settings
             for _ in range(20):
@@ -158,6 +216,9 @@ if arg == "status":
     sys.exit(0)
 if arg in ("full", "windows", "off"):
     switch(arg)
+if arg == "files":                # (from autostart, before Files starts)
+    files(read(STATE, "off") in ("full", "windows"), restart=False)
+    sys.exit()
 if arg == "start":
     sys.exit(poke(signal.SIGUSR1))
 if arg == "bar":
@@ -167,7 +228,7 @@ if arg == "lock":                 # (from cherrystone-lock)
 if arg == "unlock":
     sys.exit(poke(signal.SIGWINCH))
 if arg != "run":
-    sys.exit("usage: cherrystone-tablet full|windows|off|status|start|bar|lock|unlock")
+    sys.exit("usage: cherrystone-tablet full|windows|off|status|files|start|bar|lock|unlock")
 if read(STATE) != "full":         # switched off just before this started
     sys.exit()
 
@@ -213,7 +274,8 @@ US = read("/etc/timezone").startswith((
 COLUMN = px(196)          # the L: how wide the apps part is...
 FOOT = px(88)             # ...and how tall the bottom part is
 SOFT = px(14)             # room for its shadow
-EDGE = px(14)             # how close to the edge a drag starts
+CORNER = px(44)           # how close to the corner a swipe starts
+HANDLE = px(36)           # the small L that shows where
 CELL, GAP = px(118), px(10)
 
 CSS = """
@@ -416,10 +478,15 @@ class Windows:
         """No title bar (Openbox's own state for it)."""
         self.state(xid, on, "_OB_WM_STATE_UNDECORATED")
 
+    def place(self, xid, x, y, w, h):
+        self.send(xid, "_NET_MOVERESIZE_WINDOW", 1 | 15 << 8 | 2 << 12, x, y, w, h)
+
     def is_page(self, xid):
         """An ordinary window that can fill the screen: not a dialog, or a
         small one that can't be resized."""
         types = self.names_in(xid, "_NET_WM_WINDOW_TYPE")
+        if (self.get(xid, "WM_WINDOW_ROLE") or b"").rstrip(b"\0") == b"GtkFileChooserDialog":
+            return True
         return (not types or "_NET_WM_WINDOW_TYPE_NORMAL" in types) and not self.get(xid, "WM_TRANSIENT_FOR") \
             and "_NET_WM_ACTION_MAXIMIZE_VERT" in self.names_in(xid, "_NET_WM_ALLOWED_ACTIONS")
 
@@ -469,6 +536,12 @@ def screen_size():
     return g.x, g.y, g.width, g.height
 
 
+def work_area():
+    """The screen without the keyboard."""
+    d = Gdk.Display.get_default()
+    return (d.get_primary_monitor() or d.get_monitor(0)).get_workarea()
+
+
 class Picture(Gtk.DrawingArea):
     """A picture with round corners."""
     def __init__(self, pb, radius=6):
@@ -505,16 +578,14 @@ class Bar:
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         side.set_size_request(COLUMN, -1)
         side.set_halign(Gtk.Align.START)
-        head = label("Open apps", "head")
-        head.set_margin_start(px(16))
-        head.set_margin_top(px(12))
-        head.set_margin_bottom(px(4))
-        side.pack_start(head, False, False, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=px(4))
         self.list.set_border_width(px(8))
+        self.list.set_valign(Gtk.Align.END)           # by the corner, close to your thumb
         scroll.add(self.list)
+        low = scroll.get_vadjustment()
+        low.connect("changed", lambda a: a.set_value(a.get_upper()))
         side.pack_start(scroll, True, True, 0)
         page.pack_start(side, True, True, 0)
 
@@ -566,7 +637,7 @@ class Bar:
         return b
 
     def place(self):
-        """Fit it, and the edge you drag from, to the screen (again after it changes)."""
+        """Fit it, and the corner you swipe from, to the screen (again after it changes)."""
         self.sx, self.sy, sw, sh = screen_size()
         self.h = sh
         self.w = min(self.win.get_child().get_preferred_width()[1] + SOFT, sw)
@@ -576,30 +647,48 @@ class Bar:
         lshape = cairo.Region([cairo.RectangleInt(0, 0, COLUMN, sh),
                                cairo.RectangleInt(0, sh - FOOT, self.w - SOFT, FOOT)])
         # taps in the empty part go to what's behind; without see-through
-        # windows it's cut out altogether
-        (self.win.input_shape_combine_region if self.soft else self.win.shape_combine_region)(lshape)
+        # windows it's cut out altogether (see move)
+        self.lshape = lshape
+        if self.soft:
+            self.win.input_shape_combine_region(lshape)
+        self.win.move(self.sx, self.sy)
         self.move()
-        for old in ("edge", "behind"):
-            if getattr(self, old, None):
-                self.win.unregister_window(getattr(self, old))
-                getattr(self, old).destroy()
+        if getattr(self, "behind", None):
+            self.win.unregister_window(self.behind)
+            self.behind.destroy()
         self.behind = self.invisible(self.sx, self.sy, sw, sh)      # a tap anywhere else closes it
-        self.edge = self.invisible(self.sx, self.sy, EDGE, sh)
-        self.edge.show()
-        # the handle: a small bar on the left edge
+        # the handle: a small L in the corner
         if not getattr(self, "handle", None):
+            self.edge = self.invisible(self.sx, self.sy + sh - CORNER, CORNER, CORNER)
             self.handle = Gtk.Window(type=Gtk.WindowType.POPUP)
             self.handle.set_app_paintable(True)
             if self.soft:
                 self.handle.set_visual(self.handle.get_screen().get_rgba_visual())
             self.handle.connect("draw", self.draw_handle)
+            self.handle.set_size_request(HANDLE, HANDLE)
+            self.handle.resize(HANDLE, HANDLE)
             self.handle.realize()
-            self.handle.input_shape_combine_region(cairo.Region())     # the edge gets the taps
-        hw, hh = px(6), px(72)
-        self.handle.set_size_request(hw, hh)
-        self.handle.resize(hw, hh)
-        self.handle.move(self.sx, self.sy + (sh - hh) // 2)
+            self.handle.input_shape_combine_region(cairo.Region())     # the corner gets the taps
+            if not self.soft:
+                thick = px(6)
+                self.handle.shape_combine_region(cairo.Region([
+                    cairo.RectangleInt(0, 0, thick, HANDLE), cairo.RectangleInt(0, HANDLE - thick, HANDLE, thick)]))
+        self.low = None
+        self.corner()
+        self.edge.show()
         self.handle.show()
+
+    def corner(self):
+        """Put the corner where the screen ends, or on top of the keyboard while
+        that's up, so it isn't over a key."""
+        area = work_area()
+        low = min(self.sy + self.h, area.y + area.height)
+        if low != self.low:
+            self.low = low
+            self.edge.move(self.sx, low - CORNER)
+            self.handle.move(self.sx, low - HANDLE)
+            return True
+        return False
 
     def invisible(self, x, y, w, h):
         attr = Gdk.WindowAttr()
@@ -619,10 +708,16 @@ class Bar:
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
-        a = w.get_allocation()
-        r = a.width - 1
+        n, t = HANDLE, px(6)
+        r = t / 2
         # grey with a light rim, so it shows on both light and dark pages
-        rounded(cr, -r, 0.5, a.width + r - 0.5, a.height - 1, r)
+        cr.move_to(-1, 0.5)
+        cr.arc(t - r - 0.5, r + 0.5, r, -math.pi / 2, 0)
+        cr.arc_negative(t + r, n - t - r, r, math.pi, math.pi / 2)
+        cr.arc(n - r - 0.5, n - t + r, r, -math.pi / 2, 0)
+        cr.line_to(n - 0.5, n + 1)
+        cr.line_to(-1, n + 1)
+        cr.close_path()
         cr.set_source_rgba(0.2, 0.2, 0.22, 0.85)
         cr.fill_preserve()
         cr.set_source_rgba(1, 1, 1, 0.5)
@@ -662,16 +757,28 @@ class Bar:
     # ---- sliding
 
     def move(self):
-        self.win.move(self.sx - int(self.w * (1 - self.at)), self.sy)
+        """Show as much of it as is out: both arms grow from the corner, the tall
+        one as high as your finger."""
+        if self.at >= 1:
+            self.win.shape_combine_region(None if self.soft else self.lshape)
+            return
+        soft = SOFT if self.soft else 0
+        up = int(self.h * self.at)
+        part = min(1.0, up / px(240))           # the rest is out well before the tall arm
+        side, foot = int((COLUMN + soft) * min(1.0, part * 2)), int((self.w - SOFT + soft) * part)
+        tall = min(up, FOOT + soft)
+        self.win.shape_combine_region(cairo.Region([cairo.RectangleInt(0, self.h - up, side, up),
+                                                    cairo.RectangleInt(0, self.h - tall, foot, tall)]))
 
     def out(self):
         return self.at > 0
 
     def appear(self):
-        """Get it ready, still off the screen."""
+        """Get it ready, with nothing of it showing yet."""
         self.app.snap()                 # a picture of the app you're in, before the bar covers it
         self.fill()
         self.tick()
+        self.move()
         self.behind.show()
         self.behind.raise_()
         self.win.show()
@@ -685,7 +792,7 @@ class Bar:
             self.timer = 0
         if to and not self.win.get_visible():
             self.appear()
-        start, t0, took = self.at, time.monotonic(), 0.16 if ANIM else 0.001
+        start, t0, took = self.at, time.monotonic(), 0.2 if ANIM else 0.001
 
         def step():
             t = min(1.0, (time.monotonic() - t0) / took)
@@ -717,28 +824,27 @@ class Bar:
             return True
         if not (down or moved or up):
             return False
-        _ok, x, y = ev.get_root_coords()
-        x -= self.sx
+        y = ev.get_root_coords()[2]
         if down:
             if self.timer:
                 GLib.source_remove(self.timer)
                 self.timer = 0
-            self.drag = {"x": x, "y": y, "far": 0, "last": x, "going": 0}
+            self.drag = {"y": y, "far": 0, "last": y, "going": 0}
         elif self.drag and moved:
             d = self.drag
-            d["far"] = max(d["far"], x - d["x"])
-            d["going"], d["last"] = x - d["last"], x
+            d["far"] = max(d["far"], d["y"] - y)
+            d["going"], d["last"] = d["last"] - y, y
             if not self.out() and d["far"] < px(6):
                 return True             # not a drag yet
             if not self.win.get_visible():
                 self.appear()
-            self.at = max(0.001, min(1.0, (x - d["x"]) / COLUMN))
+            self.at = max(0.001, min(1.0, (d["y"] - y) / (d["y"] - self.sy)))
             self.move()
         elif self.drag and up:
             d, self.drag = self.drag, None
             if self.out():
-                self.slide(1 if ev.type != T.TOUCH_CANCEL and d["going"] >= 0 and self.at > 0.25 else 0)
-            elif ev.type != T.TOUCH_CANCEL and abs(y - self.sy - self.h / 2) < px(60):
+                self.slide(1 if ev.type != T.TOUCH_CANCEL and d["going"] >= 0 and self.at * self.h > px(24) else 0)
+            elif ev.type != T.TOUCH_CANCEL and abs(y - d["y"]) < px(12):
                 self.slide(1)           # a tap on the handle
         return True
 
@@ -751,12 +857,11 @@ class Bar:
     def fill(self):
         for c in self.list.get_children():
             c.destroy()
-        for xid in self.app.recent:
+        head = label("Open apps" if self.app.recent else "Nothing open yet", "head")
+        head.set_margin_start(px(8))
+        self.list.pack_start(head, False, False, 0)
+        for xid in reversed(self.app.recent):         # the last one you used is the lowest
             self.list.pack_start(self.entry(xid), False, False, 0)
-        if not self.app.recent:
-            none = label("Nothing open yet", "head")
-            none.set_margin_start(px(8))
-            self.list.pack_start(none, False, False, 0)
         self.list.show_all()
 
     def entry(self, xid):
@@ -778,6 +883,7 @@ class Bar:
         row.pack_start(label(x.title(xid), "name"), True, True, 0)
         if thumb is None:               # not seen yet: room for the close button
             row.set_margin_end(px(36))
+            row.set_margin_start(px(40))
             row.set_size_request(-1, px(32))
         box.pack_start(row, False, False, 0)
         box.set_size_request(w, -1)
@@ -795,6 +901,21 @@ class Bar:
         shut.set_margin_end(px(4))
         shut.connect("clicked", lambda *_: x.close(xid))
         pics.add_overlay(shut)
+        # two apps at once: this one next to the one you're in
+        both = xid in self.app.pair
+        if both or self.app.partner(xid):
+            beside = Gtk.Button()
+            beside.get_style_context().add_class("shut")
+            beside.set_size_request(px(36), px(36))
+            beside.add(icon("view-fullscreen-symbolic" if both else "view-dual-symbolic object-flip-horizontal-symbolic",
+                            px(16)))
+            beside.set_tooltip_text("Only this one" if both else "Side by side")
+            beside.set_halign(Gtk.Align.START)
+            beside.set_valign(Gtk.Align.START)
+            beside.set_margin_top(px(4))
+            beside.set_margin_start(px(4))
+            beside.connect("clicked", lambda *_: (self.slide(0), self.app.alone(xid) if both else self.app.beside(xid)))
+            pics.add_overlay(beside)
         return pics
 
 
@@ -1067,8 +1188,8 @@ class Start(Gtk.Window):
         scroll.add_events(Gdk.EventMask.SCROLL_MASK)
         scroll.connect("scroll-event", self.wheel)
         page.pack_start(scroll, True, True, 0)
-        self.hint = label("" if os.path.exists(SEEN) else "Drag from the left edge for your open apps and to go back "
-                          "to windows.", "hint", xalign=0.5)
+        self.hint = label("" if os.path.exists(SEEN) else "Swipe up from the bottom left corner for your open apps "
+                          "and to go back to windows.", "hint", xalign=0.5)
         self.hint.set_margin_bottom(px(16))
         page.pack_end(self.hint, False, False, 0)
         over.add_overlay(page)
@@ -1170,6 +1291,7 @@ class Tablet:
         self.filled = set()           # the windows made full size here...
         self.bared = set()            # ...and the ones without their title bar
         self.last = 0
+        self.pair = []                # two apps side by side: the left one, the right one
         self.known = None
         self.wait = 0
         self.locked = quiet("pgrep", "-f", "cherrystone-signin --lock")
@@ -1192,7 +1314,7 @@ class Tablet:
         quiet("pkill", "-x", "tint2")
 
     def lock(self, on):
-        """Nothing of this over the lock screen: no edge to drag from either."""
+        """Nothing of this over the lock screen: no corner to swipe from either."""
         self.locked = on
         if on and self.bar.out():
             self.bar.slide(0)
@@ -1245,6 +1367,8 @@ class Tablet:
             self.last = now
         self.thumbs = {w: p for w, p in self.thumbs.items() if w in apps}
         self.filled &= set(apps)
+        if self.pair and not set(self.pair) <= set(apps):
+            self.unpair()                     # one of the two closed: the other gets the screen
         self.bared &= set(apps)
         for w in fresh:
             if x.is_page(w):
@@ -1257,6 +1381,8 @@ class Tablet:
                 if "_OB_WM_STATE_UNDECORATED" not in state:
                     x.bare(w)
                     self.bared.add(w)
+                elif again and self.known is None:
+                    self.bared.add(w)         # taken off by the one that ran before this
                 # Cherrystone's own apps stay above other windows; here that
                 # would hide the app you switch to
                 x.state(w, False, "_NET_WM_STATE_ABOVE")
@@ -1275,6 +1401,8 @@ class Tablet:
             self.start.waiting = 0
         # no handle over a full-screen video
         full = now and "_NET_WM_STATE_FULLSCREEN" in x.names_in(now, "_NET_WM_STATE") and now in apps
+        if self.bar.corner() and self.pair:    # the keyboard came up or went away
+            self.halves()
         self.bar.handle.set_visible(not (self.locked or full or self.bar.out()))
         if not self.recent and self.known and not self.locked:
             self.start.open()                 # closed the last one: back to Start
@@ -1305,7 +1433,47 @@ class Tablet:
 
     def go(self, xid):
         self.start.hide()
+        for w in self.pair if xid in self.pair else []:
+            self.x.show(w)
         self.x.show(xid)
+
+    def partner(self, xid):
+        """The app xid would go next to: the last other one you used."""
+        if not self.x.is_page(xid):
+            return None
+        return next((w for w in self.recent if w != xid and self.x.is_page(w)), None)
+
+    def beside(self, xid):
+        """Two apps at once, each on half of the screen."""
+        other = self.partner(xid)
+        if not other:
+            return
+        self.unpair()
+        self.pair = [other, xid]
+        self.halves()
+        self.go(xid)
+
+    def halves(self):
+        a = work_area()
+        for i, w in enumerate(self.pair):
+            self.x.fill(w, False)
+            if a.width >= a.height:
+                half = a.width // 2
+                self.x.place(w, a.x + i * (half + 1), a.y, half - 1, a.height)
+            else:                         # held upright: one above the other
+                half = a.height // 2
+                self.x.place(w, a.x, a.y + i * (half + 1), a.width, half - 1)
+
+    def alone(self, xid):
+        self.unpair()
+        self.go(xid)
+
+    def unpair(self):
+        for w in self.pair:
+            if w in self.recent:
+                self.x.fill(w)
+                self.filled.add(w)
+        self.pair = []
 
     def end(self):
         """Leaving full screen mode: windows go back to how they were."""
@@ -1321,7 +1489,10 @@ class Tablet:
     def make_room(self):
         """The side bar is back: move windows out from under it."""
         side = px(60) + 1
-        for w in self.filled:
+        sx, sy, sw, sh = screen_size()
+        for i, w in enumerate(self.pair):     # two side by side: normal windows again, title bars and all
+            self.x.place(w, sx + side + px(20 + 60 * i), sy + px(20 + 50 * i), (sw - side) * 6 // 10, sh * 6 // 10)
+        for w in self.filled - set(self.pair):
             win = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), w)
             if win and win.get_frame_extents().x < side and \
                     "_NET_WM_STATE_MAXIMIZED_VERT" not in self.x.names_in(w, "_NET_WM_STATE"):

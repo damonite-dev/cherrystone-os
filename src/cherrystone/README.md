@@ -81,13 +81,13 @@ stops it opening by itself.)
   Shut down.
 - **Start menu apps:** the browser, Files, Notes, Phone transfer and Settings, then YouTube, Gmail,
   Docs, Wikipedia and any popular sites you add to the home page. Pictures, videos and songs open from Files. Backup is in Settings >
-  Advanced. Switch between windows with Alt+Tab or the side bar. Terminal and Task Manager are hidden
+  Backup and reset. Switch between windows with Alt+Tab or the side bar. Terminal and Task Manager are hidden
   unless you turn on **Settings > Advanced > Advanced tools** (off by default).
 - **Welcome screen:** keyboard layout and time zone. It shows at every start until your stuff is saved.
-- **Settings:** Wi-Fi, Bluetooth, sound, display (brightness, size of everything, a second screen),
-  wallpaper, your name and picture, password, keyboard and time zone, touchpad, home page tiles,
-  about. **Advanced:** Save my stuff, Install to disk, Reset, keyboard shortcuts, Linux
-  apps, network details.
+- **Settings:** ten categories down the left: Connections (Wi-Fi, Bluetooth, USB drives, Phone transfer),
+  Display, Sound and notifications, Personalize, Account, Browser, Keyboard and touch, System (Updates,
+  Date and time, Battery and memory, About), Backup and reset, Advanced. Volume, brightness, night light,
+  dark mode and Do not disturb are right there.
 - **Notifications:** the latest three show in quick settings under the clock, with Clear all; the
   rest and Do not disturb are in quick settings > Notifications.
 - **Right-click the desktop:** web browser, Files, Settings, change wallpaper, display,
@@ -122,6 +122,9 @@ stops it opening by itself.)
   computer. It only works while the window is open, and the address has a secret part.
 - **Bluetooth:** mice, keyboards and other devices (Settings or quick settings > Bluetooth).
   Bluetooth headphones and speakers don't work yet.
+- **Snapping:** drag a window to the left or right edge for half of the screen, to a corner for a
+  quarter, or to the top for all of it. Drag it away and it gets its old size back. Super with the
+  arrow keys works too.
 - **Touchpad:** tap to click is on; natural scrolling is in Settings > Touchpad.
 - **Wallpapers:** twelve built-in ones, calm flat designs drawn by `wallpapers.py` (Arc is the
   default), or your own picture (Settings > Personalize). It shows behind the sign-in screen and
@@ -193,11 +196,13 @@ For Surfaces and other tablets with a touchscreen. It's off until you turn it on
 Tablet mode, or the button in quick settings on computers with a touchscreen), and it comes in two
 kinds:
 
-- **Full screen:** one app at a time, over the whole screen. Drag from the left edge for an
-  L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
-  cherry, which opens a full-screen Start. Settings, Notes, Media Player and the
+- **Full screen:** one app at a time, over the whole screen. Swipe up from the bottom left
+  corner for an L-shaped bar with your open apps, a button for window mode, the keyboard, the clock and the
+  cherry, which opens a full-screen Start. The button on an app's picture puts it side by side
+  with the one you're in. Settings, Notes, Media Player and the
   other Cherrystone apps get bigger buttons and fill the screen.
-- **Windows:** the normal desktop with taller title bars, so windows are easy to drag.
+- **Windows:** the normal desktop with taller title bars, so windows are easy to drag. Snapping
+  needs less aim here than with a mouse.
 
 In both, holding your finger still is a right click, and the on-screen keyboard comes up when you
 tap a text box. The sign-in and lock screens have their own keys on computers with a touchscreen.
@@ -223,7 +228,7 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
-- **Backup** (Settings > Advanced): copies Documents, Pictures, Music, Videos,
+- **Backup** (Settings > Backup and reset): copies Documents, Pictures, Music, Videos,
   Downloads, Desktop and your settings to a "Cherrystone backup" folder on any USB stick, without
   erasing it. Later backups only copy what's new. **Get my files back** copies them home again,
   after a reset or on another computer. Plugging the backup stick in offers to back up.

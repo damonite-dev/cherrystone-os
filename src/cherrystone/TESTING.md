@@ -48,7 +48,8 @@ Note how long each takes to become usable, roughly.
 - [ ] With 3-4 tabs open, does it stay usable? Does anything close by itself?
 
 ## 5. Keeping things
-- [ ] **Install to disk** (Settings > Advanced): installs; it then starts from the disk without the
+- [ ] Settings > Connections > USB drives: a stick shows up, Open opens it, Remove says you can pull it out.
+- [ ] **Install to disk** (Settings > System): installs; it then starts from the disk without the
       USB stick, faster than from USB. Time to sign-in: ____ s
 - [ ] On a disk with Windows, with a second USB drive in: **Keep the files** copies them, and after the
       restart they're in Documents, Pictures and "From Windows". The USB drive still has its copy.
@@ -66,8 +67,11 @@ Note how long each takes to become usable, roughly.
 
 ## 6. Tablet mode (only with a touchscreen)
 - [ ] Settings > Tablet mode > Full screen: Start opens, and tapping a tile opens the app full size.
-- [ ] Dragging from the left edge brings out the bar, and it follows your finger.
+- [ ] Swiping up from the bottom left corner brings out the bar, and it follows your finger.
 - [ ] The bar: switch between two apps, close one, Window mode, the cherry.
+- [ ] The left button on an app's picture in the bar puts two apps side by side. Closing one gives the other the whole screen.
+- [ ] Window mode: drag a window to an edge, a corner and the top with a finger.
+- [ ] Volume and brightness keys show how high it is.
 - [ ] Holding your finger on a file, and on a link in the browser, opens the right-click menu.
 - [ ] Tapping a text box brings up the keyboard. Typing fast: does it miss letters? ____
 - [ ] Scrolling with a finger in the browser and in Settings.

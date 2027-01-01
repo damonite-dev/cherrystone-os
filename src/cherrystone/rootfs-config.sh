@@ -405,7 +405,10 @@ gtk-icon-theme-name=Papirus
 gtk-cursor-theme-name=Cherrystone
 gtk-font-name=Cantarell 10
 EOF
+# Tablet mode puts its own rules in touch.css (tablet.py); it's empty otherwise
+install -D -m 0644 /dev/null "$tmp"/etc/skel/.config/gtk-3.0/touch.css
 makefile root:root 0644 "$tmp"/etc/skel/.config/gtk-3.0/gtk.css <<'EOF'
+@import url("touch.css");
 @define-color theme_selected_bg_color #d81e3c;
 @define-color theme_selected_fg_color #ffffff;
 selection, *:selected { background-color: #d81e3c; color: #ffffff; }
@@ -600,6 +603,9 @@ if [ -f "$tmp"/etc/xdg/openbox/rc.xml ]; then
 		# stock Super+E starts KDE'"'"'s file manager, which is not here (ours is in keys)
 		/<keybind key="W-e">/ { skip = 1 }
 		skip { if (/<\/keybind>/) skip = 0; next }
+		# dragging a title bar: snapping comes along (snap.py)
+		/<context name="Titlebar">/ { bar = 1 }
+		bar && /<action name="Move"\/>/ { print "      <action name=\"Execute\"><command>cherrystone-snap</command></action>"; bar = 0 }
 		/<\/keyboard>/     { while ((getline l < keys) > 0) print l }
 		/<\/applications>/ { while ((getline l < apps) > 0) print l }
 		{ print }' > "$tmp"/etc/skel/.config/openbox/rc.xml
@@ -1047,6 +1053,7 @@ fi
 # The rest can wait: on a single-core netbook the desktop gets the
 # processor to itself while it starts
 (sleep 10
+ cherrystone-tablet files
  pcmanfm --daemon-mode &
  cherrystone-watch &
  ls /sys/class/bluetooth/hci* >/dev/null 2>&1 && blueman-applet &
@@ -1576,7 +1583,7 @@ else
 	elif [ "$v" -lt 67 ]; then icon=audio-volume-medium
 	else icon=audio-volume-high; fi
 	notify-send -a osd -i "$icon" -t 1500 -h string:x-dunst-stack-tag:volume \
-		-h "int:value:${v:-0}" "Volume  $label" "
+		-h "int:value:${v:-0}" "Volume  $label"
 fi
 EOF
 
@@ -1589,7 +1596,7 @@ case "$1" in
 esac
 pct=$(( $(brightnessctl -c backlight get) * 100 / $(brightnessctl -c backlight max) ))
 notify-send -a osd -i display-brightness -t 1500 -h string:x-dunst-stack-tag:brightness \
-	-h "int:value:$pct" "Brightness  $pct%" "
+	-h "int:value:$pct" "Brightness  $pct%"
 EOF
 
 makefile root:root 0755 "$tmp"/usr/local/bin/cherrystone-screenshot <<'EOF'
@@ -1634,6 +1641,7 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/dunst/dunstrc <<'EOF'
     frame_color = "#202124"
     separator_color = frame
     corner_radius = 8
+    show_indicators = no
     font = Cantarell 10
     format = "<span size='large' weight='light'>%s</span>\n<span foreground='#bdc1c6'>%b</span>"
     progress_bar = true
@@ -1650,6 +1658,9 @@ makefile root:root 0644 "$tmp"/etc/skel/.config/dunst/dunstrc <<'EOF'
 [osd]
     appname = osd
     history_ignore = true
+    format = "<span size='x-large' weight='light'>%s</span>"
+    # (shows with Do not disturb on too)
+    override_pause_level = 100
 
 [nm-disconnected]
     summary = "Disconnected"
@@ -1706,6 +1717,7 @@ install -m 0644 "$BRAND"/../accent.py "$tmp"/usr/lib/cherrystone/accent.py
 # Tablet mode (Settings > Tablet mode, off by default): the mode itself, and
 # touch.py, which Cherrystone's own apps use to fill the screen in it
 install -m 0755 "$BRAND"/../tablet.py "$tmp"/usr/local/bin/cherrystone-tablet
+install -m 0755 "$BRAND"/../snap.py "$tmp"/usr/local/bin/cherrystone-snap
 install -m 0755 "$BRAND"/../press.py "$tmp"/usr/local/bin/cherrystone-press
 install -m 0644 "$BRAND"/../touch.py "$tmp"/usr/lib/cherrystone/touch.py
 # Photos: pick a picture when opened without one (pick.py). Media Player:
