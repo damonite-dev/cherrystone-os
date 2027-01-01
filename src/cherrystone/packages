@@ -39,6 +39,7 @@ ntfs-3g                  # ...including Windows-formatted ones
 arandr                   # display settings
 jq                       # notification history
 syslinux sfdisk e2fsprogs lsblk   # install to disk, Save my stuff
+cryptsetup kbd-bkeymaps  # encrypted files: the locked partition, and the keyboard for typing its password
 dosfstools               # the UEFI boot partition on installed computers
 
 # Apps

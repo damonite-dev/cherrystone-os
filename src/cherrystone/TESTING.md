@@ -55,6 +55,9 @@ Note how long each takes to become usable, roughly.
       (Try it with a Windows you don't need: this erases it.)
 - [ ] After installing: Wi-Fi password, wallpaper and a file in Downloads are still there after a
       restart.
+- [ ] Installing with **Encrypt my files** ticked: it asks for the password when it starts, the computer's own
+      keyboard works there, and it goes straight to the desktop after. Change the password in Settings and
+      restart: only the new one works.
 - [ ] **Recovery** from the USB stick finds the installed copy; **Fix Cherrystone** works and keeps your
       stuff.
 - [ ] **Settings > Password:** set one, restart, the sign-in screen asks for it.

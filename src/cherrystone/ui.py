@@ -643,14 +643,16 @@ def slider(kind):
 
 def password():
     win, box = window("Password", "dialog-password", 400)
-    box.pack_start(label("For signing in, unlocking the screen and the rescue console. "
-                         "Leave both empty to remove it (then Enter is enough).", "sub", wrap=True), False, False, 0)
+    box.pack_start(label("For signing in, unlocking the screen and the rescue console. " +
+                         ("Your files are encrypted, so it opens them too, every time this computer starts. "
+                          "If you forget it, they're gone for good." if os.path.exists("/dev/mapper/cherrystone-files")
+                          else "Leave both empty to remove it (then Enter is enough)."), "sub", wrap=True), False, False, 0)
     a, b = Gtk.Entry(), Gtk.Entry()
     for e, hint in ((a, "New password"), (b, "Type it again")):
         e.set_visibility(False)
         e.set_placeholder_text(hint)
         box.pack_start(e, False, False, 0)
-    err = label("", "error")
+    err = label("", "error", wrap=True)
     box.pack_start(err, False, False, 0)
 
     def save(*_):
@@ -658,9 +660,10 @@ def password():
             err.set_text("The two passwords don't match.")
             return
         r = subprocess.run(["doas", "/usr/local/sbin/cherrystone-setpass"], input=(a.get_text() + "\n").encode(),
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         if r.returncode != 0:
-            err.set_text("Couldn't change the password.")
+            why = [l[7:] for l in r.stderr.decode(errors="replace").splitlines() if l.startswith("ERROR: ")]
+            err.set_text(why[0] + "." if why else "Couldn't change the password.")
             return
         notify("Password", "Password set." if a.get_text() else "Password removed.", "dialog-password")
         win.destroy()
@@ -2319,7 +2322,7 @@ def disks():
             continue
         if boot.startswith(f[0]) or f[0].startswith(("/dev/zram", "/dev/loop", "/dev/sr", "/dev/fd")):
             continue
-        found.append({"dev": f[0], "size": "%d GB" % (int(f[1]) // 1000000000),
+        found.append({"dev": f[0], "size": "%d GB" % (int(f[1]) // 1000000000), "bytes": int(f[1]),
                       "model": (f[3].strip() if len(f) > 3 else "") or "Disk",
                       "on": whats_on(f[0])})
     return found
@@ -2678,6 +2681,20 @@ def install_steps(found):
     pw1, pw2 = entry("", True, 128), entry("", True, 128)
     host = entry("Like alex-laptop", limit=63)
     auto = Gtk.Switch(halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+    lock = Gtk.CheckButton()
+    lock.add(label("Encrypt my files", "bold"))
+    lock_note = label("", "small", wrap=True)
+
+    def lock_picked(*_):
+        on = lock.get_active()
+        auto.set_sensitive(not on)
+        no_pw.set_visible(not on)
+        lock_note.set_text(
+            "You type your password every time the computer starts, on a real keyboard, and it signs you in too. If you "
+            "forget it, your files are gone for good. Nobody can get them back." if on else
+            "If the computer gets stolen, nobody can read your files without your password.")
+        snug()
+    lock.connect("toggled", lock_picked)
     acct_err = label("", "error", wrap=True)
     # two columns, the label over each box, so it fits a 600-pixel-tall screen
     grid = Gtk.Grid(column_spacing=14, row_spacing=2, column_homogeneous=True)
@@ -2707,8 +2724,12 @@ def install_steps(found):
     host.connect("activate", lambda *_: go(1))
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     p.pack_start(grid, False, False, 0)
-    p.pack_start(label("No password? Leave both empty if nobody else uses this computer.",
-                       "small", wrap=True), False, False, 0)
+    no_pw = label("No password? Leave both empty if nobody else uses this computer.", "small", wrap=True)
+    p.pack_start(no_pw, False, False, 0)
+    p.pack_start(lock, False, False, 0)
+    p.pack_start(lock_note, False, False, 0)
+    lock_note.set_margin_start(28)
+    lock_picked()
     p.pack_start(acct_err, False, False, 0)
     stack.add_named(p, "account")
 
@@ -2723,6 +2744,10 @@ def install_steps(found):
             problem, w = "The username %s is already used by the system. Try another one." % u, user
         elif pw1.get_text() != pw2.get_text():
             problem, w = "The two passwords don't match.", pw2
+        elif lock.get_active() and not pw1.get_text():
+            problem, w = "Encrypting needs a password.", pw1
+        elif lock.get_active() and not re.fullmatch(r"[ -~]+", pw1.get_text()):
+            problem, w = "To encrypt, the password can only have plain letters (a to z), numbers and symbols.", pw1
         elif not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", h):
             problem, w = "The computer name can only have small letters, numbers and -.", host
         acct_err.set_text(problem or "")
@@ -2752,6 +2777,16 @@ def install_steps(found):
     sure = Gtk.CheckButton()
     sure.add(label("", "bold", wrap=True))
     warn.pack_start(sure, False, False, 0)
+    small_disk = label("This disk is too small to encrypt your files on. It needs 8 GB. Pick another one, or go "
+                       "back and turn encrypting off.", "error", wrap=True)
+
+    def disk_ok():
+        return sure.get_active() and not (lock.get_active() and st["disk"]["bytes"] < 7500000000)
+
+    def check_disk():
+        small_disk.set_visible(lock.get_active() and st["disk"]["bytes"] < 7500000000)
+        if STEPS[st["i"]][0] == "disk":
+            nextb.set_sensitive(disk_ok())
 
     def disk_picked(lb, row):
         if not row:
@@ -2760,11 +2795,14 @@ def install_steps(found):
         warn_head.set_text("Everything on %s (%s) will be erased." % (d["model"], d["size"]))
         sure.get_child().set_text("I understand. Erase %s." % d["model"])
         sure.set_active(False)
+        check_disk()
     drives.connect("row-selected", disk_picked)
-    sure.connect("toggled", lambda *_: nextb.set_sensitive(STEPS[st["i"]][0] != "disk" or sure.get_active()))
+    sure.connect("toggled", lambda *_: check_disk())
     p = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     p.pack_start(scroller(drives, min(52 * len(found), 156)), False, False, 0)
     p.pack_start(warn, False, False, 0)
+    small_disk.set_no_show_all(True)
+    p.pack_start(small_disk, False, False, 0)
     stack.add_named(p, "disk")
 
     # ---- 6. the files on it: copy them to a USB drive first?
@@ -2953,11 +2991,14 @@ def install_steps(found):
                 ("Username", user.get_text().strip(), "account"),
                 ("Password", "Yes" if pw1.get_text() else "None", "account"),
                 ("Computer name", host.get_text().strip(), "account"),
+                ("Encrypted files", "Yes, opened with your password" if lock.get_active() else "No", "account"),
                 ("Sign in automatically", "Yes" if auto.get_active() else "No", "account"),
                 ("Install on", "%s (%s, %s)" % (d["model"], d["size"], d["dev"]), "disk")]
         if st["files"]:
             rows.append(("Files on it", "Copied to %s first, then put back" % st["drive"]["name"]
                          if st["files"] == "keep" else "Erased", "files"))
+        if lock.get_active():
+            rows = [r for r in rows if r[0] != "Sign in automatically"]
         rows = [r for r in rows if r[2] in step_names]
         if OEM:
             rows.append(("Account", "Made by the new owner the first time it starts", "review"))
@@ -3029,6 +3070,8 @@ def install_steps(found):
         else:
             text = "Your files are back%s. There's still a copy " % (
                 ", for when the new owner makes their account" if OEM else "") + where_ + "."
+        if lock.get_active():
+            text += " The ones on the USB drive aren't encrypted."
         for l in kept:
             l.set_text(text)
     err = label("", "sub", wrap=True)
@@ -3072,7 +3115,7 @@ def install_steps(found):
                         "review": "Ready to install"}[name])
         back.set_visible(i > 0)
         nextb.set_label("Install" if name == "review" else "Next")
-        nextb.set_sensitive(name != "disk" or sure.get_active())
+        nextb.set_sensitive(name != "disk" or disk_ok())
         if name == "lang":
             select(langs, lambda r: r.lang == st["lang"])
         elif name == "kb":
@@ -3087,6 +3130,7 @@ def install_steps(found):
         elif name == "disk":
             if not drives.get_selected_row():
                 drives.select_row(drives.get_row_at_index(0))
+            check_disk()
         elif name == "files":
             nextb.set_sensitive(files_ok())
             open_files()
@@ -3105,7 +3149,7 @@ def install_steps(found):
             return show_step(max(0, i - 1))
         if STEPS[i][0] == "account" and not account_ok():
             return
-        if STEPS[i][0] == "disk" and not sure.get_active():
+        if STEPS[i][0] == "disk" and not disk_ok():
             return
         if STEPS[i][0] == "files" and not files_ok():
             return
@@ -3159,6 +3203,8 @@ def install_steps(found):
             ("name", full.get_text().strip()), ("user", user.get_text().strip()),
             ("host", host.get_text().strip()), ("autologin", "1" if auto.get_active() else "0"),
             ("password", pw1.get_text())))
+        if lock.get_active():
+            settings += "encrypt=1\n"
         if OEM:
             settings = "oem=1\n"
         if st["files"] == "keep":
@@ -3700,9 +3746,10 @@ def recovery():
 
     def do_reset():
         p = subprocess.run(R + ["reset", state["dev"]], input=state["pw"] + "\n", text=True,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if p.returncode == 0:
-            result("happy", "Erased", "It starts fresh next time.")
+            result("happy", "Erased", "It starts fresh next time." + (
+                " It still asks for the same password when it starts." if "encrypted" in p.stdout else ""))
         else:
             errs = [l[7:] for l in p.stderr.splitlines() if l.startswith("ERROR: ")]
             result("sad", "Nothing was erased", errs[0] if errs else "Something went wrong.")

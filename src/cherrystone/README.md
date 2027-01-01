@@ -97,8 +97,9 @@ stops it opening by itself.)
 - **Password:** once set, it also locks the rescue console (Ctrl+Alt+F2, log in as `root` with it)
   and the rescue shell on the "couldn't start" screen, and it still applies when starting with
   `cherrystone.nosave`. Recovery asks for it too.
-  It keeps people out of your session; it isn't encryption, so someone who boots the computer
-  from their own USB stick can still read the saved files.
+  It keeps people out of your session; by itself it isn't encryption, so someone who boots the computer
+  from their own USB stick can still read the saved files. **Encrypt my files** in the installer stops that
+  (see Encrypted files).
 - **USB sticks and SD cards** mount by themselves; a notification offers to open them in Files.
 - **Battery:** warnings at 20% and 10%; at 4% Cherrystone shuts down safely after a minute unless
   you plug in the charger.
@@ -218,6 +219,7 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
   It needs a USB drive with enough room, besides the one Cherrystone starts from. It doesn't keep
   programs, saved passwords, bookmarks, or email kept in a program. It can't open a disk locked with
   BitLocker, or get files that are only in OneDrive, and it says so before anything is erased.
+- **Encrypt my files** (a box to tick in the installer): see below.
 - **Save my stuff** (Settings): pick a second USB stick or SD card; it's erased and used to keep your
   settings and files. Whatever you've already set up this session is copied onto it. Keep it plugged
   in when you start Cherrystone.
@@ -225,6 +227,26 @@ Running from a USB stick, Cherrystone forgets everything when it shuts down, unl
   Downloads, Desktop and your settings to a "Cherrystone backup" folder on any USB stick, without
   erasing it. Later backups only copy what's new. **Get my files back** copies them home again,
   after a reset or on another computer. Plugging the backup stick in offers to back up.
+
+### Encrypted files
+Off unless you tick **Encrypt my files** on the installer's account page. It needs a password and a disk of
+8 GB or more, and it can only be turned on while installing.
+
+- Your files, settings, Wi-Fi passwords and account go on a part of the disk that's locked with LUKS2. The
+  system next to it isn't locked: it's the same for everyone.
+- You type the password on a plain screen each time the computer starts, and it signs you in too. There's no
+  on-screen keyboard that early, so a tablet needs a real one plugged in. The keys are the layout you picked.
+- **If you forget it, your files are gone for good.** There's no spare key. Installing again is the only way on.
+- Settings > Password changes it. It can't be removed, and it can only have plain letters, numbers and symbols.
+- Recovery and Reset work the same, with the password. Reset erases your stuff, but the computer still starts
+  with the same password until you change it.
+- Updates don't touch it. Don't use **Fix Cherrystone** from a 0.9 or older USB stick on it: those don't know
+  about encryption, so it would start as if it were new (the files are still there; fix it again with a newer one).
+- It's for when the computer is lost or stolen while it's off. It doesn't help while it's on or asleep, and it
+  can't stop someone who changes the system and then waits for you to type your password.
+- Files that were on the disk before can still be dug up from a hard drive until they're written over. (SSDs are
+  cleared first.) A **Keep the files on it** copy on a USB drive, a Save my stuff drive and a Backup aren't encrypted.
+- `cherrystone-crypt` (in `features.sh`) makes it and changes the password, and `initramfs-init` opens it.
 
 To start once without your saved stuff (if something you changed broke it), add `cherrystone.nosave`
 to the kernel command line (press Tab at the boot menu).

@@ -182,6 +182,12 @@ cp "$SRC/initramfs-init" "$R/tmp/cherrystone-init"
 # Ventoy = exFAT or NTFS, with the .iso inside as a file)
 printf '%s\n' kernel/fs/fat kernel/fs/exfat kernel/fs/nls kernel/fs/ntfs3 kernel/fs/isofs \
 	> "$R/etc/mkinitfs/features.d/cherrystone.modules"
+# Encrypted files: the password is typed this early, so the keyboard has to
+# work by now. Surface laptops' keyboards need this whole chain.
+printf '%s\n' kernel/drivers/platform/surface kernel/drivers/hid/surface-hid kernel/drivers/hid/i2c-hid \
+	kernel/drivers/hid/hid-multitouch.ko\* kernel/drivers/pinctrl/intel kernel/drivers/mfd/intel-lpss\* \
+	kernel/drivers/dma/idma64.ko\* kernel/drivers/tty/serial/8250/8250_dw\* kernel/drivers/i2c/busses/i2c-designware\* \
+	>> "$R/etc/mkinitfs/features.d/cherrystone.modules"
 # Big, clear console fonts (Terminus) for the "couldn't start" screen and the
 # rescue console, unpacked so busybox's setfont can read them
 mkdir -p "$R/usr/share/cherrystone/fonts"
@@ -193,7 +199,7 @@ for n in 132 124 116; do
 	fi
 done
 chroot "$R" mkinitfs -i /tmp/cherrystone-init \
-	-F "ata base cdrom cherrystone ext4 mmc nvme scsi squashfs usb virtio" \
+	-F "ata base cdrom cherrystone cryptsetup ext4 mmc nvme scsi squashfs usb virtio" \
 	-o /tmp/cherrystone-initramfs "$KVER"
 cp "$R/boot/vmlinuz-lts" "$ISO/boot/vmlinuz"
 mv "$R/tmp/cherrystone-initramfs" "$ISO/boot/initramfs"
@@ -366,7 +372,8 @@ set color_normal=white/black
 set menu_color_normal=white/black
 set menu_color_highlight=white/red
 if loadfont /boot/grub/unicode.pf2; then
-	set gfxmode=auto
+	# 32 bits: with 24, text before the desktop can come out scrambled
+	set gfxmode=autox32,auto
 	terminal_output gfxterm
 	set theme=/boot/grub/theme/theme.txt
 	export theme
