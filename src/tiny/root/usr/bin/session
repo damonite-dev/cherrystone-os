@@ -1,0 +1,19 @@
+#!/bin/sh
+# Starts the screen and the desktop, and again when one of them stops
+[ -s /run/modes ] || Xvesa -listmodes 2>&1 | sed -n 's/.*: *\([0-9]*x[0-9]*x\(16\|24\|32\|8\)\) .*/\1/p' | sort -t x -k1n -k2n -k3n -u |
+	awk -F x '$1 >= 640 && $2 >= 480 {k = $1 "x" $2; if (!(k in a)) o[++n] = k; if ($3 == 16 || !(k in a)) a[k] = $0} END {for (i = 1; i <= n; i++) print a[o[i]]}' > /run/modes
+has() { grep -qx "$1" /run/modes; }
+ask=$(sed -n 's/.*screen=\([0-9x]*\).*/\1/p' /proc/cmdline)
+[ -s /run/screen ] || for m in $ask 800x600x16 800x600x32 800x600x24 640x480x16 640x480x8; do has $m && { echo $m > /run/screen; break; }; done
+s=$(cat /run/screen 2>/dev/null); s=${s:-640x480x4}
+try=; [ -s /run/screen.try ] && { try=$(cat /run/screen.try); mv /run/screen.try /run/screen.tried; has $try && s=$try || try=; }
+Xvesa :0 -br -screen $s -shadow -mouse /dev/input/mice,5 -nolisten tcp -dpi 96 > /run/x.log 2>&1 &
+x=$!; n=0
+while [ ! -S /tmp/.X11-unix/X0 ] && [ $n -lt 60 ]; do usleep 250000; n=$((n + 1)); kill -0 $x 2>/dev/null || break; done
+usleep 300000; kill -0 $x 2>/dev/null || { echo "The screen didn't start:"; tail -n 5 /run/x.log; echo "Press Enter to try again."; read -r _; exit 1; }
+as_me() { su me -s /bin/sh -c "export DISPLAY=:0 HOME=/home/me TZ=$(cat /run/tz) PATH=/usr/bin:/bin; cd; $1"; }
+if [ -n "$try" ]; then
+	(sleep 2; if as_me "tiny confirm"; then echo $try > /run/screen; [ -e /run/kept ] && cp /run/screen /home/me/.tiny/screen; else killall jwm; fi) &
+fi
+as_me "tiny jwmrc; exec jwm"
+killall -q dillo tiny st; kill $x; wait $x 2>/dev/null

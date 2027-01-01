@@ -1,0 +1,6 @@
+#!/bin/sh
+# dillo's helper is slow to start on old computers, so it gets a head start.
+# Both need a place to write their messages, or dillo thinks the helper failed.
+exec < /dev/null > /dev/null 2>&1
+pidof dpid || dpid &
+exec dillo "${1:-file:/usr/share/tiny/home.html}"

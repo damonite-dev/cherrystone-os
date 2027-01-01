@@ -1,0 +1,25 @@
+#!/bin/sh
+mkdir -p /dev/pts /dev/shm
+mount -t devpts pts /dev/pts; mount -t tmpfs tmp /tmp; mount -t tmpfs -o mode=755 run /run
+chmod 1777 /tmp /dev/shm; hostname cherrystone; ifconfig lo up
+mkfifo /run/do; chmod 622 /run/do
+echo PST8PDT,M3.2.0,M11.1.0 > /run/tz
+# a dead clock battery breaks secure sites, so never go back before the day this was built
+b=$(cat /etc/built); [ "$(date +%s)" -lt "$b" ] && date -s "@$b" > /dev/null
+# squeeze unused memory instead of running out
+modprobe zram 2>/dev/null && awk '/MemTotal/ {print int($2 / 2) "K"}' /proc/meminfo > /sys/block/zram0/disksize && mkswap /dev/zram0 > /dev/null && swapon /dev/zram0
+/usr/bin/doer findhome
+echo /sbin/hotplug > /proc/sys/kernel/hotplug
+(
+	# old PC cards need to be told which addresses are free
+	for s in /sys/class/pcmcia_socket/*; do
+		[ -d "$s" ] || continue
+		echo '+0x0100 - 0x04ff' > $s/available_resources_io; echo '+0x0a00 - 0x0aff' > $s/available_resources_io
+		echo '+0x000d0000 - 0x000dffff' > $s/available_resources_mem; echo 1 > $s/available_resources_setup_done
+	done 2>/dev/null
+	find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | while read -r m; do modprobe -q "$m"; done
+	for i in $(cat /sys/bus/pnp/devices/*/id 2>/dev/null | sort -u); do modprobe -q "pnp:d$i"; done # ISA cards
+	chmod 644 /dev/sr*
+	for i in /sys/class/net/*; do INTERFACE=${i##*/} ACTION=add SUBSYSTEM=net /sbin/hotplug; done
+	echo drives > /run/do; echo disks > /run/do
+) > /dev/null 2>&1 &

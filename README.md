@@ -31,6 +31,7 @@ download links on the website (`src/cherrystone/site`).
 - `src/cherrystone/ui.py` and `settings.py` are the Cherrystone screens (GTK 3)
 - `src/cherrystone/badwolf-cherrystone.patch` is the browser's changes
 - `src/cherrystone/site` is the website
+- `src/tiny` is Cherrystone Tiny, a separate 17 MB version for computers with as little as 32 MB of RAM
 
 ## License
 
